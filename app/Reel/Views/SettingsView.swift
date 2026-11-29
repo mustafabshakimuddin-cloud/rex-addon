@@ -162,7 +162,7 @@ struct SettingsView: View {
             } header: {
                 Text("Playback")
             } footer: {
-                Text("\(AppConfig.name) remembers which releases played and which failed, and uses that when it picks a source for you. Skip buttons appear when a file's chapters name the intro, recap or credits. Each series also remembers its audio and subtitle language, subtitle timing, fill and speed.")
+                Text("\(AppConfig.name) remembers which releases played and which failed, and uses that when it picks a source for you. Skip buttons appear when a file's chapters name the intro, recap or credits, and for anime where AniSkip has timed them. Each series also remembers its audio and subtitle language, subtitle timing, fill and speed.")
             }
 
             Section {

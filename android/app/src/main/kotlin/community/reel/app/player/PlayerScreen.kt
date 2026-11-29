@@ -320,8 +320,30 @@ fun PlayerScreen(session: PlayerSession) {
     }
     // A video paused in the background comes back paused; the controls show again.
     LifecycleResumeEffect(Unit) { controlsVisible = true; scheduleHide(); onPauseOrDispose { if (!PipState.active && !television) model.player.pause() } }
+    // Openings, endings and recaps: the file's named chapters, then AniSkip for anime.
+    var aniskip by remember(session.target.videoID) { mutableStateOf(emptyList<community.reel.core.SkipSegment>()) }
+    val durationKnown = model.duration > 0
+    LaunchedEffect(session.target.videoID, durationKnown) {
+        if (!durationKnown || !library.isAnimeTitle(session.target.item)) return@LaunchedEffect
+        val (malID, number) = community.reel.core.Tracker.MAL.episode(session.target) ?: return@LaunchedEffect
+        aniskip = community.reel.core.AniSkip.segments(malID, number ?: 1, model.duration)
+    }
+    val segments = remember(model.chapters.toList(), aniskip) {
+        community.reel.core.SkipPlan.segments(model.chapters.map { Triple(it.name, it.start, it.duration) }, aniskip)
+    }
+    // Auto-skip: each segment once, so seeking back into one plays it.
+    val autoSkipped = remember(session.target.videoID) { mutableSetOf<community.reel.core.SkipSegment>() }
+    LaunchedEffect(segments, settings.autoSkipIntro, settings.autoSkipRecap) {
+        val wanted = segments.filter {
+            (it.kind == community.reel.core.SkipKind.INTRO && settings.autoSkipIntro) || (it.kind == community.reel.core.SkipKind.RECAP && settings.autoSkipRecap)
+        }
+        if (wanted.isEmpty()) return@LaunchedEffect
+        snapshotFlow { community.reel.core.SkipPlan.current(wanted, model.time.currentTime) }.collect { segment ->
+            if (segment != null && autoSkipped.add(segment)) model.seek(community.reel.core.SkipPlan.target(segment, model.duration))
+        }
+    }
     // The prefetch a minute and a half before Up Next, so the next episode starts at once.
-    val upNextStart = if (model.duration > 300) model.duration - 35 else null
+    val upNextStart = if (model.duration > 300) community.reel.core.SkipPlan.creditsStart(segments, model.duration) ?: model.duration - 35 else null
     LaunchedEffect(nextEpisode, upNextStart) {
         val next = nextEpisode ?: return@LaunchedEffect
         val at = upNextStart ?: return@LaunchedEffect
@@ -438,10 +460,20 @@ fun PlayerScreen(session: PlayerSession) {
             // Skip Intro and Up Next, bottom right, above the controls.
             Column(Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 20.dp, bottom = if (controlsVisible) 170.dp else 40.dp),
                 horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                val current = community.reel.core.SkipPlan.current(segments, model.time.currentTime)
+                    ?.takeIf { it.kind != community.reel.core.SkipKind.CREDITS || nextEpisode == null }
+                // The last segment shown stays for the exit animation.
+                var shownSegment by remember { mutableStateOf<community.reel.core.SkipSegment?>(null) }
+                if (current != null) shownSegment = current
+                AnimatedVisibility(settings.showSkipButtons && current != null, enter = slideInHorizontally { it } + fadeIn(), exit = slideOutHorizontally { it } + fadeOut()) {
+                    val segment = shownSegment ?: return@AnimatedVisibility
+                    PillButton(segment.kind.skipTitle.tr(), Icons.Rounded.SkipNext) { model.seek(community.reel.core.SkipPlan.target(segment, model.duration)) }
+                }
                 val learned = learnedIntro
                 val introStart = learned?.introStart
                 val introEnd = learned?.introEnd
-                if (settings.showSkipButtons && session.target.episode != null && introStart != null && introEnd != null) {
+                if (settings.showSkipButtons && session.target.episode != null && introStart != null && introEnd != null &&
+                    segments.none { it.kind == community.reel.core.SkipKind.INTRO }) {
                     val now = model.time.currentTime
                     // Openings drift by a few seconds between episodes; offer it a little early and late.
                     AnimatedVisibility(now >= maxOf(0.0, introStart - 15) && now < introEnd - 5, enter = slideInHorizontally { it } + fadeIn(), exit = slideOutHorizontally { it } + fadeOut()) {

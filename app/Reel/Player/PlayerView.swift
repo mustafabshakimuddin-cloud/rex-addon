@@ -31,6 +31,8 @@ struct PlayerView: View {
     @State private var boostTask: Task<Void, Never>?
     /// The intro skip learned in an earlier episode, read once when the player opens.
     @State private var learnedIntro: ViewingChoice?
+    /// AniSkip's openings, endings and recaps for anime, as chapters the skip logic reads.
+    @State private var aniskipChapters: [ChapterInfo] = []
     @State private var preparedNext = false
     /// Trakt has been told this play stopped: Up Next tells it before the player closes, and a
     /// second stop would be refused (409) and then recorded as an extra watch.
@@ -71,6 +73,7 @@ struct PlayerView: View {
         .onAppear(perform: start)
         .onDisappear(perform: finish)
         .task { await loadNextEpisode() }
+        .task(id: model.duration > 0) { await loadAniSkip() }
         .onChange(of: model.isPlaying) { _, playing in
             if playing { scheduleHide() }
             scrobble(playing ? .start : .pause)
@@ -257,20 +260,36 @@ struct PlayerView: View {
         }
     }
 
+    /// The file's chapters, plus AniSkip's segments for the kinds they don't name.
+    private var skipChapters: [ChapterInfo] {
+        let named = Set(model.chapters.map { ChapterKind($0.name) })
+        return (model.chapters + aniskipChapters.filter { !named.contains(ChapterKind($0.name)) }).sorted { $0.startSeconds < $1.startSeconds }
+    }
+
+    /// AniSkip, for anime once the file's length is known: timings are matched to it.
+    private func loadAniSkip() async {
+        guard model.duration > 0, library.isAnimeTitle(session.target.item),
+              let (malID, number) = Tracker.mal.episode(session.target) else { return }
+        let segments = await AniSkip.segments(malID: malID, episode: number ?? 1, duration: model.duration)
+        aniskipChapters = segments.enumerated().map { index, segment in
+            ChapterInfo(id: -1 - index, name: segment.kind.chapterName, startSeconds: segment.start, durationSeconds: segment.end - segment.start)
+        }
+    }
+
     /// Skip Intro and Up Next, bottom right, above the controls.
     private var cornerActions: some View {
         VStack(alignment: .trailing, spacing: 12) {
-            if settings.showSkipButtons && !model.chapters.isEmpty {
-                SkipChapterButton(time: model.time, chapters: model.chapters, duration: model.duration,
+            if settings.showSkipButtons && !skipChapters.isEmpty {
+                SkipChapterButton(time: model.time, chapters: skipChapters, duration: model.duration,
                                   skipsCredits: nextEpisode == nil) { model.seek(to: $0) }
             }
             if settings.showSkipButtons, session.target.episode != nil,
-               !model.chapters.contains(where: { ChapterKind($0.name) == .intro }),
+               !skipChapters.contains(where: { ChapterKind($0.name) == .intro }),
                let learned = learnedIntro, let start = learned.introStart, let end = learned.introEnd {
                 LearnedSkipButton(time: model.time, start: start, end: end) { model.seek(to: $0) }
             }
-            if (settings.autoSkipIntro || settings.autoSkipRecap) && !model.chapters.isEmpty {
-                AutoSkipper(time: model.time, chapters: model.chapters, duration: model.duration,
+            if (settings.autoSkipIntro || settings.autoSkipRecap) && !skipChapters.isEmpty {
+                AutoSkipper(time: model.time, chapters: skipChapters, duration: model.duration,
                             intro: settings.autoSkipIntro, recap: settings.autoSkipRecap) { model.seek(to: $0) }
             }
             if let nextEpisode, let startsAt = upNextStart, !preparedNext {
@@ -286,12 +305,12 @@ struct PlayerView: View {
                            countdown: settings.autoPlayNext, isPlaying: model.isPlaying) { playNext() }
             }
         }
-        .animation(.spring(duration: 0.35), value: model.chapters.count)
+        .animation(.spring(duration: 0.35), value: skipChapters.count)
     }
 
     private var upNextStart: Double? {
         guard model.duration > 300 else { return nil }
-        return model.chapters.creditsStart(duration: model.duration) ?? model.duration - 35
+        return skipChapters.creditsStart(duration: model.duration) ?? model.duration - 35
     }
 
     private var subtitleAppearance: SubtitleAppearance {
@@ -623,7 +642,7 @@ struct PlayerView: View {
             TimelineBar(
                 time: model.time,
                 duration: model.duration,
-                chapters: model.chapters,
+                chapters: skipChapters,
                 preview: { await model.thumbnail(at: $0) },
                 scrubbing: scrubbing,
                 onChange: { scrubbing = $0; hideTask?.cancel() },

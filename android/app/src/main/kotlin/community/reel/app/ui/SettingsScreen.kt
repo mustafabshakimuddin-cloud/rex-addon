@@ -209,7 +209,7 @@ fun SettingsScreen() {
                 ToggleRow("Get streams ready on title pages", settings.prepareAhead) { settings.prepareAhead = it }
             }
 
-            FormSection("Playback", "%s remembers which releases played and which failed, and uses that when it picks a source for you. Skip Intro appears where you skipped the intro in an earlier episode. Each series also remembers its audio and subtitle language, subtitle timing, fill and speed.".tr(AppConfig.NAME)) {
+            FormSection("Playback", "%s remembers which releases played and which failed, and uses that when it picks a source for you. Skip Intro appears where you skipped the intro in an earlier episode, and for anime where AniSkip has timed the opening, ending or recap. Each series also remembers its audio and subtitle language, subtitle timing, fill and speed.".tr(AppConfig.NAME)) {
                 ToggleRow("Play next episode automatically", settings.autoPlayNext) { settings.autoPlayNext = it }
                 FormDivider()
                 ToggleRow("Show Skip Intro and Skip Credits", settings.showSkipButtons) { settings.showSkipButtons = it }
