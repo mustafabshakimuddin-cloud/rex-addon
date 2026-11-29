@@ -1,0 +1,316 @@
+# Reel: Anime Mode and Hayase parity plan
+
+A plan for (1) an **Anime Mode** that turns the whole app into an anime app, (2) anime shown
+**alongside** films and series when the mode is off, and (3) the features needed to match
+[Hayase](https://alternativeto.net/software/miru/about/) (formerly Miru), the open-source anime torrent-streaming client.
+
+Nothing here is built yet. Items marked *(verify)* need a quick spike before work starts.
+Effort: **S** under half a day, **M** one to two days, **L** three days or more. Each phase
+includes the Android port (`android/core` + `android/app`), since the app ships on both.
+
+---
+
+## 1. Where things stand
+
+Useful pieces already in the code:
+
+- **A content filter already exists.** Kids profiles filter every list through
+  `Library.shown(_:hidingWatched:)` (`app/Reel/Stores/Library.swift:516`, Android
+  `core/Library.kt:66`). Anime Mode can generalise this into one `ContentFilter`.
+- **Torrentio already covers the anime trackers.** `TorrentioConfig.allProviders` includes `nyaasi`,
+  `horriblesubs`, `tokyotosho` and `anidex`. Stremio addons (`StreamAddon`) can add more sources.
+- **Addon catalogues are already rows** in Explore, so the Kitsu/AniList Stremio addons would work
+  partly even today. But only titles with IMDb ids get through (`Cinemeta.swift:229`).
+- **The player already has Skip Intro** (learned from scrubbing), an Up Next card,
+  per-series audio and subtitle language memory, and it labels ASS/SSA tracks.
+- **Trakt sync, profiles, a calendar, downloads, widgets and the Top Shelf** all exist and can be
+  reused for anime.
+
+The blocker is **identity**. `MediaItem.id` is an IMDb id everywhere (see `Media.swift:14`,
+`Cinemeta.swift:229`, `Trakt.swift:242,300`). Anime databases (AniList, MAL, Kitsu) work differently:
+
+- each season or cour is a **separate entry** with its own id (AniList "Attack on Titan Season 3
+  Part 2"), where Cinemeta has one series with seasons;
+- episodes are often numbered **absolutely** (episode 60), or restart in each entry;
+- many anime films, OVAs and specials have **no IMDb id at all**.
+
+So the core of this work is an ID and episode **mapping layer**. Every other feature depends on it.
+
+---
+
+## 2. Design decisions
+
+### 2.1 Canonical anime identity
+
+- **AniList id is the canonical anime id** (`anilist:21`). It's what Hayase and most anime
+  trackers are built on. Its GraphQL API covers discovery, search, seasons, airing schedules,
+  relations, characters and list sync, and it needs no key for reading.
+- **Mappings** from AniList to MAL, Kitsu, AniDB, TVDB and IMDb come from
+  [ani.zip](https://api.ani.zip/mappings?anilist_id=21) or the Fribb `anime-lists` dataset,
+  cached on disk. The mappings include the TVDB season and episode offset.
+- **For streams**, build the video id in this order:
+  1. `kitsu:<kitsuId>:<episode>`. Torrentio accepts Kitsu ids natively *(verify)*, and Kitsu
+     numbers episodes per entry, as AniList does.
+  2. Otherwise, fall back to `tt…:<season>:<episode>` using the mapping's season and offset.
+  3. Anime films with no mapping use `kitsu:<id>`.
+- `MediaItem` gains `anime: AnimeInfo?` (AniList, MAL and Kitsu ids, format TV/Movie/OVA/ONA/Special,
+  season and year, airing status, romaji, English and native titles, next airing episode). It is
+  decoded leniently, like the other fields, so older save files keep loading.
+- **Progress is stored under one key per episode.** When an entry maps to IMDb, keep storing the
+  IMDb video id. Episodes watched in either mode then show as watched in both, and Trakt keeps
+  working. Entries with no IMDb mapping use `anilist:<id>:<ep>`.
+
+### 2.2 Detecting anime when the mode is off
+
+There's no reliable "anime" flag in Cinemeta: "Animation" also matches Pixar. Instead, a title
+counts as anime when its IMDb id is in the mapping dataset. This is one set lookup against a
+cached file, refreshed weekly. The title page then gets the anime extras (relations, AniSkip,
+AniList sync) even when it was opened from Cinemeta.
+
+### 2.3 Where the setting lives
+
+- `ContentMode { all, anime }`, saved **per profile** like `isKids`. One person in a household can
+  be anime-only while another isn't.
+- Switch it from Settings → Appearance, from a toggle in the Home menu, and from a new Setup step:
+  "What do you watch? Films & series / Anime / Both".
+- Kids and Anime combine: in Anime Mode, a kids profile shows only family-rated anime (AniList
+  `isAdult: false` plus rating). Adult (`isAdult`) entries are hidden unless a setting turns them on.
+
+---
+
+## 3. Anime Mode on: screen by screen
+
+Everything switches to AniList-backed content. The tab structure stays the same, so the code
+stays shared.
+
+| Screen | Anime Mode |
+|---|---|
+| **Home** | Featured carousel from this season's trending anime. Rows: Continue Watching (anime only), *Airing Today* with countdowns, New Episodes, Watching / Planning (your AniList list), This Season, Trending Now, Popular All Time, Top Rated, Upcoming Next Season, Recommended for You (from AniList), and genre and tag rows (Isekai, Romance, Mecha…). Anime Mode keeps its own section order, separate from the normal one (`HomeSection` gains anime cases with a domain flag). |
+| **Explore** | The picker becomes **TV · Movies · OVA/ONA/Specials**. A *Seasonal* browser (Winter/Spring/Summer/Fall plus year). Filters: genres, tags, airing status, format, studio, year range, sort by trending, popularity, score or newest. *Rows* and *Grid* layouts as today. |
+| **Search** | AniList search, which matches romaji, English, native and synonym titles. Scopes: **All · TV · Movies · Characters · Staff/VAs · Studios**. Pasted AniList and MAL links open the title, as IMDb links do today. |
+| **Calendar** | An airing **timetable** for the week (AniList `airingSchedule`), with countdowns to each episode in your timezone. A toggle switches between "My List only" and "Everything airing". |
+| **Library** | Anime only, shelved by tracker status: **Watching, Planning, Completed, Paused, Dropped, Rewatching**. Shows score and progress ("7 / 12"). |
+| **Title page** | Romaji, English and native titles (you choose which comes first), format, episode count, status, season, studio, score and popularity. **Relations** (prequel, sequel, side story, spin-off), so the next season is one tap away. Characters and voice actors, recommendations, the trailer. The episode list has thumbnails and titles from ani.zip or Kitsu, filler/recap badges, and a "next episode in 2d 4h" countdown. |
+| **Sources** | Anime-tuned ranking (§5.3): preferred fansub groups, sub/dub/dual audio, batch versus single episode, BD versus WEB. Filter chips for each. |
+| **Player** | Skip OP/ED/recap from AniSkip, auto-skip, ASS typesetting, auto-next within a batch (§5.4). |
+
+## 4. Anime Mode off: anime alongside everything
+
+- **Explore** gets a third segment: **Movies · Series · Anime**. The Anime segment is the Anime Mode
+  Explore, built from the same view.
+- **Search** gets an **Anime** scope. The *All* scope merges AniList results into the Cinemeta
+  results and drops duplicates using the IMDb mapping. A title is never shown twice, and the
+  Cinemeta copy wins.
+- **Home** gets optional rows (off by default, enabled from Settings → Home Screen): *Trending
+  Anime*, *Airing This Season*, *New Anime Episodes*.
+- **Title pages** for detected anime (§2.2) get an **Anime panel**: the AniList entries for each
+  season, relations, AniList score, and AniSkip in the player. In Cinemeta, "Attack on Titan" is
+  one series with four seasons. The panel maps each season to its AniList entry, so tracker sync
+  and the season-to-entry translation still work.
+- **Calendar** and **New Episodes** already cover series in My List. Anime from AniList (no IMDb
+  id) join through the airing schedule.
+
+---
+
+## 5. Hayase parity
+
+The Hayase repository (`ThaUnknown/miru`) answers **HTTP 451** (taken down for legal reasons), so
+its README couldn't be read. The list below combines current listings with features of earlier
+Miru releases. Rows marked † come from older Miru releases and are not confirmed for current Hayase.
+
+| Feature | Hayase | Reel today | Plan |
+|---|---|---|---|
+| AniList / MAL / Kitsu sync | ✓ | Trakt only | §5.1, Phase 4 |
+| Anime discovery, seasonal browsing | ✓ | Cinemeta genres only | Phases 1–3 |
+| Airing schedule | ✓ | Calendar for IMDb series | Phase 3 |
+| Automatic episode → torrent matching | ✓ | ✓ for IMDb ids | Mapping layer, Phase 1 |
+| Custom sources / extensions | ✓ | Torrentio + Stremio addons | Already ahead; add anime addon presets |
+| Custom RSS feeds | ✓ | – | Phase 6 |
+| Subtitles in every format, incl. ASS typesetting | ✓ | Labels ASS; rendering unverified | §5.4, Phase 5 |
+| Skip OP/ED (AniSkip) † | ✓ | Learned Skip Intro | Phase 5 |
+| Watch together | ✓ | – | Phase 6 |
+| Discord Rich Presence † | ✓ | – | Phase 6 (Mac only) |
+| Offline viewing | ✓ | ✓ (downloads) | Reuse; batch-aware |
+| Streams a torrent while it downloads, no debrid | ✓ (built-in engine) | Debrid only | §5.5: a decision for you |
+| Sub/dub preference | ✓ | Audio language only | Phase 5 |
+| TV apps, HDR/DV, widgets, profiles, Trakt | Desktop + Android | ✓ iOS, iPadOS, tvOS, macOS, Android, Android TV | Reel's edge: keep it |
+
+### 5.1 Tracker sync (AniList first, then MAL, then Kitsu)
+
+- **AniList**: OAuth sign-in through `ASWebAuthenticationSession` (Apple) or a Custom Tab
+  (Android). On Apple TV, use a PIN code with a QR, the same pattern as Trakt's sign-in. Read
+  the viewer's lists. Write through `SaveMediaListEntry` (progress, status, score), mirroring the
+  Trakt store: mark the episode once it has played to 85%, queue changes made offline, and retry
+  them (the pending-changes queue from `TraktStore` / IMPROVEMENTS F29).
+- **MAL**: OAuth2 with PKCE, then `PATCH /anime/{id}/my_list_status`. **Kitsu**: password grant, then
+  library entries. Both go behind a `AnimeTracker` protocol so the stores share their logic.
+- **Connect = import**: the first sync pulls the AniList list into My List and its statuses.
+  Conflict rule: the tracker wins for status, and the higher progress wins.
+- **Trakt overlap**: an anime with an IMDb mapping can scrobble to both. A setting chooses:
+  *Trakt and AniList* (default) / *AniList only for anime*.
+
+### 5.2 Mapping layer details
+
+- `AnimeMapping` downloads the mapping file once (a few MB, gzip), stores it in Application
+  Support, and refreshes it weekly. It falls back to per-title ani.zip lookups for entries the
+  file doesn't have.
+- Episode translation goes both ways: AniList entry and episode ↔ TVDB/IMDb season and episode,
+  using `episodeOffset`. It covers split cours, absolute numbering, and season-0 specials.
+- It's pure logic, so it gets tables of test cases (AoT, One Piece absolute numbering,
+  Monogatari, JJK) in `ReelTests` and `android/core/src/test`.
+
+### 5.3 Anime release parsing and ranking
+
+Additions to `StremioStreams` / `Pattern`. Android mirrors these in `core/Streams.kt`.
+
+- The fansub group is in **leading brackets** (`[SubsPlease] Title - 07 (1080p) [ABCD1234].mkv`).
+  Today `releaseGroup` only reads a trailing `-GROUP`.
+- **Batches**: `01-12`, `S01 Batch`, `Complete`. Pick the right file from `fileIdx` /
+  `behaviorHints.filename` and remember the pack (`bingeGroup`) for the next episodes.
+- **Audio**: `Dual Audio`, `Dub`, `Multi-Audio`, `JPN`. **Subs**: `Multi-Subs`, `ENG`. **Source**:
+  BD, BDRip, WEB-DL, WEBRip, plus a strip pattern for CRC32 hashes.
+- New pick rules in `SourcePreferences`: preferred and avoided groups (with a sensible default
+  list), *Sub / Dub / Dual audio* preference, *Prefer batches / Prefer single episodes*, and
+  *Prefer BD*.
+- In Anime Mode, Torrentio's provider list defaults to the anime trackers, with the general ones
+  kept as fallback.
+
+### 5.4 Player
+
+- **AniSkip** (`api.aniskip.com/v2/skip-times/{malId}/{episode}`): opening, ending, recap and mixed
+  segments feed the existing Skip Intro button, with "Skip Ending" and *Auto-skip* toggles. Chapter
+  names in the MKV (`Opening`, `OP`, `ED`) are a fallback. The learned skip stays as a last resort.
+- **ASS/SSA typesetting** *(verify)*: check whether AetherEngine renders ASS through libass with
+  MKV-attached fonts, or flattens it to plain text in `SubtitleOverlay`. If it flattens, add libass
+  rendering (an overlay layer fed by the engine's subtitle packets and attachments). Android's
+  Media3 SSA support ignores positioning and fonts. The options there are a libass overlay
+  (`ass-media`-style) or an mpv-based player for anime only. This is the largest single
+  technical risk in the plan.
+- **Sub/dub auto-pick**: a dub preference picks the English audio track. A sub preference picks
+  Japanese audio plus the subtitle track in your language, with the "Full" track preferred over
+  "Signs & Songs".
+- **Auto-next in a batch**: the next episode resolves from the same pack without a new search.
+
+### 5.5 The big decision: streaming torrents in the app
+
+Hayase streams torrents inside the app (and seeds them). Reel deliberately uses debrid only:
+nothing is downloaded on the device. The options:
+
+1. **Stay debrid-only (recommended)**: add *Send to debrid and play when ready* for releases that
+   aren't cached. New, rare fansub releases often aren't cached, and this covers them with a
+   progress bar and a notification.
+2. **Optional built-in engine on Android and Mac** (libtorrent): closer to Hayase, but it is
+   **L+** work, costs battery and data, and changes the app's legal exposure.
+
+### 5.6 HayaseDB
+
+[HayaseDB](https://github.com/HayaseDB) is an open-source anime database with a live, read-only
+REST API at `https://api.hayasedb.com/api` (OpenAPI 3.1, v0.13.0, docs at `/docs`). Neither its
+repositories nor the API docs mention the Hayase streaming app, so the two may share only a name.
+It is early-stage (the API repo has 9 stars), and its catalogue size couldn't be checked, because
+`/stats` needs a key too.
+
+**What the API offers** (read from its OpenAPI spec):
+
+- Endpoints: `/anime` (search `q`, `slug`, filters for `format`, `status`, `genre`, year range,
+  sort, cursor paging), `/anime/{id}`, `/anime/{id}/seasons`, `/seasons/{id}/episodes`,
+  `/anime/{id}/episodes`, `/episodes/{id}`, `/genres`.
+- Data: titles in 18 locales (romaji `ja-Latn`, native `ja-Jpan`, English, Spanish, German,
+  Chinese…); format and status; start and end dates; description; cover plus blurhash; banner and
+  other media; **relations** (prequel, sequel, side story…); seasons; and episodes with number,
+  type (**REGULAR / SPECIAL / RECAP / PROMO**), status, air date, duration, still image, and
+  translated titles and overviews.
+- Access: **every request needs an `x-api-key`**, created from a HayaseDB account. The limit is
+  **60 requests a minute per key**. Responses carry an ETag, so 304s keep refreshes cheap.
+
+**What it lacks**: no AniList, MAL, Kitsu, AniDB or IMDb ids. No characters, staff, studios,
+scores, airing schedule, or user lists or sync.
+
+**What that means for Reel**: with no external ids, HayaseDB can't be the canonical id, and it
+can't link a title to Torrentio streams by itself. A title matches only on its titles plus
+start year and format, which is fuzzy. So HayaseDB becomes an **optional enrichment provider**,
+and AniList plus the mapping layer stay the core:
+
+- `AnimeMetadataProvider` protocol: AniList is the default. HayaseDB is a second provider used for
+  **localised titles and synopses** (the app ships in five languages), **episode titles,
+  stills and overviews**, and **recap/special flags**. Those flags feed "skip recaps" in auto-next
+  and the filler/recap badges.
+- **Matching**: AniList entry → HayaseDB `/anime?q=<romaji>&startYearMin=Y&startYearMax=Y&format=F`,
+  accepted only on an exact title match in some locale, plus the same year and format. Matches
+  are cached by AniList id, and a miss is remembered for a week. Never guess.
+- **Key**: you paste your own key in Settings → Accounts, as with the TMDB key. One key shipped
+  inside the app would share 60 requests a minute across every user. Alternatively, ask the
+  maintainers for an app key with a higher limit.
+- **Status** gets a HayaseDB check (key valid, limit remaining from the `RateLimit-*` headers).
+- **Worth asking upstream**: HayaseDB is built on contributions. If it added an AniList or MAL id
+  field, matching would be exact, and HayaseDB could stand in for ani.zip episode metadata.
+
+Effort: **M** on each platform (client, matcher with tests, settings, Status). It comes after
+Phase 1, because it needs AniList ids to match against.
+
+---
+
+## 6. Code changes, by file
+
+**Apple (`app/Reel`)**
+- New `Services/AniList.swift`: GraphQL client covering trending, season, search, media, airing
+  schedule, viewer lists and the `SaveMediaListEntry` mutation. It respects the rate limit
+  (≈90/min) with a shared limiter and caches responses.
+- New `Services/AnimeMapping.swift`, `Services/AniSkip.swift`, `Services/AnimeTrackers.swift` (MAL, Kitsu).
+- New `Services/HayaseDB.swift`: the REST client and the AniList → HayaseDB matcher, behind an
+  `AnimeMetadataProvider` protocol it shares with AniList. The key goes in the Keychain.
+- New `Stores/AnimeTrackerStore.swift`, modelled on `TraktStore` (token refresh, pending queue).
+- `Models/Media.swift`: `AnimeInfo`, `MediaItem.anime`, lenient decoding.
+- `Stores/AppSettings.swift`: `contentMode` (per profile), title language, audio preference, anime
+  Home sections and their order, anime provider defaults, adult-content toggle.
+- `Stores/Library.swift`: replace `kidsOnly` with a `ContentFilter`. Status shelves.
+- `Services/Streams.swift`: video-id builder for anime (§2.1), anime patterns, batch file pick.
+- `Services/SourcePreferences.swift`: the new pick rules.
+- `Views/`: Home, Explore, Search, Calendar, Library and Detail branch on content mode. New
+  `AnimeDetailSections`, `SeasonalBrowser` and `AiringTimetable` views. A Setup step.
+- `Player/`: AniSkip segments, auto-skip, sub/dub pick, ASS work if needed.
+- `Health.swift` / Status: checks for AniList, the mapping file and each tracker sign-in.
+- `MockServer.swift`: AniList and ani.zip fixtures, so `-ReelMock` screenshots cover Anime Mode.
+
+**Android (`android/`)**: the same split. `core/` gets `AniList.kt`, `AnimeMapping.kt`,
+`AniSkip.kt`, `AnimeTrackers.kt`, `HayaseDB.kt` and the parser and filter changes, with unit tests. `app/` gets
+the screen branches, the TV layouts and the player changes.
+
+---
+
+## 7. Phases
+
+| # | Phase | Contents | Effort |
+|---|---|---|---|
+| 0 | **Spikes** | Torrentio with `kitsu:` ids; AetherEngine ASS and font attachments; Media3 ASS options; ani.zip availability and limits; AniList OAuth redirect on iOS and tvOS | S–M |
+| 1 | **Foundations** | `AnimeInfo`, the mapping layer and its tests, the AniList read client, anime release parsing and tests, `ContentFilter` | L |
+| 2 | **Anime alongside** (mode off) | Explore *Anime* segment, Search *Anime* scope with merging, optional Home rows, Anime panel on title pages, anime detection | L |
+| 2b | **HayaseDB** | Client, matcher and tests, localised titles and episode metadata, recap flags, settings key, Status check (§5.6) | M |
+| 3 | **Anime Mode** | Setting and Setup step, every screen switched, seasonal browser, airing timetable, status shelves, its own Home order | L |
+| 4 | **Tracker sync** | AniList (sign-in, import, progress, status, score, offline queue), then MAL, then Kitsu; Trakt overlap rule; Status checks | L |
+| 5 | **Player parity** | AniSkip with auto-skip, sub/dub auto-pick, batch auto-next, ASS rendering (size depends on the Phase 0 result) | M–L |
+| 6 | **Extras** | RSS feeds with new-release alerts; send-to-debrid queue for uncached releases; watch together (SharePlay first on Apple, then cross-platform rooms through a small relay); Discord presence on Mac; filler badges | M each |
+
+Phases 1 to 3 deliver the Anime Mode you described. Phases 4 and 5 are what anime fans compare
+against Hayase. Phase 6 is the long tail.
+
+## 8. Risks and open questions
+
+- **Legal exposure.** Hayase's GitHub repo is now answering 451 (taken down for legal reasons),
+  and Crunchyroll's anti-piracy partner MarkScan has targeted it
+  ([TorrentFreak](https://torrentfreak.com/crunchyroll-takedown-efforts-target-anime-torrent-client-hayase/)).
+  Reel's repo and releases are on GitHub too. An anime-branded mode makes the app a more visible
+  target.
+- **ASS rendering** may need a libass integration on both platforms (Phase 0 decides).
+- **Mapping gaps**: new or obscure entries may lack Kitsu or IMDb ids for a few days. When that
+  happens, show "No sources yet" with the reason, rather than wrong-season results.
+- **AniList rate limits**: about 90 requests a minute, sometimes lowered. Cache aggressively, and
+  batch Home rows into one GraphQL query.
+
+**Decisions for you**
+1. Which tracker comes first: AniList (recommended) or MAL?
+2. Should Anime Mode be per profile (recommended) or app-wide?
+3. Should the app stay debrid-only, or add an in-app torrent engine like Hayase (§5.5)?
+4. Should both platforms move together each phase, or the Apple apps first with Android a phase behind?
+5. HayaseDB: should each user paste their own API key, or should you ask the maintainers for an
+   app key with a higher limit (§5.6)?
