@@ -60,6 +60,7 @@ struct DetailView: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.openURL) private var openURL
     @State private var model = DetailModel()
+    @State private var episodeFlags: [String: EpisodeFlag] = [:]
     @State private var width: CGFloat = 390
     @State private var height: CGFloat = 844
     @State private var expandedOverview = false
@@ -491,7 +492,8 @@ struct DetailView: View {
                     let target = PlaybackTarget(item: shown, episode: episode)
                     EpisodeRow(episode: episode, progress: library.progress(for: target),
                                watchedElsewhere: library.isWatched(episode),
-                               downloaded: downloads.item(for: target)?.isFinished == true) {
+                               downloaded: downloads.item(for: target)?.isFinished == true,
+                               flag: episodeFlags[episode.id]) {
                         playback.play(target, settings: settings, library: library)
                     } chooseSource: {
                         playback.chooseSource(for: target)
@@ -501,6 +503,11 @@ struct DetailView: View {
                         if library.isWatched(episode) { library.markUnwatched(target) } else { library.markWatched(target) }
                     }
                 }
+            }
+            // Anime: filler and recap episodes are marked (MyAnimeList's flags).
+            .task(id: "\(shown.id)-\(detail.episodes.count)") {
+                guard library.isAnimeTitle(shown) else { return }
+                episodeFlags = await EpisodeFlags.shared.forEpisodes(of: shown, detail.episodes.filter { $0.season > 0 })
             }
         }
     }
@@ -565,6 +572,8 @@ struct EpisodeRow: View {
     let progress: PlaybackProgress?
     var watchedElsewhere = false
     var downloaded = false
+    /// Anime: filler or recap, from MyAnimeList.
+    var flag: EpisodeFlag?
     let play: () -> Void
     let chooseSource: () -> Void
     var download: () -> Void = {}
@@ -603,6 +612,13 @@ struct EpisodeRow: View {
                             Image(systemName: "arrow.down.circle.fill").font(.caption).foregroundStyle(Theme.accent)
                                 .accessibilityLabel("Downloaded")
                         }
+                    }
+                    if let flag {
+                        Text(flag.title.localized)
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(Theme.warning)
+                            .padding(.horizontal, 6).padding(.vertical, 2)
+                            .background(Theme.warning.opacity(0.16), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
                     }
                     if let released = episode.released {
                         Text(episode.hasAired ? released.formatted(date: .abbreviated, time: .omitted) : "Airs \(released.formatted(date: .abbreviated, time: .omitted))")

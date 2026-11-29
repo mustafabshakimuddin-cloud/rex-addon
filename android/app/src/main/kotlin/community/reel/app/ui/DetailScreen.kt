@@ -420,6 +420,11 @@ private fun EpisodesSection(shown: MediaItem, detail: MediaDetail, model: Detail
             }
         }
         val episodes = detail.episodes(model.season)
+        // Anime: filler and recap episodes are marked (MyAnimeList's flags).
+        var flags by remember(shown.id) { mutableStateOf(emptyMap<String, community.reel.core.EpisodeFlag>()) }
+        LaunchedEffect(shown.id, detail.episodes.size) {
+            if (library.isAnimeTitle(shown)) flags = community.reel.core.EpisodeFlags.forEpisodes(shown, detail.episodes.filter { it.season > 0 })
+        }
         val columns = if (wide) 2 else 1
         for (row in episodes.chunked(columns)) {
             Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
@@ -429,7 +434,8 @@ private fun EpisodesSection(shown: MediaItem, detail: MediaDetail, model: Detail
                         EpisodeRow(episode, library.progress(target), library.isWatched(episode), downloads.item(target)?.isFinished == true,
                             play = { playback.play(target, settings, library) }, chooseSource = { playback.chooseSource(target) },
                             download = { playback.download(target, settings) },
-                            toggleWatched = { if (library.isWatched(episode)) library.markUnwatched(target) else library.markWatched(target) })
+                            toggleWatched = { if (library.isWatched(episode)) library.markUnwatched(target) else library.markWatched(target) },
+                            flag = flags[episode.id])
                     }
                 }
                 if (row.size < columns) Spacer(Modifier.weight(1f))
@@ -440,7 +446,8 @@ private fun EpisodesSection(shown: MediaItem, detail: MediaDetail, model: Detail
 
 @Composable
 fun EpisodeRow(episode: Episode, progress: PlaybackProgress?, watchedElsewhere: Boolean, downloaded: Boolean,
-               play: () -> Unit, chooseSource: () -> Unit, download: () -> Unit = {}, toggleWatched: () -> Unit = {}) {
+               play: () -> Unit, chooseSource: () -> Unit, download: () -> Unit = {}, toggleWatched: () -> Unit = {},
+               flag: community.reel.core.EpisodeFlag? = null) {
     var menu by remember { mutableStateOf(false) }
     val watched = progress?.isFinished == true || (progress == null && watchedElsewhere)
     Box {
@@ -457,6 +464,10 @@ fun EpisodeRow(episode: Episode, progress: PlaybackProgress?, watchedElsewhere: 
                     Text("${episode.number}. ${episode.title}", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 2,
                         overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                     if (downloaded) { Spacer(Modifier.width(6.dp)); Icon(Icons.Rounded.DownloadDone, "Downloaded".tr(), Modifier.size(14.dp), tint = Theme.accent) }
+                }
+                flag?.let {
+                    Text(it.title.tr(), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Theme.warning,
+                        modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(Theme.warning.copy(alpha = 0.16f)).padding(horizontal = 6.dp, vertical = 2.dp))
                 }
                 episode.released?.let {
                     Text(if (episode.hasAired) mediumDate(it) else "Airs %s".tr(mediumDate(it)), style = MaterialTheme.typography.bodySmall, color = Theme.secondaryText)

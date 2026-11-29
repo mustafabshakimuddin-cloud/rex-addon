@@ -154,6 +154,7 @@ struct SettingsView: View {
                 Toggle("Show Skip Intro and Skip Credits", isOn: Bindable(settings).showSkipButtons)
                 Toggle("Skip intros automatically", isOn: Bindable(settings).autoSkipIntro)
                 Toggle("Skip recaps automatically", isOn: Bindable(settings).autoSkipRecap)
+                Toggle("Skip filler episodes in Up Next", isOn: Bindable(settings).skipFiller)
                 Button("Forget player choices") { ViewingPreferences.forgetAll() }
                 Button("Forget source history", role: .destructive) { confirmForget = true }
                     .confirmationDialog("Forget which sources played well and which failed?", isPresented: $confirmForget, titleVisibility: .visible) {

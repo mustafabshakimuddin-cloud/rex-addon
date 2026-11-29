@@ -216,6 +216,9 @@ class AppSettings : Observed() {
     /** ASS/SSA subtitles drawn with their own styles, positions, signs and fonts (libass). Beta. */
     var styledSubtitles by bool("player.styledSubtitles", true)
 
+    /** Up Next passes over anime filler and recap episodes (MyAnimeList's flags). */
+    var skipFiller by bool("anime.skipFiller", false)
+
     /** Anime with Japanese audio and subtitles, or an English dub: tracks and release ranking follow it. */
     var animeAudio: AnimeAudio
         get() = AnimeAudio.of(defaults.string("anime.audio"))

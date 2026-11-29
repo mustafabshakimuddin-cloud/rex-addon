@@ -218,6 +218,8 @@ fun SettingsScreen() {
                 FormDivider()
                 ToggleRow("Skip recaps automatically", settings.autoSkipRecap) { settings.autoSkipRecap = it }
                 FormDivider()
+                ToggleRow("Skip filler episodes in Up Next", settings.skipFiller) { settings.skipFiller = it }
+                FormDivider()
                 FormRow("Forget player choices", titleColor = Theme.accent, onClick = { ViewingPreferences.forgetAll() })
                 FormDivider()
                 FormRow("Forget source history", titleColor = Theme.problem, onClick = { confirmForget = true })

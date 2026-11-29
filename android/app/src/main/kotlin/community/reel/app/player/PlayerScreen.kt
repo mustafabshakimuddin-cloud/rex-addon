@@ -257,7 +257,10 @@ fun PlayerScreen(session: PlayerSession) {
         library.learnEpisodes(detail)
         val ordered = detail.episodes.filter { it.season > 0 }.sortedWith(compareBy({ it.season }, { it.number }))
         val index = ordered.indexOfFirst { it.id == current.id }
-        val next = ordered.getOrNull(index + 1)?.takeIf { index >= 0 && it.hasAired } ?: return@LaunchedEffect
+        // With "skip filler" on, anime Up Next passes over filler and recap episodes.
+        val flags = if (settings.skipFiller && index >= 0 && library.isAnimeTitle(target.item))
+            community.reel.core.EpisodeFlags.forEpisodes(target.item, ordered.drop(index + 1).take(40)) else emptyMap()
+        val next = community.reel.core.EpisodeFlags.next(ordered, index, flags, settings.skipFiller)?.takeIf { it.hasAired } ?: return@LaunchedEffect
         nextEpisode = next
         playback.prefetch(PlaybackTarget(target.item, next), settings, immediately = true, prepare = false)
     }

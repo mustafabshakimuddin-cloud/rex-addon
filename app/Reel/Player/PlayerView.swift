@@ -558,9 +558,13 @@ struct PlayerView: View {
         guard let detail = loaded else { return }
         library.learnEpisodes(detail)
         let ordered = detail.episodes.filter { $0.season > 0 }.sorted { ($0.season, $0.number) < ($1.season, $1.number) }
-        guard let index = ordered.firstIndex(where: { $0.id == current.id }), ordered.indices.contains(index + 1) else { return }
-        let next = ordered[index + 1]
-        guard next.hasAired else { return }
+        guard let index = ordered.firstIndex(where: { $0.id == current.id }) else { return }
+        // With "skip filler" on, anime Up Next passes over filler and recap episodes.
+        var flags: [String: EpisodeFlag] = [:]
+        if settings.skipFiller, library.isAnimeTitle(item) {
+            flags = await EpisodeFlags.shared.forEpisodes(of: item, Array(ordered.dropFirst(index + 1).prefix(40)))
+        }
+        guard let next = EpisodeFlags.next(ordered, after: index, flags: flags, skip: settings.skipFiller), next.hasAired else { return }
         nextEpisode = next
         // Look its sources up now, so the switch at the credits is quick.
         playback.prefetch(PlaybackTarget(item: session.target.item, episode: next), settings: settings,
