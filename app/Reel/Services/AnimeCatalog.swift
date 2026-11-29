@@ -212,3 +212,82 @@ struct AnimeQuery: Hashable, Sendable {
         ] + genres.map { ($0, AnimeQuery(sort: .popularity, genre: $0)) }
     }
 }
+
+/// The airing timetable: a week of episodes by day, with countdowns.
+enum AiringTimetable {
+    struct Day: Identifiable, Sendable {
+        var date: Date
+        var entries: [AniList.Airing]
+        var id: Date { date }
+    }
+
+    /// How long until an episode airs; all zero once it has.
+    struct Countdown: Equatable, Sendable {
+        var days: Int
+        var hours: Int
+        var minutes: Int
+        var hasAired: Bool { days == 0 && hours == 0 && minutes == 0 }
+    }
+
+    /// From the start of today, a week ahead, in the calendar's time zone.
+    static func week(now: Date = Date(), calendar: Calendar = .current) -> (start: Date, end: Date) {
+        let start = calendar.startOfDay(for: now)
+        return (start, calendar.date(byAdding: .day, value: 7, to: start) ?? start.addingTimeInterval(7 * 86_400))
+    }
+
+    /// Episodes grouped by the day they air where you are, in airing order. With `only`, just the
+    /// titles whose AniList id is in it (the series in My List or being watched).
+    static func days(_ entries: [AniList.Airing], calendar: Calendar = .current, only: Set<Int>? = nil) -> [Day] {
+        var seen = Set<String>()
+        let kept = entries
+            .filter { entry in only.map { set in entry.item.anime?.anilistID.map(set.contains) ?? false } ?? true }
+            .filter { seen.insert("\($0.item.id):\($0.episode)").inserted }
+            .sorted { ($0.airingAt, $0.item.name) < ($1.airingAt, $1.item.name) }
+        let grouped = Dictionary(grouping: kept) { calendar.startOfDay(for: $0.airingAt) }
+        return grouped.keys.sorted().map { Day(date: $0, entries: grouped[$0] ?? []) }
+    }
+
+    static func countdown(from: Date, to: Date) -> Countdown {
+        let seconds = to.timeIntervalSince(from)
+        guard seconds > 0 else { return Countdown(days: 0, hours: 0, minutes: 0) }
+        let minutes = max(1, Int((seconds / 60).rounded(.up)))
+        return Countdown(days: minutes / 1440, hours: (minutes % 1440) / 60, minutes: minutes % 60)
+    }
+}
+
+/// Home in Anime Mode: its own sections, order and hidden set.
+enum AnimeHomeSection: String, CaseIterable, Identifiable, Sendable {
+    case hero, continueWatching, airingToday, myList, trending, thisSeason, nextSeason, popular, topRated, films
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .hero: return "Featured"
+        case .continueWatching: return "Continue Watching"
+        case .airingToday: return "Airing Today"
+        case .myList: return "My List"
+        case .trending: return "Trending Now"
+        case .thisSeason: return "This Season"
+        case .nextSeason: return "Next Season"
+        case .popular: return "Popular"
+        case .topRated: return "Top Rated"
+        case .films: return "Films"
+        }
+    }
+
+    /// What a list section shows, from AniList.
+    func query(_ date: Date = Date()) -> AnimeQuery? {
+        let now = AniList.Season.of(date)
+        let next = AnimeQuery.nextSeason(date)
+        switch self {
+        case .trending, .hero: return AnimeQuery(sort: .trending)
+        case .thisSeason: return AnimeQuery(sort: .popularity, season: now.season, year: now.year)
+        case .nextSeason: return AnimeQuery(sort: .popularity, season: next.season, year: next.year)
+        case .popular: return AnimeQuery(sort: .popularity)
+        case .topRated: return AnimeQuery(sort: .score)
+        case .films: return AnimeQuery(sort: .popularity, format: "MOVIE")
+        default: return nil
+        }
+    }
+}

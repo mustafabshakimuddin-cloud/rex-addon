@@ -13,16 +13,19 @@ struct Profile: Codable, Identifiable, Hashable {
     /// Hides anime known to be ecchi, nude or sexual (Settings → Content). On by default, and
     /// always on for a kids profile. Hentai has no setting: it is never shown.
     var blockNSFW = true
+    /// Anime Mode: Home, Explore, Search, Calendar and Library show anime only.
+    var animeMode = false
 
-    init(id: String, name: String, symbol: String, isKids: Bool = false, blockNSFW: Bool = true) {
+    init(id: String, name: String, symbol: String, isKids: Bool = false, blockNSFW: Bool = true, animeMode: Bool = false) {
         self.id = id
         self.name = name
         self.symbol = symbol
         self.isKids = isKids
         self.blockNSFW = blockNSFW
+        self.animeMode = animeMode
     }
 
-    private enum CodingKeys: String, CodingKey { case id, name, symbol, isKids, blockNSFW }
+    private enum CodingKeys: String, CodingKey { case id, name, symbol, isKids, blockNSFW, animeMode }
 
     /// Profiles saved before a field existed get its default.
     init(from decoder: Decoder) throws {
@@ -32,6 +35,7 @@ struct Profile: Codable, Identifiable, Hashable {
         symbol = (try? c.decodeIfPresent(String.self, forKey: .symbol)) ?? nil ?? Self.symbols[0]
         isKids = (try? c.decodeIfPresent(Bool.self, forKey: .isKids)) ?? nil ?? false
         blockNSFW = (try? c.decodeIfPresent(Bool.self, forKey: .blockNSFW)) ?? nil ?? true
+        animeMode = (try? c.decodeIfPresent(Bool.self, forKey: .animeMode)) ?? nil ?? false
     }
 
     var contentFilter: ContentFilter { ContentFilter(kidsOnly: isKids, blockNSFW: blockNSFW || isKids) }

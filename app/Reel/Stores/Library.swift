@@ -71,6 +71,8 @@ final class Library {
     var contentFilter = ContentFilter()
     /// AniList's labels for anime that came through Cinemeta, Trakt or an addon, by IMDb id.
     private(set) var learnedAnime: [String: AnimeInfo] = [:]
+    /// Anime Mode: every list holds anime only.
+    var animeOnly = false
     /// Told about anime in a list whose labels aren't known yet (IMDb ids); set by the app.
     @ObservationIgnored var onUnknownAnime: (([String]) -> Void)?
     /// Only family and animation titles in lists and rows: a kids profile.
@@ -542,9 +544,72 @@ extension Library {
         if !unknown.isEmpty { onUnknownAnime?(unknown) }
         // Hentai never; NSFW anime unless this profile allows it; titles not yet known are shown.
         var items = ContentPolicy.shown(annotated, filter: contentFilter)
-        // A kids profile sees family and animation titles only.
-        if kidsOnly { items = items.filter { $0.genres.contains("Family") || $0.genres.contains("Animation") } }
+        if animeOnly { items = items.filter(isAnimeTitle) }
+        // A kids profile sees family and animation titles only; anime from AniList, its Kids titles.
+        if kidsOnly { items = items.filter(isForKids) }
         guard hidingWatched else { return items }
         return items.filter { $0.kind != .movie || !isWatched(PlaybackTarget(item: $0)) }
+    }
+}
+
+extension Library {
+    /// Whether a title is anime: from AniList, labelled by it, or an IMDb title the mapping knows.
+    func isAnimeTitle(_ item: MediaItem) -> Bool {
+        item.anime != nil || item.id.hasPrefix("anilist:") || learnedAnime[item.id] != nil
+            || AnimeMappingStore.current?.isAnime(imdbID: item.id) == true
+    }
+
+    /// The kids rule: Family or Animation titles; for AniList titles, those AniList tags Kids.
+    func isForKids(_ item: MediaItem) -> Bool {
+        let labels = item.anime?.labels
+        if item.id.hasPrefix("anilist:") || (labels.map { !$0.anilistGenres.isEmpty } == true && !item.genres.contains("Animation")) {
+            return labels?.anilistTags.contains { $0.name.caseInsensitiveCompare("Kids") == .orderedSame } == true
+        }
+        return item.genres.contains("Family") || item.genres.contains("Animation")
+    }
+
+    /// What Anime Mode's Library shows, worked out from this device's own history.
+    struct AnimeShelves {
+        var watching: [MediaItem] = []
+        var planning: [MediaItem] = []
+        var completed: [MediaItem] = []
+    }
+
+    /// Anime sorted the way AniList sorts a list: Watching (started, not finished), Planning (on My
+    /// List, not started) and Completed (every episode, or the film, watched). From local progress
+    /// until a tracker is connected (plan Phase 4).
+    func animeShelves() -> AnimeShelves {
+        let byTitle = Dictionary(grouping: progress.values) { $0.item.id }
+        var order: [String] = []
+        var titles: [String: MediaItem] = [:]
+        for entry in progress.values.sorted(by: { $0.updatedAt > $1.updatedAt }) where titles[entry.item.id] == nil {
+            titles[entry.item.id] = entry.item
+            order.append(entry.item.id)
+        }
+        for item in watchlist where titles[item.id] == nil {
+            titles[item.id] = item
+            order.append(item.id)
+        }
+        let shown = Set(self.shown(order.compactMap { titles[$0] }, hidingWatched: false).map(\.id))
+        var shelves = AnimeShelves()
+        for id in order {
+            guard let item = titles[id], shown.contains(id), isAnimeTitle(item) else { continue }
+            let entries = byTitle[id] ?? []
+            if entries.isEmpty {
+                shelves.planning.append(item)
+            } else if isCompleted(item, entries) {
+                shelves.completed.append(item)
+            } else {
+                shelves.watching.append(item)
+            }
+        }
+        return shelves
+    }
+
+    private func isCompleted(_ item: MediaItem, _ entries: [PlaybackProgress]) -> Bool {
+        if item.kind == .movie { return entries.contains { $0.episode == nil && $0.isFinished } }
+        guard let total = item.anime?.episodes, total > 0, item.anime?.status == "FINISHED" else { return false }
+        let finished = Set(entries.filter { $0.episode != nil && $0.isFinished }.compactMap { $0.episode?.number })
+        return finished.count >= total
     }
 }

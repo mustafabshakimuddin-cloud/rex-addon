@@ -207,3 +207,72 @@ data class AnimeQuery(
         }
     }
 }
+
+/** The airing timetable: a week of episodes by day, with countdowns. */
+object AiringTimetable {
+    data class Day(val date: java.time.LocalDate, val entries: List<AniList.Airing>)
+
+    /** How long until an episode airs; all zero once it has. */
+    data class Countdown(val days: Long, val hours: Long, val minutes: Long) {
+        val hasAired: Boolean get() = days == 0L && hours == 0L && minutes == 0L
+    }
+
+    /** From the start of today, a week ahead, in the device's time zone. */
+    fun week(now: Instant = now(), zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): Pair<Instant, Instant> {
+        val start = now.atZone(zone).toLocalDate().atStartOfDay(zone).toInstant()
+        return start to start.plus(Duration.ofDays(7))
+    }
+
+    /**
+     * Episodes grouped by the day they air where you are, in airing order. With [only], just the
+     * titles whose AniList id is in it (the series in My List or being watched).
+     */
+    fun days(entries: List<AniList.Airing>, zone: java.time.ZoneId = java.time.ZoneId.systemDefault(), only: Set<Int>? = null): List<Day> {
+        val seen = HashSet<String>()
+        return entries
+            .filter { only == null || it.item.anime?.anilistID in only }
+            .filter { seen.add("${it.item.id}:${it.episode}") }
+            .sortedWith(compareBy({ it.airingAt }, { it.item.name }))
+            .groupBy { it.airingAt.atZone(zone).toLocalDate() }
+            .map { (date, list) -> Day(date, list) }
+            .sortedBy { it.date }
+    }
+
+    fun countdown(from: Instant, to: Instant): Countdown {
+        val left = Duration.between(from, to)
+        if (left.isNegative || left.isZero) return Countdown(0, 0, 0)
+        val minutes = (left.toMinutes() + if (left.toSecondsPart() > 0) 1 else 0).coerceAtLeast(1)
+        return Countdown(minutes / 1440, (minutes % 1440) / 60, minutes % 60)
+    }
+}
+
+/** Home in Anime Mode: its own sections, order and hidden set. */
+enum class AnimeHomeSection(val raw: String, val title: String) {
+    HERO("hero", "Featured"),
+    CONTINUE_WATCHING("continueWatching", "Continue Watching"),
+    AIRING_TODAY("airingToday", "Airing Today"),
+    MY_LIST("myList", "My List"),
+    TRENDING("trending", "Trending Now"),
+    THIS_SEASON("thisSeason", "This Season"),
+    NEXT_SEASON("nextSeason", "Next Season"),
+    POPULAR("popular", "Popular"),
+    TOP_RATED("topRated", "Top Rated"),
+    FILMS("films", "Films");
+
+    /** What a list section shows, from AniList. */
+    fun query(date: Instant = now()): AnimeQuery? {
+        val (season, year) = AniList.Season.of(date)
+        val (next, nextYear) = AnimeQuery.nextSeason(date)
+        return when (this) {
+            TRENDING, HERO -> AnimeQuery(AniList.Sort.TRENDING)
+            THIS_SEASON -> AnimeQuery(AniList.Sort.POPULARITY, season, year)
+            NEXT_SEASON -> AnimeQuery(AniList.Sort.POPULARITY, next, nextYear)
+            POPULAR -> AnimeQuery(AniList.Sort.POPULARITY)
+            TOP_RATED -> AnimeQuery(AniList.Sort.SCORE)
+            FILMS -> AnimeQuery(AniList.Sort.POPULARITY, format = "MOVIE")
+            else -> null
+        }
+    }
+
+    companion object { fun of(raw: String) = entries.firstOrNull { it.raw == raw } }
+}

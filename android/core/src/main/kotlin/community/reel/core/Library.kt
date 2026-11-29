@@ -71,6 +71,10 @@ class Library(private var file: File = JSONFile.file("library.json")) : Observed
         get() = contentFilter.kidsOnly
         set(value) { contentFilter = contentFilter.copy(kidsOnly = value) }
 
+    /** Anime Mode: every list holds anime only. */
+    var animeOnly = false
+        set(value) { field = value; publish() }
+
     private data class Cache(
         val revision: Long = -1,
         var history: List<PlaybackProgress>? = null,
@@ -514,9 +518,59 @@ class Library(private var file: File = JSONFile.file("library.json")) : Observed
             .takeIf { it.isNotEmpty() }?.let { onUnknownAnime?.invoke(it) }
         // Hentai never; NSFW anime unless this profile allows it; titles not yet known are shown.
         var shown = ContentPolicy.shown(annotated, contentFilter)
-        // A kids profile sees family and animation titles only.
-        if (kidsOnly) shown = shown.filter { "Family" in it.genres || "Animation" in it.genres }
+        if (animeOnly) shown = shown.filter(::isAnimeTitle)
+        // A kids profile sees family and animation titles only; anime from AniList, its Kids titles.
+        if (kidsOnly) shown = shown.filter(::isForKids)
         if (!hidingWatched) return shown
         return shown.filter { it.kind != MediaKind.MOVIE || !isWatched(PlaybackTarget(it)) }
+    }
+
+    /** Whether a title is anime: from AniList, labelled by it, or an IMDb title the mapping knows. */
+    fun isAnimeTitle(item: MediaItem): Boolean =
+        item.anime != null || item.id.startsWith("anilist:") || learnedAnime.containsKey(item.id) ||
+            AnimeMappingStore.current?.isAnime(item.id) == true
+
+    /** The kids rule: Family or Animation titles; for AniList titles, those AniList tags Kids. */
+    fun isForKids(item: MediaItem): Boolean {
+        val labels = item.anime?.labels
+        if (item.id.startsWith("anilist:") || (labels != null && labels.anilistGenres.isNotEmpty() && "Animation" !in item.genres)) {
+            return labels?.anilistTags?.any { it.name.equals("Kids", ignoreCase = true) } == true
+        }
+        return "Family" in item.genres || "Animation" in item.genres
+    }
+
+    /** What Anime Mode's Library shows, worked out from this device's own history. */
+    data class AnimeShelves(val watching: List<MediaItem>, val planning: List<MediaItem>, val completed: List<MediaItem>)
+
+    /**
+     * Anime sorted the way AniList sorts a list: Watching (started, not finished), Planning (on My
+     * List, not started) and Completed (every episode, or the film, watched). From local progress
+     * until a tracker is connected (plan Phase 4).
+     */
+    fun animeShelves(): AnimeShelves {
+        val byTitle = progressMap.values.groupBy { it.item.id }
+        val titles = LinkedHashMap<String, MediaItem>()
+        for (entry in progressMap.values.sortedByDescending { it.updatedAt }) titles.putIfAbsent(entry.item.id, entry.item)
+        for (item in watchlist) titles.putIfAbsent(item.id, item)
+        val watching = mutableListOf<MediaItem>(); val planning = mutableListOf<MediaItem>(); val completed = mutableListOf<MediaItem>()
+        for (item in titles.values) {
+            if (!isAnimeTitle(item)) continue
+            val entries = byTitle[item.id].orEmpty()
+            when {
+                entries.isEmpty() -> planning += item
+                isCompleted(item, entries) -> completed += item
+                else -> watching += item
+            }
+        }
+        val shown = shown(titles.values.toList(), hidingWatched = false).map { it.id }.toSet()
+        return AnimeShelves(watching.filter { it.id in shown }, planning.filter { it.id in shown }, completed.filter { it.id in shown })
+    }
+
+    private fun isCompleted(item: MediaItem, entries: List<PlaybackProgress>): Boolean {
+        if (item.kind == MediaKind.MOVIE) return entries.any { it.episode == null && it.isFinished }
+        val total = item.anime?.episodes ?: return false
+        if (item.anime.status != "FINISHED") return false
+        val finished = entries.filter { it.episode != null && it.isFinished }.mapNotNull { it.episode?.number }.toSet()
+        return total > 0 && finished.size >= total
     }
 }

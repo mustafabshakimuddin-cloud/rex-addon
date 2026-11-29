@@ -105,6 +105,8 @@ data class Profile(
      * always on for a kids profile. Hentai has no setting: it is never shown.
      */
     val blockNSFW: Boolean = true,
+    /** Anime Mode: Home, Explore, Search, Calendar and Library show anime only. */
+    val animeMode: Boolean = false,
 ) {
     val contentFilter: ContentFilter get() = ContentFilter(kidsOnly = isKids, blockNSFW = blockNSFW || isKids)
 

@@ -52,7 +52,7 @@ struct ProfilesView: View {
                 ProfileEditor(profile: profile) { edited in
                     profiles.update(edited)
                     // The profile in use applies its content settings at once.
-                    if edited.id == profiles.current.id { library.contentFilter = profiles.current.contentFilter }
+                    if edited.id == profiles.current.id { AppStores.current?.applyProfile(profiles.current) }
                 }
             }
         }

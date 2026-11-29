@@ -30,7 +30,7 @@ class AppStores {
         val labels = AnimeLabelLookup(Platform.scope) { learned -> Platform.scope.launch(Platform.main) { library.learnAnime(learned) } }
         library.onUnknownAnime = labels::request
         // The profile in use is settled before Trakt syncs, so its account fills its library.
-        if (!profiles.current.isDefault) switchProfile(profiles.current) else library.contentFilter = profiles.current.contentFilter
+        if (!profiles.current.isDefault) switchProfile(profiles.current) else applyProfile(profiles.current)
         trakt.attach(library)
         downloads.onEvent = { event ->
             when (event) {
@@ -59,7 +59,7 @@ class AppStores {
         playback.cancel()
         profiles.select(profile)
         library.load(profile.file("library"))
-        library.contentFilter = profile.contentFilter
+        applyProfile(profile)
         lists.load(profile.file("lists"))
         trakt.switchProfile(profile)
     }
@@ -67,7 +67,13 @@ class AppStores {
     /** Saves a profile's changes; the one in use applies its content settings at once. */
     fun updateProfile(profile: Profile) {
         profiles.update(profile)
-        if (profiles.current.id == profile.id) library.contentFilter = profiles.current.contentFilter
+        if (profiles.current.id == profile.id) applyProfile(profiles.current)
+    }
+
+    /** What a profile decides about lists: its content settings and Anime Mode. */
+    private fun applyProfile(profile: Profile) {
+        library.contentFilter = profile.contentFilter
+        library.animeOnly = profile.animeMode
     }
 
     /** Back in the foreground: sync, tidy downloads, and look at the debrid plan once a day. */

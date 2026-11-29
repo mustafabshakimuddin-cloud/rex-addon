@@ -98,7 +98,7 @@ final class AppStores {
 
     init() {
         // The profile in use is settled before Trakt syncs, so its account fills its library.
-        if !profiles.current.isDefault { switchProfile(to: profiles.current) } else { library.contentFilter = profiles.current.contentFilter }
+        if !profiles.current.isDefault { switchProfile(to: profiles.current) } else { applyProfile(profiles.current) }
         trakt.attach(library)
         let library = library
         let labels = AnimeLabelLookup { learned in library.learnAnime(learned) }
@@ -127,13 +127,19 @@ final class AppStores {
         Self.current = self
     }
 
+    /// What a profile decides about lists: its content settings and Anime Mode.
+    func applyProfile(_ profile: Profile) {
+        library.contentFilter = profile.contentFilter
+        library.animeOnly = profile.animeMode
+    }
+
     /// Becomes someone else: their library, lists, player choices and Trakt account.
     func switchProfile(to profile: Profile) {
         playback.session = nil
         playback.cancel()
         profiles.select(profile)
         library.load(from: profile.file("library"))
-        library.contentFilter = profile.contentFilter
+        applyProfile(profile)
         lists.load(from: profile.file("lists"))
         trakt.switchProfile(profile)
         router.homePath = NavigationPath()

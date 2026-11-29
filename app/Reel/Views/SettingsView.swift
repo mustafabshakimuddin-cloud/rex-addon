@@ -22,7 +22,7 @@ struct SettingsView: View {
         var profile = profiles.current
         profile.blockNSFW = block
         profiles.update(profile)
-        library.contentFilter = profiles.current.contentFilter
+        AppStores.current?.applyProfile(profiles.current)
     }
 
     var body: some View {

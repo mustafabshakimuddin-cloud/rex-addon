@@ -210,6 +210,21 @@ class AppSettings : Observed() {
     }
         set(value) { field = value; defaults.putStrings("home.hidden", value.map { it.raw }); changed() }
 
+    /** Anime Mode's Home: its own order and hidden sections. Sections added later join the end. */
+    var animeHomeOrder: List<AnimeHomeSection> = run {
+        val saved = (defaults.strings("anime.home.order") ?: emptyList()).mapNotNull(AnimeHomeSection::of)
+        saved + AnimeHomeSection.entries.filter { it !in saved }
+    }
+        set(value) { field = value; defaults.putStrings("anime.home.order", value.map { it.raw }); changed() }
+    var animeHomeHidden: Set<AnimeHomeSection> = (defaults.strings("anime.home.hidden") ?: emptyList()).mapNotNull(AnimeHomeSection::of).toSet()
+        set(value) { field = value; defaults.putStrings("anime.home.hidden", value.map { it.raw }); changed() }
+    val visibleAnimeHomeSections: List<AnimeHomeSection> get() = animeHomeOrder.filter { it !in animeHomeHidden }
+
+    fun resetAnimeHomeLayout() {
+        animeHomeOrder = AnimeHomeSection.entries.toList()
+        animeHomeHidden = emptySet()
+    }
+
     /** Set once first-run setup has been finished or skipped; Settings can open it again. */
     var setupFinished by bool("setup.finished",
         // Someone who already set the app up before setup existed shouldn't be walked through it.

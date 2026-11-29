@@ -128,6 +128,9 @@ final class AppSettings {
     /// Every Home section in the order chosen, shown or not.
     var homeOrder: [HomeSection] { didSet { defaults.set(homeOrder.map(\.rawValue), forKey: Keys.homeOrder) } }
     var homeHidden: Set<HomeSection> { didSet { defaults.set(homeHidden.map(\.rawValue), forKey: Keys.homeHidden) } }
+    /// Anime Mode's Home: its own order and hidden sections.
+    var animeHomeOrder: [AnimeHomeSection] { didSet { defaults.set(animeHomeOrder.map(\.rawValue), forKey: Keys.animeHomeOrder) } }
+    var animeHomeHidden: Set<AnimeHomeSection> { didSet { defaults.set(animeHomeHidden.map(\.rawValue), forKey: Keys.animeHomeHidden) } }
 
     // MARK: Setup and search
     /// Set once the first-run setup has been finished or skipped; Settings can open it again.
@@ -206,6 +209,9 @@ final class AppSettings {
             defaults.set(hidden.map(\.rawValue), forKey: Keys.homeHidden)
         }
         homeHidden = hidden
+        let savedAnime = (defaults.stringArray(forKey: Keys.animeHomeOrder) ?? []).compactMap(AnimeHomeSection.init(rawValue:))
+        animeHomeOrder = savedAnime + AnimeHomeSection.allCases.filter { !savedAnime.contains($0) }
+        animeHomeHidden = Set((defaults.stringArray(forKey: Keys.animeHomeHidden) ?? []).compactMap(AnimeHomeSection.init(rawValue:)))
         recentSearches = defaults.stringArray(forKey: Keys.recentSearches) ?? []
         // Someone who already set the app up before setup existed shouldn't be walked through it.
         let configured = DebridService(rawValue: defaults.string(forKey: Keys.service) ?? "").map { $0 != .none } ?? false
@@ -214,6 +220,13 @@ final class AppSettings {
 
     /// Home's sections in order, without the hidden ones.
     var visibleHomeSections: [HomeSection] { homeOrder.filter { !homeHidden.contains($0) } }
+
+    var visibleAnimeHomeSections: [AnimeHomeSection] { animeHomeOrder.filter { !animeHomeHidden.contains($0) } }
+
+    func resetAnimeHomeLayout() {
+        animeHomeOrder = AnimeHomeSection.allCases
+        animeHomeHidden = []
+    }
 
     func resetHomeLayout() {
         homeOrder = HomeSection.allCases
@@ -310,6 +323,8 @@ final class AppSettings {
         static let homeOrder = "home.order"
         static let homeHidden = "home.hidden"
         static let homeKnown = "home.known"
+        static let animeHomeOrder = "anime.home.order"
+        static let animeHomeHidden = "anime.home.hidden"
         static let setupFinished = "setup.finished"
         static let recentSearches = "search.recent"
         static let autoSkipIntro = "player.autoSkipIntro"

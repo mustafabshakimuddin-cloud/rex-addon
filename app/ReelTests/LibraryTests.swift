@@ -146,6 +146,35 @@ struct ProfileTests {
         #expect(library.shown(items, hidingWatched: false).map(\.id) == ["tt1"])
     }
 
+    @Test func animeModeListsHoldAnimeOnly() {
+        let library = Library(fileURL: FileManager.default.temporaryDirectory.appendingPathComponent("m-\(UUID().uuidString).json"))
+        let row = [MediaItem(id: "tt0111161", kind: .movie, name: "Film", genres: ["Drama"]),
+                   MediaItem(id: "anilist:5", kind: .series, name: "A5", anime: AnimeInfo(anilistID: 5))]
+        #expect(library.shown(row, hidingWatched: false).count == 2)
+        library.animeOnly = true
+        #expect(library.shown(row, hidingWatched: false).map(\.id) == ["anilist:5"])
+    }
+
+    @Test func animeLibraryShelvesFollowLocalProgress() {
+        let library = Library(fileURL: FileManager.default.temporaryDirectory.appendingPathComponent("s-\(UUID().uuidString).json"))
+        func anime(_ id: Int, episodes: Int = 2, status: String = "FINISHED") -> MediaItem {
+            MediaItem(id: "anilist:\(id)", kind: .series, name: "A\(id)",
+                      anime: AnimeInfo(anilistID: id, status: status, episodes: episodes, labels: ContentLabels(anilistGenres: ["Action"])))
+        }
+        func episode(_ id: Int, _ number: Int) -> Episode { Episode(id: "anilist:\(id):\(number)", season: 1, number: number, title: "E") }
+        let planned = anime(10), watching = anime(11), done = anime(12), airing = anime(13, status: "RELEASING")
+        for item in [planned, watching, done, airing] { library.toggleWatchlist(item) }
+        library.markWatched(PlaybackTarget(item: watching, episode: episode(11, 1)))
+        library.markWatched(PlaybackTarget(item: done, episode: episode(12, 1)))
+        library.markWatched(PlaybackTarget(item: done, episode: episode(12, 2)))
+        library.markWatched(PlaybackTarget(item: airing, episode: episode(13, 1)))
+        library.markWatched(PlaybackTarget(item: airing, episode: episode(13, 2)))
+        let shelves = library.animeShelves()
+        #expect(Set(shelves.watching.map(\.id)) == ["anilist:11", "anilist:13"])
+        #expect(shelves.planning.map(\.id) == ["anilist:10"])
+        #expect(shelves.completed.map(\.id) == ["anilist:12"])
+    }
+
     @Test func listsFollowTheProfilesContentSettings() {
         let library = Library(fileURL: FileManager.default.temporaryDirectory.appendingPathComponent("c-\(UUID().uuidString).json"))
         func anime(_ id: Int, _ labels: ContentLabels?) -> MediaItem {
