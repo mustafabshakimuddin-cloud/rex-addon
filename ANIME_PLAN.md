@@ -289,11 +289,102 @@ Additions to `StremioStreams` / `Pattern`. Android mirrors these in `core/Stream
 Hayase streams torrents inside the app (and seeds them). Reel deliberately uses debrid only:
 nothing is downloaded on the device. The options:
 
-1. **Stay debrid-only (recommended)**: add *Send to debrid and play when ready* for releases that
-   aren't cached. New, rare fansub releases often aren't cached, and this covers them with a
-   progress bar and a notification.
+1. **Stay debrid-only (recommended)**, with Reel itself waiting for releases that aren't cached
+   (§5.7). New, rare fansub releases often aren't cached.
 2. **Optional built-in engine on Android and Mac** (libtorrent): closer to Hayase, but it is
-   **L+** work, costs battery and data, and changes the app's legal exposure.
+   **L+** work, costs battery and data, and changes the app's legal exposure. **This is the only
+   way to start playing before the whole file has downloaded** (§5.7).
+
+### 5.7 Releases that aren't cached yet, in Anime Mode
+
+**What you asked for:** in Anime Mode, list releases that aren't instant too. Instead of
+Torrentio's "this is downloading to your debrid" clip, the player waits for Real-Debrid and
+starts playing on its own.
+
+**The hard limit:** Real-Debrid can't hand out any part of a torrent before it has finished
+downloading. `/torrents/info` returns no `links` until the status is `downloaded`, and only those
+links can be unrestricted into a playable address. So Reel can't start the episode at 10% or 30%.
+It has to wait for 100% **of the files it chose**. AllDebrid, Premiumize and TorBox work the same
+way *(verify TorBox in Phase 0b)*. Starting partway through needs a torrent engine in the app
+(§5.5 option 2).
+
+What Reel *can* do is make that wait short, show it properly, and often skip it.
+
+**1. Show uncached releases (Anime Mode)**
+
+- For anime, Torrentio is asked **without** `debridoptions=nodownloadlinks`. Releases marked
+  `[RD download]` are listed below the instant ones, with seeders, size and an estimate ("about
+  1 min at current seeders"). Films and series keep the *Cached Only* setting as it is today.
+- Ranking: instant first, always. Then uncached ones by seeders, preferred group and size. A
+  smaller single-episode file beats a 30 GB batch. Releases with 0 seeders are hidden, because
+  they will never finish.
+- **Play** takes an instant release when one exists. Otherwise it takes the best uncached one
+  and says so ("Not cached yet: Real-Debrid will fetch it first").
+
+**2. Reel drives Real-Debrid itself, not Torrentio's resolve link**
+
+Torrentio's `/resolve/` link for an uncached release adds the torrent, then redirects to the
+"downloading" clip. Reel uses the infohash and file index that Torrentio already returns, and talks
+to the Real-Debrid API directly. `DebridCloud` already lists torrents and unrestricts links. These
+steps are added:
+
+1. **Reuse first.** If the account already holds this infohash (`/torrents`), use it rather than
+   adding it again.
+2. `POST /torrents/addMagnet` with the infohash and trackers.
+3. `POST /torrents/selectFiles/{id}` with **only the episode's file**, found by file index, or by
+   name in a batch. Real-Debrid then downloads that one episode (usually 0.3–1.5 GB), not the
+   whole 12-episode pack. This is the biggest saving.
+4. Poll `GET /torrents/info/{id}` every 2–3 s for status, progress, speed and seeders.
+5. At `downloaded`, unrestrict the link and **play at once**, from the resume point if there is
+   one.
+
+**3. The waiting screen (in the player, replacing the clip)**
+
+- The episode's still, title and number, with a progress ring: "Real-Debrid is fetching this
+  episode · 43% · 12 MB/s · about 1 min".
+- Buttons:
+  - **Try another source**: opens Sources at the next release.
+  - **Play when ready**: leave the screen. A notification ("S01E07 is ready") and a Continue
+    Watching card with a ready badge appear once it's done.
+  - **Cancel**: removes the torrent Reel added.
+- On Apple TV, Select picks **Try another source** and Back is **Cancel**.
+- **Stalled or failed**: no progress for 3 minutes, or a status of `magnet_error`, `virus`, `error`
+  or `dead`. Reel deletes the torrent it added and tries the next uncached release automatically,
+  up to three times ("That release stalled, trying [Erai-raws] 1080p").
+- **Tidiness**: Reel only ever deletes torrents it added itself. It remembers their ids, so
+  nothing the user added by hand is touched. Real-Debrid's limit on active downloads is read from
+  its error response and shown plainly.
+- On iPhone, a notification after you leave the app depends on iOS giving Reel background time,
+  so it may arrive late. The ready state is always correct when the app opens again.
+
+**4. Skip the wait: prepare the next episode (Anime Mode, on by default)**
+
+- Halfway through an episode, Reel quietly adds the next episode's best release to Real-Debrid
+  with the same steps as above. By the time the credits roll, it is usually cached, and Up Next
+  plays instantly. A batch already in use needs nothing extra.
+- **New episodes of shows you're watching** (optional, off by default): when the airing schedule
+  says an episode is out, Reel prepares it the next time it refreshes. Each prepare uses one active
+  download, so at most two run at once.
+
+**5. Other services**
+
+The same steps for AllDebrid (`magnet/upload`, `magnet/status`), Premiumize (`transfer/create`)
+and TorBox (`torrents/createtorrent`, `mylist`), after Real-Debrid. Debrid-Link, EasyDebrid,
+Offcloud and Put.io keep the cached-only behaviour until their APIs are checked.
+
+**Tests:**
+
+- file selection inside batches (by index and by name);
+- each status mapping to the right screen;
+- stall detection;
+- reusing a torrent that's already in the account;
+- never deleting torrents Reel didn't add;
+- the prepare-next trigger and its two-download cap.
+
+The API calls go through `MockServer`, so the `-ReelMock` screenshots cover the waiting screen.
+
+Effort: **L** for Real-Debrid on both platforms (API steps, waiting screen, failover, prepare-next,
+notifications). **M** for each further service.
 
 ### 5.6 HayaseDB
 
@@ -394,6 +485,7 @@ the screen branches, the TV layouts and the player changes.
 | 2 | **Anime alongside** (mode off) | Explore *Anime* segment, Search *Anime* scope with merging, optional Home rows, Anime panel on title pages, anime detection | L |
 | 2b | **HayaseDB (thin)** | Client and strict matcher, filling only fields AniList lacks, key in Settings, off by default. Grows when its data does (§5.6, §9.8) | S |
 | 3 | **Anime Mode** | Setting and Setup step, every screen switched, seasonal browser, airing timetable, status shelves, its own Home order | L |
+| 3b | **Uncached releases** | Anime Mode lists releases that aren't instant; Reel adds them to Real-Debrid itself (single-file selection), shows its own waiting screen, fails over when a release stalls, prepares the next episode ahead (§5.7). Then AllDebrid, Premiumize, TorBox | L (+M per service) |
 | 4 | **Tracker sync** | AniList (sign-in, import, progress, status, score, offline queue), then MAL, then Kitsu; Trakt overlap rule; Status checks | L |
 | 5 | **Player parity** | AniSkip with auto-skip, sub/dub auto-pick, batch auto-next, ASS rendering (size depends on the Phase 0 result) | M–L |
 | 6 | **Extras** | RSS feeds with new-release alerts; send-to-debrid queue for uncached releases; watch together (SharePlay first on Apple, then cross-platform rooms through a small relay); Discord presence on Mac; filler badges | M each |
@@ -418,7 +510,8 @@ against Hayase. Phase 6 is the long tail.
 **Decisions for you**
 1. Which tracker comes first: AniList (recommended) or MAL?
 2. Should Anime Mode be per profile (recommended) or app-wide?
-3. Should the app stay debrid-only, or add an in-app torrent engine like Hayase (§5.5)?
+3. Should the app stay debrid-only, or add an in-app torrent engine like Hayase (§5.5)? Only an
+   in-app engine can start an episode before its file has fully downloaded (§5.7).
 4. Should both platforms move together each phase, or the Apple apps first with Android a phase behind?
 5. HayaseDB: should each user paste their own API key, or should you ask the maintainers for an
    app key with a higher limit (§5.6)? With 85 titles today, a per-user key is enough for now.
