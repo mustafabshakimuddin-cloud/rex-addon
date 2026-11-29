@@ -49,8 +49,8 @@ So the core of this work is an ID and episode **mapping layer**. Every other fea
   [ani.zip](https://api.ani.zip/mappings?anilist_id=21) or the Fribb `anime-lists` dataset,
   cached on disk. The mappings include the TVDB season and episode offset.
 - **For streams**, build the video id in this order:
-  1. `kitsu:<kitsuId>:<episode>`. Torrentio accepts Kitsu ids natively *(verify)*, and Kitsu
-     numbers episodes per entry, as AniList does.
+  1. `kitsu:<kitsuId>:<episode>`. Torrentio accepts Kitsu ids natively (confirmed in Phase 0,
+     §9), and Kitsu numbers episodes per entry, as AniList does.
   2. Otherwise, fall back to `tt…:<season>:<episode>` using the mapping's season and offset.
   3. Anime films with no mapping use `kitsu:<id>`.
 - `MediaItem` gains `anime: AnimeInfo?` (AniList, MAL and Kitsu ids, format TV/Movie/OVA/ONA/Special,
@@ -254,8 +254,9 @@ Phase 1, because it needs AniList ids to match against.
 
 **Apple (`app/Reel`)**
 - New `Services/AniList.swift`: GraphQL client covering trending, season, search, media, airing
-  schedule, viewer lists and the `SaveMediaListEntry` mutation. It respects the rate limit
-  (≈90/min) with a shared limiter and caches responses.
+  schedule, viewer lists and the `SaveMediaListEntry` mutation. It respects the rate limit with a
+  shared limiter: **30 a minute measured** (§9), read from the `X-RateLimit-*` headers rather
+  than hard-coded. It caches responses.
 - New `Services/AnimeMapping.swift`, `Services/AniSkip.swift`, `Services/AnimeTrackers.swift` (MAL, Kitsu).
 - New `Services/HayaseDB.swift`: the REST client and the AniList → HayaseDB matcher, behind an
   `AnimeMetadataProvider` protocol it shares with AniList. The key goes in the Keychain.
@@ -304,8 +305,9 @@ against Hayase. Phase 6 is the long tail.
 - **ASS rendering** may need a libass integration on both platforms (Phase 0 decides).
 - **Mapping gaps**: new or obscure entries may lack Kitsu or IMDb ids for a few days. When that
   happens, show "No sources yet" with the reason, rather than wrong-season results.
-- **AniList rate limits**: about 90 requests a minute, sometimes lowered. Cache aggressively, and
-  batch Home rows into one GraphQL query.
+- **AniList rate limits**: normally 90 requests a minute (from memory: the docs site refused automated reads), but it answers **30**
+  today (§9). Cache aggressively, batch Home rows into one GraphQL query (aliases), and let the
+  mapping file and ani.zip carry what they can.
 
 **Decisions for you**
 1. Which tracker comes first: AniList (recommended) or MAL?
@@ -314,3 +316,131 @@ against Hayase. Phase 6 is the long tail.
 4. Should both platforms move together each phase, or the Apple apps first with Android a phase behind?
 5. HayaseDB: should each user paste their own API key, or should you ask the maintainers for an
    app key with a higher limit (§5.6)?
+
+---
+
+## 9. Phase 0 results (2026-11-29)
+
+Requests were run from a Linux container. Nothing here needed Xcode or a device.
+
+### 9.1 Torrentio takes Kitsu ids ✅
+
+The manifest says so: `resources: [{name: "stream", types: ["movie","series","anime"], idPrefixes: ["tt","kitsu"]}]`.
+A live test with *Attack on Titan Season 3 Part 2*, episode 1 (AniList 104578 → Kitsu 41982):
+
+| Request | Streams | Top results |
+|---|---|---|
+| `/stream/series/kitsu:41982:1.json` | 162 | `[Salieri] … S3 P2 - 13 … [Dual Audio].mkv`, `[Trix] … S03E13 (50) …` |
+| `/stream/anime/kitsu:41982:1.json` | 162 | the same |
+| `/stream/series/tt2560140:3:13.json` (the IMDb equivalent) | 163 | the same |
+| `/stream/movie/kitsu:11614.json` (*Your Name*) | 300 | 4K HDR and DV remuxes, `[Beatrice-Raws]` BDRips |
+
+- Kitsu ids find the same releases as the IMDb season and episode, and Torrentio picks the right
+  file inside batches and complete-series packs.
+- The `series` type works for Kitsu ids, so `MediaKind` needs no `anime` case.
+- **Decision:** use `kitsu:` ids for anime streams, falling back to IMDb only when there is no
+  Kitsu id.
+
+### 9.2 ani.zip mappings ✅
+
+`https://api.ani.zip/mappings?anilist_id=104578` answers with no key (`cache-control: max-age=900`):
+
+- **mappings**: AniList, MAL, Kitsu, AniDB, TVDB, TMDB and IMDb (`tt2560140`), plus Anime-Planet,
+  aniSearch and LiveChart.
+- **episodes**, each with TVDB `seasonNumber` and `episodeNumber`, the absolute number, the air date
+  and a still image. Titles come in English, Japanese, romaji, German, French and Arabic. AniList
+  episode 1 here is **TVDB S03E13, absolute 50**.
+
+So translation should use the **per-episode table**, not an offset. AniList episode 1 is not
+S03E01 here. The same response also supplies the episode list, thumbnails and localised titles,
+which makes HayaseDB (§5.6) less necessary for episode data.
+
+### 9.3 AniList API ✅, at a reduced limit
+
+A no-key GraphQL query (this season's trending anime, with `nextAiringEpisode` countdowns) works.
+The headers read `x-ratelimit-limit: 30`. The client must be built for 30 a minute (§6, §8).
+
+**Sign-in**: docs.anilist.co refuses automated reads, so this part comes from memory and needs
+checking when the AniList client is registered:
+
+- The **implicit grant** needs no client secret, which suits an app. It returns a token valid for
+  about a year, with no refresh token.
+- The **authorization-code grant** needs the secret, which suits a server.
+- Each client has **one redirect URL**. Register `reel://anilist`, used with
+  `ASWebAuthenticationSession` and an Android Custom Tab.
+- The **PIN redirect** (`https://anilist.co/api/v2/oauth/pin`) shows the token for the user to copy.
+  On Apple TV, a better route is to sign in on the phone and send the token over, the way Back Up
+  and Restore already pairs with the TV.
+- Because there is no refresh token, Status shows when the token expires, and Home warns a week
+  before, as it does for the debrid plan.
+
+### 9.4 AniSkip ✅
+
+`/v2/skip-times/{malId}/{episode}?types=op&types=ed…` answers with no key. AoT S3P2 episode 1 has
+its opening at 111.3–204.8 s. *Frieren* episode 5 has the opening at 153–243 s and the ending at
+1370–1460 s. Every result carries the `episodeLength` it was timed on. BD and WEB releases differ
+by seconds, so the player should send its own `episodeLength`, let AniSkip filter by it, and drop
+segments that fall outside the file's duration.
+
+### 9.5 Styled subtitles on Apple: the engine is ready, Reel needs a renderer 🟡
+
+AetherEngine (the 7.70 line in `project.yml`) does **not** draw ASS itself. Today Reel gets
+ASS and SSA cues as **stripped plain text** in `SubtitleOverlay`, which loses positioning, fonts
+and signs. But the engine exposes everything a libass renderer needs:
+
+- `LoadOptions.preserveASSMarkup`: raw event lines, with override tags intact, for embedded and
+  sidecar `.ass` files.
+- `TrackInfo.assHeader` / `engine.sidecarASSHeader`: the script's `[Script Info]` and `[V4+ Styles]`.
+- `ASSScriptBuilder`: rebuilds a complete script from those, hardened for real Matroska files.
+  Its docs name `swift-ass-renderer`'s `loadTrack(content:)` as the target.
+- `engine.fontAttachments`: the MKV's embedded fonts. They are read after the first frame on a
+  second reader, and can be turned off with `skipsContainerAttachments`.
+- `presentationAxisMap` / `setNativeVideoFrameTimeObserver`: frame-accurate timing for an overlay.
+  This was added at a libass host's request.
+
+**Plan:** add [`swift-ass-renderer`](https://swiftpackageregistry.com/mihai8804858/swift-ass-renderer)
+(MIT; libass prebuilt as XCFrameworks through `swift-libass`; iOS, tvOS and macOS). Then:
+
+1. Set `preserveASSMarkup` when the selected track is ASS or SSA.
+2. Build the script with `ASSScriptBuilder` and load the `fontAttachments`.
+3. Draw the renderer's output in a layer above the video, timed by the engine's frame-time
+   observer.
+4. Keep today's plain-text overlay for SRT and VTT, and as the fallback when the renderer fails.
+
+Effort is **M–L**. The sizing is right, but the integration has to be tested on a device. Points to
+check there:
+
+- the frame-timing path with AirPlay and Picture in Picture;
+- the Mac tone-mapping renderer path;
+- the memory cost of tens of megabytes of fonts on Apple TV.
+
+### 9.6 Styled subtitles on Android: one beta library 🟠
+
+Reel uses Media3 **1.9.4** with the Jellyfin FFmpeg decoder. Media3's own SSA support ignores most
+styling (positioning, fonts, karaoke), and its issue for fuller ASS support is still open. The
+candidate is [`io.github.peerless2012:ass-media`](https://central.sonatype.com/artifact/io.github.peerless2012/ass-media)
+(libass-android, MIT). It is still in beta (0.4.0-beta01) and built against Media3 1.8.0, so it
+needs checking against 1.9.4.
+
+**Plan:**
+
+1. Prototype it behind a setting (*Styled subtitles (beta)*).
+2. If it fails, use a fallback: a libass overlay of our own (the libass NDK build plus
+   `SubtitleView` replaced by a bitmap surface).
+3. Last resort: libmpv for anime playback only.
+
+Effort is **M** if `ass-media` works on 1.9.4, **L** otherwise. This stays the biggest Android
+risk.
+
+### 9.7 Not tested yet
+
+- **HayaseDB**: needs an account API key. Endpoints and schema were read from its spec (§5.6).
+- **MAL and Kitsu sign-in**: Phase 4.
+- **AniList client registration**: needs your AniList account (§9.3).
+
+### What changes in the plan
+
+- §2.1 stands, now confirmed. Episode translation uses ani.zip's per-episode table.
+- The AniList client is built for 30 requests a minute.
+- Phase 5's ASS work is concrete: on Apple, `swift-ass-renderer` on top of AetherEngine's ASS
+  APIs; on Android, `ass-media` first.
