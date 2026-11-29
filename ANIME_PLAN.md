@@ -664,3 +664,56 @@ Tested with a key (the key is not stored in the repository):
 - The AniList client is built for 30 requests a minute.
 - Phase 5's ASS work is concrete: on Apple, `swift-ass-renderer` on top of AetherEngine's ASS
   APIs; on Android, `ass-media` first.
+
+---
+
+## 10. Phase 1 status (2026-11-29)
+
+Built on both platforms, with tests that run in this container:
+
+- **Android:** 73 tests in `android/core`, all passing (`./gradlew :core:test`).
+- **Apple:** 27 pure-logic tests, compiled from the app's own files with the Swift 6.2 Linux
+  toolchain, all passing. Tests that need the app bundle or the library store run in CI only.
+
+| Piece | Apple | Android | Tests |
+|---|---|---|---|
+| Content rules (§2.4) | `Services/ContentPolicy.swift` | `core/ContentPolicy.kt` | verdict table, real risqué titles, unknown shown, kids, old files |
+| Profile setting *Block NSFW anime* | `Profile.blockNSFW` | `Profile.blockNSFW` | defaults on, old profiles on |
+| Library lists filtered | `Library.contentFilter` | `Library.contentFilter` | lists follow the profile |
+| Anime model | `Models/Anime.swift` | `core/Anime.kt` | lenient decoding |
+| Mapping dataset, ani.zip episodes, stream ids | `Services/AnimeMapping.swift` | `core/AnimeMapping.kt` | real AoT, One Piece rows |
+| Anime release names | `Services/AnimeReleases.swift` | `core/AnimeReleases.kt` | 21 real names, same on both |
+| AniList client and rate limiter | `Services/AniList.swift` | `core/AniList.kt` | parsing, filters, 429, reset |
+| Blocklists | `Resources/content-blocklist.json` | `core/…/resources/content-blocklist.json` | shipped, no overlap, mainstream absent |
+| Blocklist builder | `app/tools/make_content_blocklist.py` | (same file) | run 2026-11-29 |
+
+Source search on both platforms now drops releases from adult-only trackers or named as hentai.
+
+**Content-rule results to know about**
+
+- The shipped lists hold **1,672 hentai titles** (3,314 ids) and **1,040 NSFW titles** (3,423
+  ids, 412 of them IMDb ids).
+- Because AniList tags them Ecchi, these popular titles are **NSFW** and hidden until a profile
+  turns the setting off: *Food Wars*, *Kill la Kill*, *High School DxD* and *My Dress-Up Darling*.
+- These are in **neither** list: *Frieren*, *One Piece*, *Attack on Titan*, *Jujutsu Kaisen*,
+  *Spy x Family*, *Chainsaw Man* and *Demon Slayer*.
+- AniList's airing schedule can't be filtered by AniList itself, and on 2026-11-29 it carried a
+  hentai episode in the next 24 hours. The app's own check removes it, which is why every
+  result is checked twice.
+
+**Left for later phases**
+
+- **Refreshing the blocklists and the mapping dataset weekly.**
+  - A scheduled CI job runs `make_content_blocklist.py` and attaches the file to the rolling
+    `latest` release.
+  - The apps download it, plus the anime-lists file, and keep the shipped copy if a download
+    fails.
+- **The screens:** the *Block NSFW anime* switch in Settings → Content (with its 18+
+  confirmation), Anime Mode, and the Anime tab and scope. That's Phases 2 and 3.
+- **The rest of the blocking.** Library lists already filter through the content rules. These
+  routes still need the same check:
+  - deep links;
+  - widgets and the Top Shelf;
+  - background label lookups for Cinemeta anime.
+
+  They are wired as their screens are built (§2.4).
