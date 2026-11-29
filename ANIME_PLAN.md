@@ -73,8 +73,65 @@ AniList sync) even when it was opened from Cinemeta.
   be anime-only while another isn't.
 - Switch it from Settings → Appearance, from a toggle in the Home menu, and from a new Setup step:
   "What do you watch? Films & series / Anime / Both".
-- Kids and Anime combine: in Anime Mode, a kids profile shows only family-rated anime (AniList
-  `isAdult: false` plus rating). Adult (`isAdult`) entries are hidden unless a setting turns them on.
+- Kids and Anime combine: in Anime Mode, a kids profile shows only family-rated anime, on top of
+  the content rules in §2.4.
+
+### 2.4 Content rules: hentai never, NSFW behind a toggle
+
+Two tiers, decided in **one place** (`ContentPolicy`, Apple `Services/ContentPolicy.swift`, Android
+`core/ContentPolicy.kt`). Every list, search, link and source goes through it.
+
+| Tier | What counts (any one is enough) | Setting |
+|---|---|---|
+| **Hentai: always blocked** | AniList `isAdult: true`, or genre `Hentai`. MAL rating `rx`, or genre `Hentai` or `Erotica`. Kitsu `nsfw: true` or age rating `R18`. Listed in the hentai blocklist (below). From Cinemeta or an addon, genres containing both `Animation` and `Adult`. | **None.** No setting, no hidden default, no backup field and no debug flag can show it. In code, the rule takes no settings parameter at all. |
+| **NSFW: blocked by default** | AniList genre `Ecchi`. Tag `Nudity` at rank ≥ 50. Any tag in AniList's *Sexual Content* category (all of them are adult tags) at rank ≥ 60. MAL rating `r+` (mild nudity). Listed in the NSFW blocklist (below). | **Settings → Content → "Block NSFW anime (ecchi, nudity, sexual content)"**, **on by default**. |
+
+Checked against AniList on 2026-11-29: every `Hentai`-genre title is also `isAdult` (0 exceptions).
+`Ecchi` and `Nudity` appear on titles that are *not* `isAdult`, which is why NSFW needs its own
+rules beyond `isAdult`. The rank thresholds are constants with tests, so they can be tuned.
+
+**The NSFW toggle**
+
+- It is saved **per profile**. Turning it off asks "Show ecchi and suggestive anime? Only if
+  you're 18 or older." Turning it back on asks nothing.
+- On a **kids profile** it is always on, and the switch isn't shown.
+- Turning it off **never** reveals hentai. The Settings footer says so: "Hentai is never shown in
+  Reel."
+
+**Where the rules apply (every route a title can arrive by)**
+
+- AniList queries ask the server to filter, as a first line: `isAdult: false` always, and
+  `genre_not_in: ["Hentai"]`. With NSFW blocked, also `genre_not_in: ["Ecchi"]` and
+  `tag_not_in` the sexual-content tags. The same rules run again on every result in the app,
+  because a server filter alone isn't trusted.
+- These all pass through `ContentPolicy`: Cinemeta rows and search, addon catalogues (the Kitsu
+  addon has adult catalogues), Trakt lists and recommendations, relations, recommendations,
+  people pages, the Calendar, New Episodes, Continue Watching and History.
+- **Your own lists**: AniList or MAL entries that are blocked are skipped on import and hidden.
+  They are never deleted from the tracker, and sync leaves them alone.
+- **Links**: `reel://title/…`, pasted IMDb, AniList or MAL links, Handoff and Shortcuts. A blocked
+  id opens "This title isn't available in Reel", not the page.
+- **Outside the app**: widgets, the Top Shelf, Spotlight, notifications, the Live Activity and
+  calendar export only ever receive titles that passed.
+- **Sources**: the anime trackers' adult sister sites (`sukebei.nyaa.si`) are never a provider or
+  RSS feed. Releases whose provider or name marks them as adult are dropped, a guard against a
+  wrong id mapping. Play and Sources refuse a blocked title even when called directly.
+
+**Fail closed.** When a title's tier can't be known yet, it is treated as blocked:
+
+- An anime from Cinemeta whose AniList flags haven't loaded yet is hidden while NSFW blocking is on,
+  and appears once its flags arrive. The flags are batched 50 ids to a query and cached.
+- The **hentai blocklist** (and an NSFW blocklist) are id sets for AniList, MAL, Kitsu and IMDb.
+  They are built from the mapping dataset joined with AniList's `isAdult` and genre flags, ship
+  inside the app, and refresh weekly. They work offline, and a failed refresh keeps the shipped copy.
+
+**Tests** (both platforms):
+
+- a table of verdicts covering each rule and each source of a title;
+- a check that the hentai rule ignores every setting combination, backup imports included;
+- deep links to blocked ids;
+- AniList list imports that contain blocked entries;
+- the kids profile forcing NSFW blocking on.
 
 ---
 
@@ -275,7 +332,8 @@ Phase 1, because it needs AniList ids to match against.
 - New `Stores/AnimeTrackerStore.swift`, modelled on `TraktStore` (token refresh, pending queue).
 - `Models/Media.swift`: `AnimeInfo`, `MediaItem.anime`, lenient decoding.
 - `Stores/AppSettings.swift`: `contentMode` (per profile), title language, audio preference, anime
-  Home sections and their order, anime provider defaults, adult-content toggle.
+  Home sections and their order, anime provider defaults, the per-profile *Block NSFW anime*
+  toggle (on by default; there is deliberately no hentai setting, §2.4).
 - `Stores/Library.swift`: replace `kidsOnly` with a `ContentFilter`. Status shelves.
 - `Services/Streams.swift`: video-id builder for anime (§2.1), anime patterns, batch file pick.
 - `Services/SourcePreferences.swift`: the new pick rules.
@@ -296,7 +354,7 @@ the screen branches, the TV layouts and the player changes.
 | # | Phase | Contents | Effort |
 |---|---|---|---|
 | 0 | **Spikes** | Torrentio with `kitsu:` ids; AetherEngine ASS and font attachments; Media3 ASS options; ani.zip availability and limits; AniList OAuth redirect on iOS and tvOS | S–M |
-| 1 | **Foundations** | `AnimeInfo`, the mapping layer and its tests, the AniList read client, anime release parsing and tests, `ContentFilter` | L |
+| 1 | **Foundations** | `AnimeInfo`, the mapping layer and its tests, the AniList read client, anime release parsing and tests, `ContentFilter`, **`ContentPolicy` (hentai always blocked, NSFW toggle) and the blocklists, built first**, so nothing anime-related ships without it (§2.4) | L |
 | 2 | **Anime alongside** (mode off) | Explore *Anime* segment, Search *Anime* scope with merging, optional Home rows, Anime panel on title pages, anime detection | L |
 | 2b | **HayaseDB (thin)** | Client and strict matcher, filling only fields AniList lacks, key in Settings, off by default. Grows when its data does (§5.6, §9.8) | S |
 | 3 | **Anime Mode** | Setting and Setup step, every screen switched, seasonal browser, airing timetable, status shelves, its own Home order | L |
