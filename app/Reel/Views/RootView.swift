@@ -163,6 +163,7 @@ struct RootView: View {
     @Environment(TraktStore.self) private var trakt
     @Environment(AlertCenter.self) private var alerts
     @Environment(UpcomingStore.self) private var upcoming
+    @Environment(ProfileStore.self) private var profiles
 
     var body: some View {
         let attention = Attention(settings: settings, library: library, trakt: trakt, upcoming: upcoming)
@@ -297,13 +298,17 @@ struct RootView: View {
 
     // Each tab's stack on its own, which keeps the TabView quick to type-check.
     private var homeTab: some View {
-        NavigationStack(path: Bindable(router).homePath) { HomeView().appDestinations() }
+        NavigationStack(path: Bindable(router).homePath) {
+            if profiles.current.animeMode { AnimeHomeView().appDestinations() } else { HomeView().appDestinations() }
+        }
     }
     private var exploreTab: some View {
         NavigationStack(path: Bindable(router).explorePath) { ExploreView().appDestinations() }
     }
     private var calendarTab: some View {
-        NavigationStack(path: Bindable(router).calendarPath) { CalendarView().appDestinations() }
+        NavigationStack(path: Bindable(router).calendarPath) {
+            if profiles.current.animeMode { AiringTimetableView().appDestinations() } else { CalendarView().appDestinations() }
+        }
     }
     private var libraryTab: some View {
         NavigationStack(path: Bindable(router).libraryPath) { LibraryView().appDestinations() }

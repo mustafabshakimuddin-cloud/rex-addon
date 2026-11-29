@@ -114,7 +114,11 @@ fun LibraryScreen() {
     val list = rememberLazyListState()
     ScrollToTop(AppTab.LIBRARY, list)
 
-    val filtered = library.watchlist.filter { item ->
+    // Anime Mode: anime only, sorted into Watching, Planning and Completed above My List.
+    val animeMode = library.animeOnly
+    val watchlist = if (animeMode) library.watchlist.filter(library::isAnimeTitle) else library.watchlist
+    val continueWatching = if (animeMode) library.continueWatching.filter { library.isAnimeTitle(it.item) } else library.continueWatching
+    val filtered = watchlist.filter { item ->
         when (filter) {
             LibraryFilter.ALL -> true
             LibraryFilter.MOVIES -> item.kind == MediaKind.MOVIE
@@ -132,17 +136,18 @@ fun LibraryScreen() {
     Page("Library", large = true, actions = { RoundIconButton(Icons.Rounded.Settings, "Settings") { router.openSettings() } }) {
         LazyColumn(state = list, contentPadding = PaddingValues(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(30.dp)) {
             item { QuickLinks() }
-            if (library.continueWatching.isNotEmpty()) item {
-                ShelfRow("Continue Watching", library.continueWatching, key = { it.id }) { entry ->
+            if (continueWatching.isNotEmpty()) item {
+                ShelfRow("Continue Watching", continueWatching, key = { it.id }) { entry ->
                     ContinueCard(entry, metrics.landscape) { stores.playback.play(entry.target, settings, library) }
                 }
             }
+            if (animeMode) item { AnimeLibraryShelves() }
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     Row(Modifier.padding(horizontal = 20.dp), verticalAlignment = Alignment.Bottom) {
                         Text("My List".tr(), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                         Spacer(Modifier.width(8.dp))
-                        Text("${library.watchlist.size}", color = Theme.secondaryText)
+                        Text("${watchlist.size}", color = Theme.secondaryText)
                         Spacer(Modifier.weight(1f))
                         if (display != LibraryDisplay.OVERVIEW) Box {
                             Chip(if (filter == LibraryFilter.ALL) "Filter" else filter.title, icon = Icons.Rounded.FilterList) { filterMenu = true }
@@ -162,7 +167,7 @@ fun LibraryScreen() {
                         }
                     }
                     when {
-                        library.watchlist.isEmpty() && display != LibraryDisplay.OVERVIEW ->
+                        watchlist.isEmpty() && display != LibraryDisplay.OVERVIEW ->
                             StateMessage("Nothing in My List", "Tap + on any title to keep it here. Its new episodes appear on Calendar.", icon = Icons.Rounded.Bookmark,
                                 actionTitle = "Explore") { router.select(AppTab.EXPLORE) }
                         shown.isEmpty() && display != LibraryDisplay.OVERVIEW ->

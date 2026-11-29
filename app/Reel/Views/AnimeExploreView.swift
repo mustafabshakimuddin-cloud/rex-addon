@@ -83,10 +83,15 @@ struct AnimeExploreGrid: View {
     private let lists = Array(AnimeQuery.shelves().prefix(6))
     @AppStorage("explore.animeList") private var chosen = 0
     @State private var genre: String?
+    @State private var format: String?
+
+    /// AniList's formats a grid can narrow to, with their names.
+    static let formats = [("TV", "TV"), ("MOVIE", "Films"), ("OVA", "OVA"), ("ONA", "ONA"), ("SPECIAL", "Specials")]
 
     private var query: AnimeQuery {
         var query = lists[min(max(chosen, 0), lists.count - 1)].query
         if let genre { query.genre = genre }
+        if let format { query.format = format }
         return query
     }
 
@@ -97,6 +102,15 @@ struct AnimeExploreGrid: View {
                     ForEach(lists.indices, id: \.self) { index in
                         let name = lists[index].title.components(separatedBy: " · ").first ?? lists[index].title
                         chip(name, selected: chosen == index) { chosen = index }
+                    }
+                }
+                .padding(.horizontal, 20)
+            }
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    chip("Any Format", selected: format == nil) { format = nil }
+                    ForEach(Self.formats, id: \.0) { entry in
+                        chip(entry.1, selected: format == entry.0) { format = entry.0 }
                     }
                 }
                 .padding(.horizontal, 20)

@@ -29,6 +29,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
@@ -77,7 +78,14 @@ import community.reel.core.readable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private enum class SetupStep { WELCOME, DEBRID, ADDONS, PLAYBACK, SYNC, DONE }
+private enum class SetupStep { WELCOME, WATCH, DEBRID, ADDONS, PLAYBACK, SYNC, DONE }
+
+/** What someone watches, which decides Anime Mode and Home's anime rows. */
+private enum class WatchChoice(val title: String, val detail: String) {
+    FILMS("Films and series", "Home, Explore and Calendar as they are."),
+    ANIME("Anime", "Anime Mode: every screen shows anime only, from AniList."),
+    BOTH("Both", "Films and series, with anime rows on Home and an Anime tab in Explore."),
+}
 
 /**
  * First-run setup, also reachable from Settings. One question per page; every step but the first can
@@ -99,6 +107,17 @@ fun SetupScreen() {
     fun saveKey() { val key = keyDraft.trim(); if (key != settings.debridKey) settings.debridKey = key }
     fun finish() { saveKey(); settings.setupFinished = true; router.showingSetup = false }
     fun go(target: SetupStep) { step = target }
+    val profiles = stores.profiles.observe()
+    val animeRows = setOf(community.reel.core.HomeSection.TRENDING_ANIME, community.reel.core.HomeSection.SEASON_ANIME)
+    val watchChoice = when {
+        profiles.current.animeMode -> WatchChoice.ANIME
+        animeRows.any { it !in settings.homeHidden } -> WatchChoice.BOTH
+        else -> WatchChoice.FILMS
+    }
+    fun watch(choice: WatchChoice) {
+        stores.updateProfile(profiles.current.copy(animeMode = choice == WatchChoice.ANIME))
+        settings.homeHidden = if (choice == WatchChoice.BOTH) settings.homeHidden - animeRows else settings.homeHidden + animeRows
+    }
 
     BackHandler {
         when {
@@ -135,6 +154,18 @@ fun SetupScreen() {
                                 Bullet(Icons.Rounded.Bolt, "Play the best instant source in one tap")
                                 Bullet(Icons.Rounded.CalendarMonth, "Follow series and see new episodes on Calendar")
                                 Bullet(Icons.Rounded.Sync, "Pick up where you left off, in step with Trakt")
+                            }
+                        }
+                        SetupStep.WATCH -> {
+                            Header("What do you watch?", Icons.Rounded.Tv,
+                                "Anime comes from AniList, alongside films and series or on its own. You can change this any time under Settings → Content.")
+                            FormSection {
+                                WatchChoice.entries.forEachIndexed { index, choice ->
+                                    if (index > 0) FormDivider()
+                                    FormRow(choice.title, subtitle = choice.detail.tr(), onClick = { watch(choice) }) {
+                                        if (watchChoice == choice) Icon(Icons.Rounded.CheckCircle, null, tint = Theme.accent)
+                                    }
+                                }
                             }
                         }
                         SetupStep.DEBRID -> {
@@ -203,6 +234,8 @@ fun SetupScreen() {
                             Header(if (ready) "You're ready" else "Almost there", if (ready) Icons.Rounded.Verified else Icons.Rounded.Warning,
                                 if (ready) "Here's what is set up. Anything marked Not set can be added later." else "Nothing can play until a debrid service or an addon is added. You can still browse.")
                             FormSection {
+                                SummaryRow("What you watch", watchChoice.title.tr()) { go(SetupStep.WATCH) }
+                                FormDivider()
                                 SummaryRow("Debrid service", if (settings.isDebridConfigured) settings.debridService.title else null) { go(SetupStep.DEBRID) }
                                 FormDivider()
                                 SummaryRow("Stremio addons", if (settings.addons.isEmpty()) null else "%d on".tr(settings.addons.count { it.enabled })) { go(SetupStep.ADDONS) }
@@ -220,7 +253,7 @@ fun SetupScreen() {
         Column(Modifier.widthIn(max = 560.dp).fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 16.dp).align(Alignment.CenterHorizontally),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
             when (step) {
-                SetupStep.WELCOME -> PillButton("Get Started".tr(), prominent = true, modifier = Modifier.fillMaxWidth()) { go(SetupStep.DEBRID) }
+                SetupStep.WELCOME -> PillButton("Get Started".tr(), prominent = true, modifier = Modifier.fillMaxWidth()) { go(SetupStep.WATCH) }
                 SetupStep.DONE -> {
                     PillButton("Start Watching".tr(), prominent = true, modifier = Modifier.fillMaxWidth()) { finish() }
                     TextButton({ finish(); scope.launch { delay(300); router.openSettings(SettingsPage.STATUS) } }) { Text("Check Status".tr()) }

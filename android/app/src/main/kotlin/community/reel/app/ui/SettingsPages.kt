@@ -334,6 +334,8 @@ fun AppearanceScreen() {
 fun HomeLayoutScreen() {
     val settings = Env.stores.settings.observe()
     var confirmReset by remember { mutableStateOf(false) }
+    // Anime Mode keeps a Home of its own.
+    if (Env.stores.profiles.observe().current.animeMode) { AnimeHomeLayout(settings); return }
     FormPage("Home Screen") {
         FormSection(footer = "Use the arrows to reorder. Hidden sections aren't loaded. Waiting on You collects anything that needs you: setup, failed downloads, new episodes, a stopped sync.") {
             settings.homeOrder.forEachIndexed { index, section ->
@@ -350,6 +352,28 @@ fun HomeLayoutScreen() {
     }
     if (confirmReset) AlertDialog(onDismissRequest = { confirmReset = false }, title = { Text("Show every section in the original order?".tr()) },
         confirmButton = { TextButton({ settings.resetHomeLayout(); confirmReset = false }) { Text("Reset".tr(), color = Theme.problem) } },
+        dismissButton = { TextButton({ confirmReset = false }) { Text("Cancel".tr()) } })
+}
+
+@Composable
+private fun AnimeHomeLayout(settings: community.reel.core.AppSettings) {
+    var confirmReset by remember { mutableStateOf(false) }
+    FormPage("Home Screen") {
+        FormSection(footer = "Anime Mode's Home. Use the arrows to reorder; hidden sections aren't loaded.") {
+            settings.animeHomeOrder.forEachIndexed { index, section ->
+                if (index > 0) FormDivider()
+                FormRow(section.title) {
+                    IconButton({ if (index > 0) settings.animeHomeOrder = settings.animeHomeOrder.toMutableList().apply { add(index - 1, removeAt(index)) } }) { Icon(Icons.Rounded.ArrowUpward, "Move up".tr()) }
+                    IconButton({ if (index < settings.animeHomeOrder.size - 1) settings.animeHomeOrder = settings.animeHomeOrder.toMutableList().apply { add(index + 1, removeAt(index)) } }) { Icon(Icons.Rounded.ArrowDownward, "Move down".tr()) }
+                    Switch(section !in settings.animeHomeHidden, { shown -> settings.animeHomeHidden = if (shown) settings.animeHomeHidden - section else settings.animeHomeHidden + section },
+                        colors = SwitchDefaults.colors(checkedTrackColor = Theme.accent))
+                }
+            }
+        }
+        FormSection { FormRow("Reset to Default", titleColor = Theme.problem, onClick = { confirmReset = true }) }
+    }
+    if (confirmReset) AlertDialog(onDismissRequest = { confirmReset = false }, title = { Text("Show every section in the original order?".tr()) },
+        confirmButton = { TextButton({ settings.resetAnimeHomeLayout(); confirmReset = false }) { Text("Reset".tr(), color = Theme.problem) } },
         dismissButton = { TextButton({ confirmReset = false }) { Text("Cancel".tr()) } })
 }
 

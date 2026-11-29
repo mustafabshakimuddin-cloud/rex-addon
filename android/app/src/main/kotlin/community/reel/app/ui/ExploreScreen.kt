@@ -24,6 +24,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Inbox
 import androidx.compose.material.icons.rounded.Refresh
@@ -142,8 +143,12 @@ fun ExploreScreen() {
         }
         RoundIconButton(Icons.Rounded.Settings, "Settings") { router.openSettings() }
     }) {
+        val animeMode = stores.profiles.observe().current.animeMode
         val kindPicker = @Composable {
-            SingleChoiceSegmentedButtonRow(Modifier.padding(horizontal = 20.dp).widthIn(max = 420.dp).fillMaxWidth()) {
+            // Anime Mode: anime only, with the season browser in place of the type picker.
+            if (animeMode) Row(Modifier.padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Chip("Seasons".tr(), icon = Icons.Rounded.CalendarMonth) { router.push(Route.Seasons) }
+            } else SingleChoiceSegmentedButtonRow(Modifier.padding(horizontal = 20.dp).widthIn(max = 420.dp).fillMaxWidth()) {
                 MediaKind.entries.forEachIndexed { index, kind ->
                     SegmentedButton(!router.exploreAnime && router.exploreKind == kind, { router.exploreKind = kind; router.exploreAnime = false },
                         SegmentedButtonDefaults.itemShape(index, 3)) { Text(kind.title.tr()) }
@@ -152,8 +157,8 @@ fun ExploreScreen() {
             }
         }
         when {
-            router.exploreAnime && layout == ExploreLayout.ROWS -> AnimeExploreRows(kindPicker)
-            router.exploreAnime -> AnimeExploreGrid(kindPicker)
+            (animeMode || router.exploreAnime) && layout == ExploreLayout.ROWS -> AnimeExploreRows(kindPicker)
+            animeMode || router.exploreAnime -> AnimeExploreGrid(kindPicker)
             layout == ExploreLayout.ROWS -> ExploreRows(router.exploreKind, kindPicker)
             else -> ExploreGrid(router.exploreKind, kindPicker)
         }

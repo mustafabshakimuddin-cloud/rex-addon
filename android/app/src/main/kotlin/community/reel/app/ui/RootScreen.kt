@@ -200,9 +200,9 @@ fun TabContent(tab: AppTab) {
     val top = router.stack(tab).lastOrNull()
     if (top != null) { RouteScreen(top); return }
     when (tab) {
-        AppTab.HOME -> HomeScreen()
+        AppTab.HOME -> if (Env.stores.profiles.observe().current.animeMode) AnimeHomeScreen() else HomeScreen()
         AppTab.EXPLORE -> ExploreScreen()
-        AppTab.CALENDAR -> CalendarScreen()
+        AppTab.CALENDAR -> if (Env.stores.profiles.observe().current.animeMode) AiringTimetableScreen() else CalendarScreen()
         AppTab.LIBRARY -> LibraryScreen()
         AppTab.SEARCH -> SearchScreen()
     }
@@ -223,6 +223,7 @@ fun RouteScreen(route: Route) {
             is Route.Grid -> CatalogGridScreen(route)
             is Route.AddonGrid -> AddonCatalogGridScreen(route)
             is Route.AnimeGrid -> AnimeGridScreen(route)
+            Route.Seasons -> SeasonBrowserScreen()
             is Route.Settings -> SettingsPageScreen(route.page)
         }
     }

@@ -38,6 +38,7 @@ sealed interface Route {
     data class CloudFiles(val entry: community.reel.core.DebridCloud.Entry) : Route
     /** "See All" on a shelf: a grid of the whole catalogue. */
     data class Grid(val title: String, val kind: MediaKind, val catalog: community.reel.core.Cinemeta.Catalog, val genre: String?) : Route
+    data object Seasons : Route
     data class AnimeGrid(val title: String, val query: community.reel.core.AnimeQuery) : Route
     data class AddonGrid(val addon: community.reel.core.StreamAddon, val catalog: community.reel.core.AddonCatalog) : Route
     data class Settings(val page: SettingsPage) : Route

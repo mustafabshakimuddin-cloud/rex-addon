@@ -284,6 +284,10 @@ fun SettingsScreen() {
             }
 
             FormSection("Content", "Hides anime known to be ecchi, or to show nudity or sexual content, for this profile. Hentai is never shown in Reel.") {
+                ToggleRow("Anime Mode", profiles.current.animeMode, subtitle = "Every screen shows anime only, from AniList.".tr()) {
+                    stores.updateProfile(profiles.current.copy(animeMode = it))
+                }
+                FormDivider()
                 if (profiles.current.isKids) FormRow("Block NSFW anime", value = "Always on".tr())
                 else ToggleRow("Block NSFW anime", profiles.current.blockNSFW) { block ->
                     if (block) stores.updateProfile(profiles.current.copy(blockNSFW = true)) else confirmShowNSFW = true

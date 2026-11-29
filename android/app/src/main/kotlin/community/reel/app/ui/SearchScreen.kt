@@ -90,7 +90,10 @@ fun SearchScreen() {
     var searching by remember { mutableStateOf(false) }
     var searchError by remember { mutableStateOf<String?>(null) }
     var attempt by remember { mutableIntStateOf(0) }
-    var scope by remember { mutableStateOf(SearchScope.ALL) }
+    val animeMode = stores.profiles.observe().current.animeMode
+    // Anime Mode searches AniList only, and people.
+    val scopes = if (animeMode) listOf(SearchScope.ANIME, SearchScope.PEOPLE) else SearchScope.entries
+    var scope by remember(animeMode) { mutableStateOf(if (animeMode) SearchScope.ANIME else SearchScope.ALL) }
     val list = rememberLazyListState()
     ScrollToTop(AppTab.SEARCH, list)
     val trimmed = query.trim()
@@ -103,8 +106,8 @@ fun SearchScreen() {
         delay(350)  // debounce typing
         val filter = library.contentFilter
         val (m, s, a) = coroutineScope {
-            val m = async { runCatching { Cinemeta.search(trimmed, MediaKind.MOVIE) } }
-            val s = async { runCatching { Cinemeta.search(trimmed, MediaKind.SERIES) } }
+            val m = async { if (animeMode) Result.success(emptyList()) else runCatching { Cinemeta.search(trimmed, MediaKind.MOVIE) } }
+            val s = async { if (animeMode) Result.success(emptyList()) else runCatching { Cinemeta.search(trimmed, MediaKind.SERIES) } }
             val a = async { runCatching { AniList.search(trimmed, filter).items } }
             Triple(m.await(), s.await(), a.await())
         }
@@ -145,7 +148,7 @@ fun SearchScreen() {
                         trailingIcon = { if (query.isNotEmpty()) IconButton({ query = "" }) { Icon(Icons.Rounded.Close, "Clear".tr()) } },
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { settings.rememberSearch(query) }))
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(SearchScope.entries) { value -> Chip(value.title, selected = scope == value) { scope = value } }
+                        items(scopes) { value -> Chip(value.title, selected = scope == value) { scope = value } }
                     }
                 }
             }

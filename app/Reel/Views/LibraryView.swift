@@ -54,8 +54,14 @@ struct LibraryView: View {
     @AppStorage("library.filter") private var filter: LibraryFilter = .all
     @AppStorage("library.sort") private var sort: LibrarySort = .added
 
+    /// Anime Mode: anime only, sorted into Watching, Planning and Completed above My List.
+    private var watchlist: [MediaItem] { library.animeOnly ? library.watchlist.filter(library.isAnimeTitle) : library.watchlist }
+    private var continueWatching: [PlaybackProgress] {
+        library.animeOnly ? library.continueWatching.filter { library.isAnimeTitle($0.item) } : library.continueWatching
+    }
+
     private var shown: [MediaItem] {
-        let filtered = library.watchlist.filter { item in
+        let filtered = watchlist.filter { item in
             switch filter {
             case .all: return true
             case .movies: return item.kind == .movie
@@ -76,8 +82,8 @@ struct LibraryView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 30) {
                 quickLinks
-                if !library.continueWatching.isEmpty {
-                    ShelfRow(title: "Continue Watching", items: library.continueWatching) { entry in
+                if !continueWatching.isEmpty {
+                    ShelfRow(title: "Continue Watching", items: continueWatching) { entry in
                         Button {
                             playback.play(entry.target, settings: settings, library: library)
                         } label: {
@@ -91,6 +97,7 @@ struct LibraryView: View {
                         }
                     }
                 }
+                if library.animeOnly { AnimeLibraryShelves() }
                 myList(metrics)
                 ListsSection()
             }
@@ -163,7 +170,7 @@ struct LibraryView: View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .firstTextBaseline) {
                 Text("My List").font(.title3.weight(.bold))
-                Text("\(library.watchlist.count)").font(.subheadline).foregroundStyle(Theme.secondaryText)
+                Text("\(watchlist.count)").font(.subheadline).foregroundStyle(Theme.secondaryText)
                 Spacer()
                 if display != .overview {
                     Menu {
@@ -188,7 +195,7 @@ struct LibraryView: View {
             .frame(maxWidth: 460)
             .padding(.horizontal, 20)
 
-            if library.watchlist.isEmpty && display != .overview {
+            if watchlist.isEmpty && display != .overview {
                 StateMessage(title: "Nothing in My List",
                              message: "Tap + on any title to keep it here. Its new episodes appear on Calendar.",
                              systemImage: "bookmark", actionTitle: "Explore") { router.tab = .explore }

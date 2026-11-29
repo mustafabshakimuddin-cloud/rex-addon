@@ -258,7 +258,7 @@ private fun SectionView(section: HomeSection, model: HomeModel, metrics: CardMet
 }
 
 @Composable
-private fun ContinueLink(entry: PlaybackProgress, width: Dp) {
+internal fun ContinueLink(entry: PlaybackProgress, width: Dp) {
     val stores = Env.stores
     val router = Env.router
     var expanded by remember { mutableStateOf(false) }

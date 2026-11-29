@@ -7,12 +7,13 @@ struct SetupView: View {
     @Environment(TraktStore.self) private var trakt
     @Environment(AppRouter.self) private var router
     @Environment(\.dismiss) private var dismiss
+    @Environment(ProfileStore.self) private var profiles
     @State private var step: Step = .welcome
     @State private var keyDraft = ""
     @State private var testState: SettingsView.TestState = .idle
 
     enum Step: Int, CaseIterable, Comparable {
-        case welcome, debrid, addons, playback, sync, done
+        case welcome, watch, debrid, addons, playback, sync, done
         static func < (lhs: Step, rhs: Step) -> Bool { lhs.rawValue < rhs.rawValue }
         var next: Step { Step(rawValue: rawValue + 1) ?? .done }
         var previous: Step { Step(rawValue: rawValue - 1) ?? .welcome }
@@ -174,6 +175,28 @@ struct SetupView: View {
             .cardButton()
             Text("Optional. Trakt needs a free API app of your own; the Trakt page explains how.")
                 .font(.footnote).foregroundStyle(Theme.secondaryText)
+        case .watch:
+            header("What do you watch?", systemImage: "sparkles.tv",
+                   text: "Anime comes from AniList, alongside films and series or on its own. You can change this any time under Settings → Content.")
+            VStack(spacing: 0) {
+                ForEach(WatchChoice.allCases, id: \.self) { choice in
+                    Button { watch(choice) } label: {
+                        HStack(spacing: 12) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(choice.title.localized).font(.body.weight(.semibold))
+                                Text(choice.detail.localized).font(.caption).foregroundStyle(Theme.secondaryText)
+                            }
+                            Spacer()
+                            if watchChoice == choice { Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.accent) }
+                        }
+                        .padding(14)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    if choice != WatchChoice.allCases.last { Divider().opacity(0.3) }
+                }
+            }
+            .glassEffect(.regular, in: .rect(cornerRadius: 22))
         case .done:
             header(settings.canFindSources ? "You're ready" : "Almost there",
                    systemImage: settings.canFindSources ? "checkmark.seal.fill" : "exclamationmark.triangle.fill",
@@ -181,6 +204,8 @@ struct SetupView: View {
                    ? "Here's what is set up. Anything marked Not set can be added later."
                    : "Nothing can play until a debrid service or an addon is added. You can still browse.")
             VStack(spacing: 0) {
+                summaryRow("What you watch", value: watchChoice.title.localized, step: .watch)
+                Divider().opacity(0.3)
                 summaryRow("Debrid service", value: settings.isDebridConfigured ? settings.debridService.name : nil, step: .debrid)
                 Divider().opacity(0.3)
                 summaryRow("Stremio addons", value: settings.addons.isEmpty ? nil : "\(settings.addons.filter(\.enabled).count) on", step: .addons)
@@ -252,7 +277,7 @@ struct SetupView: View {
         VStack(spacing: 10) {
             switch step {
             case .welcome:
-                primary("Get Started") { go(.debrid) }
+                primary("Get Started") { go(.watch) }
             case .done:
                 primary("Start Watching") { finish() }
                 Button("Check Status") {
@@ -287,6 +312,40 @@ struct SetupView: View {
     }
 
     // MARK: Actions
+
+    /// What someone watches, which decides Anime Mode and Home's anime rows.
+    enum WatchChoice: CaseIterable {
+        case films, anime, both
+        var title: String {
+            switch self {
+            case .films: return "Films and series"
+            case .anime: return "Anime"
+            case .both: return "Both"
+            }
+        }
+        var detail: String {
+            switch self {
+            case .films: return "Home, Explore and Calendar as they are."
+            case .anime: return "Anime Mode: every screen shows anime only, from AniList."
+            case .both: return "Films and series, with anime rows on Home and an Anime tab in Explore."
+            }
+        }
+    }
+
+    private static let animeRows: Set<HomeSection> = [.trendingAnime, .seasonAnime]
+
+    private var watchChoice: WatchChoice {
+        if profiles.current.animeMode { return .anime }
+        return Self.animeRows.contains { !settings.homeHidden.contains($0) } ? .both : .films
+    }
+
+    private func watch(_ choice: WatchChoice) {
+        var profile = profiles.current
+        profile.animeMode = choice == .anime
+        profiles.update(profile)
+        AppStores.current?.applyProfile(profiles.current)
+        if choice == .both { settings.homeHidden.subtract(Self.animeRows) } else { settings.homeHidden.formUnion(Self.animeRows) }
+    }
 
     private func go(_ target: Step) {
         withAnimation(.spring(duration: 0.4)) { step = target }

@@ -103,7 +103,8 @@ fun AnimeExploreGrid(header: @Composable () -> Unit) {
     val lists = remember { AnimeQuery.shelves().take(6) }
     var chosen by remember { mutableIntStateOf(Platform.defaults.int("explore.animeList")?.coerceIn(0, lists.size - 1) ?: 0) }
     var genre by remember { mutableStateOf<String?>(null) }
-    val query = lists[chosen].second.let { if (genre != null) it.copy(genre = genre) else it }
+    var format by remember { mutableStateOf<String?>(null) }
+    val query = lists[chosen].second.let { base -> base.copy(genre = genre ?: base.genre, format = format ?: base.format) }
     AnimeGrid(query) {
         item(span = { GridItemSpan(maxLineSpan) }) {
             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -116,6 +117,10 @@ fun AnimeExploreGrid(header: @Composable () -> Unit) {
                     }
                 }
                 LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    item { Chip("Any Format".tr(), selected = format == null) { format = null } }
+                    items(AnimeFormats) { (value, title) -> Chip(title.tr(), selected = format == value) { format = value } }
+                }
+                LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     item { Chip("All".tr(), selected = genre == null) { genre = null } }
                     items(AnimeQuery.genres) { value -> Chip(value.tr(), selected = genre == value) { genre = value } }
                 }
@@ -123,6 +128,9 @@ fun AnimeExploreGrid(header: @Composable () -> Unit) {
         }
     }
 }
+
+/** AniList's formats a grid can narrow to, with their names. */
+val AnimeFormats = listOf("TV" to "TV", "MOVIE" to "Films", "OVA" to "OVA", "ONA" to "ONA", "SPECIAL" to "Specials")
 
 /** An AniList list as a grid that loads the next page as the last poster appears. */
 @Composable

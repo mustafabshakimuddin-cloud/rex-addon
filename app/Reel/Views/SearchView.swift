@@ -17,6 +17,10 @@ struct SearchView: View {
     @State private var searchError: String?
     @State private var attempt = 0
     @State private var scope: SearchScope = .all
+    @Environment(ProfileStore.self) private var profiles
+    private var animeMode: Bool { profiles.current.animeMode }
+    /// Anime Mode searches AniList only, and people.
+    private var scopes: [SearchScope] { animeMode ? [.anime, .people] : SearchScope.allCases }
 
     enum SearchScope: String, CaseIterable, Identifiable {
         case all = "All", movies = "Movies", series = "Series", anime = "Anime", people = "People"
@@ -62,7 +66,7 @@ struct SearchView: View {
                 #if os(tvOS)
                 // Apple TV's search field has no scope bar.
                 Picker("Search in", selection: $scope) {
-                    ForEach(SearchScope.allCases) { Text($0.rawValue.localized).tag($0) }
+                    ForEach(scopes) { Text($0.rawValue.localized).tag($0) }
                 }
                 .pickerStyle(.segmented)
                 .padding(.horizontal, DeviceStyle.gutter)
@@ -120,9 +124,12 @@ struct SearchView: View {
         .searchable(text: $query, prompt: "Titles, cast and directors")
         #if !os(tvOS)
         .searchScopes($scope) {
-            ForEach(SearchScope.allCases) { Text($0.rawValue.localized).tag($0) }
+            ForEach(scopes) { Text($0.rawValue.localized).tag($0) }
         }
         #endif
+        .onChange(of: animeMode, initial: true) { _, on in
+            if on, !scopes.contains(scope) { scope = .anime } else if !on, scope == .anime { scope = .all }
+        }
         .onSubmit(of: .search) { settings.rememberSearch(query) }
         .onChange(of: router.pendingSearch, initial: true) { _, text in
             guard let text else { return }
@@ -140,8 +147,9 @@ struct SearchView: View {
             try? await Task.sleep(nanoseconds: 350_000_000)   // debounce typing
             guard !Task.isCancelled else { return }
             let filter = library.contentFilter
-            async let m = asyncResult { try await Cinemeta.search(text, kind: .movie) }
-            async let s = asyncResult { try await Cinemeta.search(text, kind: .series) }
+            let animeOnly = animeMode
+            async let m = asyncResult { animeOnly ? [] : try await Cinemeta.search(text, kind: .movie) }
+            async let s = asyncResult { animeOnly ? [] : try await Cinemeta.search(text, kind: .series) }
             async let a = asyncResult { try await AniList.search(text, filter: filter).items }
             let (movieResult, seriesResult, animeResult) = await (m, s, a)
             guard !Task.isCancelled else { return }

@@ -74,6 +74,8 @@ struct ExploreView: View {
     @Environment(AppRouter.self) private var router
     @Environment(AppSettings.self) private var settings
     @AppStorage("explore.layout") private var layout: ExploreLayout = .rows
+    @Environment(ProfileStore.self) private var profiles
+    private var animeMode: Bool { profiles.current.animeMode }
 
     /// Movies, Series, or Anime (nil): what the type picker shows.
     private var scope: Binding<MediaKind?> {
@@ -86,15 +88,22 @@ struct ExploreView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
-                Picker("Type", selection: scope) {
-                    ForEach(MediaKind.allCases) { Text($0.title.localized).tag(Optional($0)) }
-                    Text("Anime".localized).tag(MediaKind?.none)
+                if animeMode {
+                    // Anime Mode: anime only, with the season browser in place of the type picker.
+                    NavigationLink { SeasonBrowserView() } label: { Label("Seasons", systemImage: "calendar") }
+                        .buttonStyle(.glass)
+                        .padding(.horizontal, 20)
+                } else {
+                    Picker("Type", selection: scope) {
+                        ForEach(MediaKind.allCases) { Text($0.title.localized).tag(Optional($0)) }
+                        Text("Anime".localized).tag(MediaKind?.none)
+                    }
+                    .pickerStyle(.segmented)
+                    .frame(maxWidth: 420)
+                    .padding(.horizontal, 20)
                 }
-                .pickerStyle(.segmented)
-                .frame(maxWidth: 420)
-                .padding(.horizontal, 20)
 
-                switch (router.exploreAnime, layout) {
+                switch (animeMode || router.exploreAnime, layout) {
                 case (true, .rows): AnimeExploreRows()
                 case (true, .grid): AnimeExploreGrid()
                 case (false, .rows): ExploreRows(kind: router.exploreKind)

@@ -17,6 +17,14 @@ struct SettingsView: View {
 
     enum TestState: Equatable { case idle, testing, ok(String), failed(String) }
 
+    /// This profile's Anime Mode, applied to every screen at once.
+    private func setAnimeMode(_ on: Bool) {
+        var profile = profiles.current
+        profile.animeMode = on
+        profiles.update(profile)
+        AppStores.current?.applyProfile(profiles.current)
+    }
+
     /// This profile's NSFW setting, applied to every list at once.
     private func setBlockNSFW(_ block: Bool) {
         var profile = profiles.current
@@ -276,6 +284,12 @@ struct SettingsView: View {
             }
 
             Section {
+                Toggle(isOn: Binding(get: { profiles.current.animeMode }, set: { setAnimeMode($0) })) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Anime Mode")
+                        Text("Every screen shows anime only, from AniList.").font(.caption).foregroundStyle(Theme.secondaryText)
+                    }
+                }
                 if profiles.current.isKids {
                     LabeledContent("Block NSFW anime", value: "Always on".localized)
                 } else {

@@ -284,9 +284,15 @@ struct AppearanceView: View {
 /// Which sections Home shows, in what order.
 struct HomeLayoutView: View {
     @Environment(AppSettings.self) private var settings
+    @Environment(ProfileStore.self) private var profiles
     @State private var confirmReset = false
 
     var body: some View {
+        // Anime Mode keeps a Home of its own.
+        if profiles.current.animeMode { AnimeHomeLayoutView() } else { layout }
+    }
+
+    private var layout: some View {
         List {
             Section {
                 ForEach(settings.homeOrder) { section in
@@ -337,6 +343,55 @@ struct HomeLayoutView: View {
                 if shown { settings.homeHidden.remove(section) } else { settings.homeHidden.insert(section) }
             }
         )
+    }
+}
+
+/// Anime Mode's Home: which sections, in what order.
+struct AnimeHomeLayoutView: View {
+    @Environment(AppSettings.self) private var settings
+    @State private var confirmReset = false
+
+    var body: some View {
+        List {
+            Section {
+                ForEach(settings.animeHomeOrder) { section in
+                    Toggle(section.title.localized, isOn: Binding(
+                        get: { !settings.animeHomeHidden.contains(section) },
+                        set: { shown in
+                            if shown { settings.animeHomeHidden.remove(section) } else { settings.animeHomeHidden.insert(section) }
+                        }
+                    ))
+                    #if os(tvOS)
+                    .contextMenu {
+                        let index = settings.animeHomeOrder.firstIndex(of: section) ?? 0
+                        if index > 0 {
+                            Button { settings.animeHomeOrder.move(fromOffsets: [index], toOffset: index - 1) } label: { Label("Move Up", systemImage: "arrow.up") }
+                        }
+                        if index < settings.animeHomeOrder.count - 1 {
+                            Button { settings.animeHomeOrder.move(fromOffsets: [index], toOffset: index + 2) } label: { Label("Move Down", systemImage: "arrow.down") }
+                        }
+                    }
+                    #endif
+                }
+                #if !os(tvOS)
+                .onMove { settings.animeHomeOrder.move(fromOffsets: $0, toOffset: $1) }
+                #endif
+            } footer: {
+                Text("Anime Mode's Home. Hidden sections aren't loaded.")
+            }
+            Section {
+                Button("Reset to Default", role: .destructive) { confirmReset = true }
+            }
+        }
+        .clearListBackground()
+        .background(Theme.Backdrop())
+        #if os(iOS)
+        .environment(\.editMode, .constant(.active))
+        #endif
+        .navigationTitle("Home Screen")
+        .confirmationDialog("Show every section in the original order?", isPresented: $confirmReset, titleVisibility: .visible) {
+            Button("Reset", role: .destructive) { settings.resetAnimeHomeLayout() }
+        }
     }
 }
 
