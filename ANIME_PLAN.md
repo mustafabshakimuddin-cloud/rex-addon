@@ -136,13 +136,27 @@ Everything else that is suggestive is in the NSFW tier, behind the toggle.
   RSS feed. Releases whose provider or name marks them as adult are dropped, a guard against a
   wrong id mapping. Play and Sources refuse a blocked title even when called directly.
 
-**Fail closed.** When a title's tier can't be known yet, it is treated as blocked:
+**Unknown means shown.** A title is hidden only once it is **known** to be hentai, or known to
+be NSFW while the toggle blocks NSFW. A title whose labels haven't been looked up, or can't be
+looked up (offline, AniList down, no mapping), is shown like any other.
 
-- An anime from Cinemeta whose AniList flags haven't loaded yet is hidden while NSFW blocking is on,
-  and appears once its flags arrive. The flags are batched 50 ids to a query and cached.
-- The **hentai blocklist** is a set of AniList, MAL, Kitsu and IMDb ids for every title that
-  AniList or MAL labels hentai, joined through the mapping dataset. The **NSFW blocklist** is built
-  the same way from the NSFW signals. Both ship inside the app and refresh weekly. They work offline, and a failed refresh keeps the shipped copy.
+- **Lookups happen in the background.** Anime arriving from Cinemeta, Trakt or an addon has its
+  AniList genres, tags and `isAdult` flag fetched, 50 ids to a query, and cached. Titles from
+  AniList itself carry their labels in the same response, so they are never unknown.
+- **When a lookup comes back blocked**, the title leaves the row, grid or search results in place,
+  without reloading the screen, and stays hidden from then on (the verdict is cached). A blocked
+  verdict for the title on screen replaces the page with "This title isn't available in Reel".
+- **Play and Sources look first.** Before searching for sources, they wait for the title's
+  verdict, for at most a few seconds. A blocked verdict stops playback. A lookup that fails or
+  times out counts as unknown, and the title plays.
+- **The blocklists make most verdicts instant.** The **hentai blocklist** is a set of AniList, MAL,
+  Kitsu and IMDb ids for every title that AniList or MAL labels hentai, joined through the mapping
+  dataset. The **NSFW blocklist** is built the same way from the NSFW signals. Both ship inside the
+  app and refresh weekly, and a failed refresh keeps the shipped copy. A hit is a known verdict
+  even offline. A miss proves nothing: the title is unknown until a lookup says otherwise.
+- **Kids profiles are the exception.** They keep today's separate rule, which shows only titles
+  tagged Family or Animation. An unknown anime still shows there only if it carries one of those
+  tags.
 
 **Tests** (both platforms):
 
@@ -151,7 +165,9 @@ Everything else that is suggestive is in the NSFW tier, behind the toggle.
 - a check that the hentai rule ignores every setting combination, backup imports included;
 - deep links to blocked ids;
 - AniList list imports that contain blocked entries;
-- the kids profile forcing NSFW blocking on.
+- the kids profile forcing NSFW blocking on;
+- unknown titles shown, then removed in place when a lookup returns hentai, or NSFW with the
+  toggle blocking; a failed or timed-out lookup leaves them shown and playable.
 
 ---
 
