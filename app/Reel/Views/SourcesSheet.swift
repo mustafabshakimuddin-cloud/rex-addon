@@ -60,6 +60,8 @@ struct SourcesSheet: View {
     @Environment(PlaybackCenter.self) private var playback
     @Environment(SourceMemory.self) private var memory
     @Environment(DownloadStore.self) private var downloads
+    @Environment(DebridQueue.self) private var debridQueue
+    @Environment(AlertCenter.self) private var alerts
     @Environment(\.dismiss) private var dismiss
     @State private var model = SourcesModel()
     /// In Anime Mode, anime lists releases Real-Debrid hasn't cached yet too.
@@ -351,6 +353,16 @@ struct SourcesSheet: View {
                 }
                 Button { playback.download(target, settings: settings, source: source) } label: {
                     Label(downloads.item(for: target) == nil ? "Download" : "Download This Instead", systemImage: "arrow.down.circle")
+                }
+            }
+            // A release Real-Debrid hasn't cached: fetch it now, play later.
+            if PlaybackCenter.canFetch(source, settings: settings) {
+                Button {
+                    debridQueue.add(target, source: source)
+                    debridQueue.resume(debridKey: settings.debridKey)
+                    alerts.post("Added to Real-Debrid", message: String(format: "You'll be told when %@ is ready.".localized, target.displayTitle))
+                } label: {
+                    Label("Add to Real-Debrid", systemImage: "icloud.and.arrow.down")
                 }
             }
             if let group = source.releaseGroup {

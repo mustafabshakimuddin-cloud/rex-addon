@@ -7,6 +7,7 @@ struct DownloadsView: View {
     @Environment(Library.self) private var library
     @Environment(PlaybackCenter.self) private var playback
     @Environment(AppSettings.self) private var settings
+    @Environment(DebridQueue.self) private var debridQueue
     @State private var filter: Filter = .all
     @State private var confirmCleanup = false
 
@@ -30,6 +31,19 @@ struct DownloadsView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
+                // Releases sent to Real-Debrid from the source list.
+                if !debridQueue.items.isEmpty {
+                    HStack {
+                        Text("On Real-Debrid").font(.title3.bold())
+                        Spacer()
+                        if debridQueue.items.contains(where: { $0.status == .ready || $0.status == .failed }) {
+                            Button("Clear Finished") { debridQueue.clearFinished() }.font(.subheadline)
+                        }
+                    }
+                    LazyVStack(spacing: 10) {
+                        ForEach(debridQueue.items) { item in DebridQueueRow(item: item) }
+                    }
+                }
                 if downloads.items.isEmpty {
                     StateMessage(title: "No downloads",
                                  message: "Use the download button on a film, or long-press an episode, to save it for watching offline.",
@@ -244,5 +258,56 @@ struct DownloadRow: View {
         formatter.unitsStyle = .abbreviated
         formatter.maximumUnitCount = 2
         return (formatter.string(from: seconds) ?? "") + " left"
+    }
+}
+
+
+/// One release sent to Real-Debrid: how far it is, and Play once it's ready.
+private struct DebridQueueRow: View {
+    let item: DebridQueue.Item
+    @Environment(DebridQueue.self) private var queue
+    @Environment(PlaybackCenter.self) private var playback
+    @Environment(AppSettings.self) private var settings
+    @Environment(Library.self) private var library
+
+    var body: some View {
+        Button {
+            if item.status == .ready { playback.play(item.target, settings: settings, library: library, automatic: true) }
+        } label: {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(item.target.displayTitle).font(.subheadline.weight(.semibold)).lineLimit(1)
+                    Text(item.source.release).font(.caption).foregroundStyle(Theme.secondaryText).lineLimit(1)
+                    switch item.status {
+                    case .waiting:
+                        Text("Waiting").font(.caption).foregroundStyle(Theme.secondaryText)
+                    case .fetching:
+                        ProgressView(value: item.percent, total: 100).tint(Theme.accent)
+                        Text([String(format: "%d%%", Int(item.percent)), item.speed.map { String(format: "%.1f MB/s", Double($0) / 1_000_000) }]
+                            .compactMap { $0 }.joined(separator: " · "))
+                            .font(.caption).foregroundStyle(Theme.secondaryText)
+                    case .ready:
+                        Text("Ready to play").font(.caption).foregroundStyle(Theme.cached)
+                    case .failed:
+                        Text(item.error ?? "Couldn't fetch this release.".localized).font(.caption).foregroundStyle(Theme.warning).lineLimit(2)
+                    }
+                }
+                Spacer(minLength: 0)
+                if item.status == .ready { Image(systemName: "play.fill").foregroundStyle(Theme.accent) }
+            }
+            .padding(12)
+            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .contentShape(Rectangle())
+        }
+        .cardButton()
+        .contextMenu {
+            if item.status == .ready {
+                Button { playback.play(item.target, settings: settings, library: library, automatic: true) } label: { Label("Play", systemImage: "play.fill") }
+            }
+            if item.status == .failed {
+                Button { queue.retry(item.id) } label: { Label("Try Again", systemImage: "arrow.clockwise") }
+            }
+            Button(role: .destructive) { queue.remove(item.id) } label: { Label("Remove", systemImage: "trash") }
+        }
     }
 }

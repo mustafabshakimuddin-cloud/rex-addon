@@ -15,6 +15,7 @@ class AppStores {
     val anilist = TrackerStore(AniListAccount)
     val kitsu = TrackerStore(KitsuAccount)
     val mal = TrackerStore(MALAccount)
+    val debridQueue = DebridQueue()
     /** The anime list services, in the order their shelves win in Anime Mode: AniList, MyAnimeList, Kitsu. */
     val trackers get() = listOf(anilist, mal, kitsu)
     val alerts = AlertCenter()
@@ -37,6 +38,10 @@ class AppStores {
         // A release fetched while the waiting screen was away: say so; Play now finds it cached.
         playback.onFetchReady = { target ->
             alerts.post("Ready to play", "%s is on Real-Debrid now. Press Play.".format(target.displayTitle), AppAlert.Level.SUCCESS)
+        }
+        // Releases sent to Real-Debrid from the source list: the same alert when each is ready.
+        debridQueue.onReady = { item ->
+            alerts.post("Ready to play", "%s is on Real-Debrid now. Press Play.".format(item.target.displayTitle), AppAlert.Level.SUCCESS)
         }
         // The profile in use is settled before Trakt syncs, so its account fills its library.
         if (!profiles.current.isDefault) switchProfile(profiles.current) else applyProfile(profiles.current)
@@ -102,7 +107,11 @@ class AppStores {
     }
 
     /** Back in the foreground: sync, tidy downloads, and look at the debrid plan once a day. */
+    /** Real-Debrid's key for the queue, or none with another service. */
+    fun resumeDebridQueue() = debridQueue.resume(if (settings.debridService == DebridService.REALDEBRID) settings.debridKey else "")
+
     fun becameActive() {
+        resumeDebridQueue()
         Platform.scope.launch { trakt.sync() }
         Platform.scope.launch { AnimeMappingStore.prepare() }
         Platform.scope.launch { anilist.sync() }

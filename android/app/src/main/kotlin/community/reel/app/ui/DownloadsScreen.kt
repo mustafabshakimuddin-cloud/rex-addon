@@ -107,7 +107,20 @@ fun DownloadsScreen() {
             }
         }
     }) {
+        val queue = stores.debridQueue.observe()
         LazyColumn(contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.widthIn(max = 860.dp)) {
+            // Releases sent to Real-Debrid from the source list.
+            if (queue.items.isNotEmpty()) {
+                item {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("On Real-Debrid".tr(), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                        if (queue.items.any { it.status == community.reel.core.DebridQueue.Status.READY || it.status == community.reel.core.DebridQueue.Status.FAILED }) {
+                            TextButton(onClick = { queue.clearFinished() }) { Text("Clear Finished".tr()) }
+                        }
+                    }
+                }
+                items(queue.items, key = { "rd-" + it.id }) { item -> DebridQueueRow(item) }
+            }
             if (downloads.items.isEmpty()) {
                 item { StateMessage("No downloads", "Use the download button on a film, or long-press an episode, to save it for watching offline.", icon = Icons.Rounded.Download) }
                 return@LazyColumn
@@ -317,6 +330,46 @@ fun CloudFilesScreen(entry: DebridCloud.Entry) {
                     else Icon(Icons.Rounded.PlayArrow, null, tint = Theme.accent)
                 }
             }
+        }
+    }
+}
+
+
+/** One release sent to Real-Debrid: how far it is, and Play once it's ready. */
+@Composable
+private fun DebridQueueRow(item: community.reel.core.DebridQueue.Item) {
+    val stores = Env.stores
+    val queue = stores.debridQueue
+    var menu by remember { mutableStateOf(false) }
+    val status = item.status
+    Box {
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Theme.surface)
+            .focusCard(RoundedCornerShape(16.dp), {
+                if (status == community.reel.core.DebridQueue.Status.READY) stores.playback.play(item.target, stores.settings, stores.library, automatic = true)
+                else menu = true
+            }, { menu = true }).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(item.target.displayTitle, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(item.source.release, style = MaterialTheme.typography.bodySmall, color = Theme.secondaryText, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                when (status) {
+                    community.reel.core.DebridQueue.Status.WAITING -> Text("Waiting".tr(), style = MaterialTheme.typography.bodySmall, color = Theme.secondaryText)
+                    community.reel.core.DebridQueue.Status.FETCHING -> {
+                        ProgressBar(item.percent / 100, Modifier.fillMaxWidth())
+                        Text(listOfNotNull("%d%%".format(item.percent.toInt()), item.speed?.let { "%.1f MB/s".format(it / 1_000_000.0) }).joinToString(" · "),
+                            style = MaterialTheme.typography.bodySmall, color = Theme.secondaryText)
+                    }
+                    community.reel.core.DebridQueue.Status.READY -> Text("Ready to play".tr(), style = MaterialTheme.typography.bodySmall, color = Theme.cached)
+                    community.reel.core.DebridQueue.Status.FAILED -> Text(item.error ?: "Couldn't fetch this release.".tr(), style = MaterialTheme.typography.bodySmall, color = Theme.warning, maxLines = 2)
+                }
+            }
+            if (status == community.reel.core.DebridQueue.Status.READY) Icon(Icons.Rounded.PlayArrow, "Play".tr(), tint = Theme.accent)
+        }
+        DropdownMenu(menu, { menu = false }) {
+            if (status == community.reel.core.DebridQueue.Status.READY) MenuItem("Play", Icons.Rounded.PlayArrow) {
+                menu = false; stores.playback.play(item.target, stores.settings, stores.library, automatic = true)
+            }
+            if (status == community.reel.core.DebridQueue.Status.FAILED) MenuItem("Try Again", Icons.Rounded.Refresh) { menu = false; queue.retry(item.id) }
+            MenuItem("Remove", Icons.Rounded.Delete, destructive = true) { menu = false; queue.remove(item.id) }
         }
     }
 }

@@ -87,6 +87,7 @@ final class AppStores {
     let downloads = DownloadStore()
     let trakt = TraktStore()
     let trackers = AnimeTrackers()
+    let debridQueue = DebridQueue()
     var anilist: TrackerStore { trackers.anilist }
     var kitsu: TrackerStore { trackers.kitsu }
     var mal: TrackerStore { trackers.mal }
@@ -128,6 +129,10 @@ final class AppStores {
         let readyAlerts = alerts
         playback.onFetchReady = { target in
             readyAlerts.post("Ready to play", message: String(format: "%@ is on Real-Debrid now. Press Play.".localized, target.displayTitle), level: .success)
+        }
+        // Releases sent to Real-Debrid from the source list: the same alert when each is ready.
+        debridQueue.onReady = { item in
+            readyAlerts.post("Ready to play", message: String(format: "%@ is on Real-Debrid now. Press Play.".localized, item.target.displayTitle), level: .success)
         }
         let alerts = alerts
         let settings = settings
@@ -175,7 +180,13 @@ final class AppStores {
     }
 
     /// Back in the foreground: sync, tidy downloads, and look at the debrid plan once a day.
+    /// Real-Debrid's key for the queue, or none with another service.
+    func resumeDebridQueue() {
+        debridQueue.resume(debridKey: settings.debridService == .realdebrid ? settings.debridKey : "")
+    }
+
     func becameActive() {
+        resumeDebridQueue()
         if let completion = AppDelegate.pendingBackgroundCompletion {
             downloads.backgroundCompletion = completion
             AppDelegate.pendingBackgroundCompletion = nil
@@ -299,6 +310,7 @@ struct ReelApp: App {
     @State private var downloads: DownloadStore
     @State private var trakt: TraktStore
     @State private var trackers: AnimeTrackers
+    @State private var debridQueue: DebridQueue
     @State private var alerts: AlertCenter
     @State private var upcoming: UpcomingStore
     @State private var lists: ListsStore
@@ -321,6 +333,7 @@ struct ReelApp: App {
         _downloads = State(wrappedValue: stores.downloads)
         _trakt = State(wrappedValue: stores.trakt)
         _trackers = State(wrappedValue: stores.trackers)
+        _debridQueue = State(wrappedValue: stores.debridQueue)
         _alerts = State(wrappedValue: stores.alerts)
         _upcoming = State(wrappedValue: stores.upcoming)
         _lists = State(wrappedValue: stores.lists)
@@ -389,6 +402,7 @@ struct ReelApp: App {
             .environment(downloads)
             .environment(trakt)
             .environment(trackers)
+            .environment(debridQueue)
             .environment(alerts)
             .environment(upcoming)
             .environment(lists)

@@ -1,0 +1,132 @@
+import Foundation
+import Observation
+
+/// Releases sent to Real-Debrid without playing them: it fetches each in turn, and an alert says
+/// when one is ready to play instantly. Two at a time; the rest wait. Kept on disk, and picked up
+/// again after a restart (Real-Debrid keeps fetching meanwhile, and the same torrent is found again).
+@MainActor
+@Observable
+final class DebridQueue {
+    enum Status: String, Codable, Sendable { case waiting, fetching, ready, failed }
+
+    struct Item: Codable, Identifiable, Equatable {
+        var id: String
+        var target: PlaybackTarget
+        var source: StreamSource
+        var status: Status = .waiting
+        /// 0–100 while fetching.
+        var percent: Double = 0
+        var speed: Int64?
+        var error: String?
+        var addedAt = Date()
+    }
+
+    static let maxAtOnce = 2
+    private static let key = "debrid.queue"
+
+    private(set) var items: [Item] = []
+    /// Told when an item is ready to play.
+    @ObservationIgnored var onReady: ((Item) -> Void)?
+
+    @ObservationIgnored private let api: @Sendable (String) -> DebridTorrents
+    @ObservationIgnored private let sleep: @Sendable (TimeInterval) async throws -> Void
+    @ObservationIgnored private let defaults: UserDefaults
+    @ObservationIgnored private var debridKey = ""
+    @ObservationIgnored private var tasks: [String: Task<Void, Never>] = [:]
+    @ObservationIgnored private var fetches: [String: DebridFetch] = [:]
+
+    var active: [Item] { items.filter { $0.status == .waiting || $0.status == .fetching } }
+
+    init(api: @escaping @Sendable (String) -> DebridTorrents = { RealDebridTorrents(key: $0) },
+         sleep: @escaping @Sendable (TimeInterval) async throws -> Void = { try await Task.sleep(nanoseconds: UInt64($0 * 1_000_000_000)) },
+         defaults: UserDefaults = .standard) {
+        self.api = api
+        self.sleep = sleep
+        self.defaults = defaults
+        items = defaults.data(forKey: Self.key).flatMap { try? JSONDecoder().decode([Item].self, from: $0) } ?? []
+    }
+
+    /// Starts any waiting items (after launch, or once a key is set).
+    func resume(debridKey: String) {
+        self.debridKey = debridKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        pump()
+    }
+
+    /// Adds a release; the same file twice is one item.
+    func add(_ target: PlaybackTarget, source: StreamSource) {
+        guard !items.contains(where: { $0.source.fileKey == source.fileKey && $0.status != .failed }) else { return }
+        items.removeAll { $0.source.fileKey == source.fileKey }
+        items.insert(Item(id: "\(source.fileKey)@\(Int(Date().timeIntervalSince1970 * 1000))", target: target, source: source), at: 0)
+        save()
+        pump()
+    }
+
+    /// Stops an item, and removes the torrent if Reel added it and it isn't finished.
+    func remove(_ id: String) {
+        guard let item = items.first(where: { $0.id == id }) else { return }
+        tasks.removeValue(forKey: id)?.cancel()
+        let fetch = fetches.removeValue(forKey: id)
+        items.removeAll { $0.id == id }
+        save()
+        if item.status != .ready, let fetch { Task { await fetch.forget() } }
+        pump()
+    }
+
+    func retry(_ id: String) {
+        update(id) { $0.status = .waiting; $0.error = nil; $0.percent = 0 }
+        pump()
+    }
+
+    /// Ready and failed items go; what's still fetching stays.
+    func clearFinished() {
+        items = active
+        save()
+    }
+
+    private func pump() {
+        guard !debridKey.isEmpty else { return }
+        let running = items.filter { $0.status == .fetching && tasks[$0.id] != nil }.count
+        let startable = items.filter { ($0.status == .waiting || $0.status == .fetching) && tasks[$0.id] == nil }
+            .sorted { $0.addedAt < $1.addedAt }
+            .prefix(max(0, Self.maxAtOnce - running))
+        for item in startable { start(item) }
+    }
+
+    private func start(_ item: Item) {
+        update(item.id) { $0.status = .fetching; $0.error = nil }
+        // Nobody is waiting at a screen: a slow release gets half an hour before it counts as stalled.
+        let fetch = DebridFetch(api: api(debridKey), source: item.source, episode: item.target.episode?.number,
+                                stallAfter: 30 * 60, interval: 10, sleep: sleep)
+        fetches[item.id] = fetch
+        let id = item.id
+        tasks[id] = Task { [weak self] in
+            do {
+                _ = try await fetch.run { [weak self] state in
+                    if case let .downloading(percent, speed, _) = state {
+                        self?.update(id) { $0.percent = percent; $0.speed = speed }
+                    }
+                }
+                guard let self else { return }
+                self.update(id) { $0.status = .ready; $0.percent = 100; $0.speed = nil }
+                if let done = self.items.first(where: { $0.id == id }) { self.onReady?(done) }
+            } catch is CancellationError {
+                return
+            } catch {
+                self?.update(id) { $0.status = .failed; $0.error = error.localizedDescription; $0.speed = nil }
+            }
+            self?.tasks[id] = nil
+            self?.fetches[id] = nil
+            self?.pump()
+        }
+    }
+
+    private func update(_ id: String, _ change: (inout Item) -> Void) {
+        guard let index = items.firstIndex(where: { $0.id == id }) else { return }
+        change(&items[index])
+        save()
+    }
+
+    private func save() {
+        defaults.set(try? JSONEncoder().encode(Array(items.prefix(100))), forKey: Self.key)
+    }
+}

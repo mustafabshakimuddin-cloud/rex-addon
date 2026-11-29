@@ -323,6 +323,13 @@ private fun SourceButton(source: StreamSource, target: PlaybackTarget, model: So
                     menu = false; stores.playback.download(target, settings, source)
                 }
             }
+            // A release Real-Debrid hasn't cached: fetch it now, play later.
+            if (community.reel.core.PlaybackCenter.canFetch(source, settings)) MenuItem("Add to Real-Debrid", Icons.Rounded.Download) {
+                menu = false
+                stores.debridQueue.add(target, source)
+                stores.resumeDebridQueue()
+                stores.alerts.post("Added to Real-Debrid", "You'll be told when %s is ready.".tr(target.displayTitle))
+            }
             source.releaseGroup?.let { group ->
                 val favoured = settings.preferredGroups.any { it.equals(group, ignoreCase = true) }
                 MenuItem(if (favoured) "Stop Preferring %s".tr(group) else "Prefer %s Releases".tr(group), if (favoured) Icons.Rounded.StarOutline else Icons.Rounded.Star) {

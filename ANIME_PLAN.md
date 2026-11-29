@@ -1024,3 +1024,30 @@ Torrentio's binge group (the same kind of release) was preferred.
 
 **Tests:** Android 143. The Linux harness runs 67 tests, covering AniSkip, anime tracks and
 ASS text. The Swift ranking test is in `RankingTests.swift`.
+
+## 18. Phase 6 status (2026-11-29): extras
+
+**Filler and recap badges.**
+- **Source.** Episode lists mark filler and recap episodes, using MyAnimeList's flags through
+  Jikan (`api.jikan.moe/v4/anime/{mal}/episodes`, no key, about 3 requests a second).
+  HayaseDB has no episode data (§9.8), so it can't provide these.
+- **Caching and mapping.** Flags are kept on disk for a week per title, with up to 15 pages read
+  for long series. Cinemeta episodes reach their MAL entry through the mapping.
+- **Skipping.** A new *Skip filler episodes in Up Next* switch (off by default) makes Up Next
+  pass over filler and recap episodes.
+- **Not checked live.** Jikan's API host couldn't be reached from the build machine: the
+  connection was cut at the egress proxy. The client follows Jikan's documented episode format
+  and is tested against it.
+
+**Send to Real-Debrid.**
+- **Adding.** Releases Real-Debrid hasn't cached get *Add to Real-Debrid* in the source list's
+  menu. Reel fetches them without playing, two at a time, with the rest waiting, using the same
+  single-file fetch as Phase 3b. A stall counts only after 30 minutes, since nobody is waiting at
+  a screen.
+- **Alerts.** Each release brings a "Ready to play" alert when it's done.
+- **Where it shows.** The queue appears at the top of Downloads as *On Real-Debrid*, with
+  progress, speed, Play, Try Again and Remove. Remove also deletes the torrent if Reel added it
+  and it isn't finished.
+- **Restarts.** The queue is kept across restarts. A fetch picks up again because the same
+  torrent is found in the account.
+- **Tests:** Kotlin 4 (ready, failure and retry, two at a time, restart). Swift 3, in CI.
