@@ -158,7 +158,7 @@ fun PlayerScreen(session: PlayerSession) {
     val library = stores.library
     val playback = stores.playback.observe()
     val trakt = stores.trakt
-    val model = remember(session.id) { PlayerController(context) }
+    val model = remember(session.id) { PlayerController(context, settings.styledSubtitles) }
     val scope = rememberCoroutineScope()
     var controlsVisible by remember { mutableStateOf(true) }
     var panel by remember { mutableStateOf<OptionsTab?>(null) }

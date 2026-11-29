@@ -258,6 +258,8 @@ fun SettingsScreen() {
                 FormDivider()
                 ToggleRow("Find subtitles online when missing", settings.searchOnlineSubtitles) { settings.searchOnlineSubtitles = it }
                 FormDivider()
+                ToggleRow("Styled subtitles (beta)", settings.styledSubtitles) { settings.styledSubtitles = it }
+                FormDivider()
                 ToggleRow("Night mode", settings.nightMode) { settings.nightMode = it }
                 FormDivider()
                 PickerRow("Dialogue boost", settings.dialogueBoostDB, listOf(0.0, 3.0, 6.0, 9.0, 12.0), { if (it == 0.0) "Off".tr() else "+${it.toInt()} dB" }) { settings.dialogueBoostDB = it }

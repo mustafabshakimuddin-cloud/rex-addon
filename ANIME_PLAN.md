@@ -968,3 +968,59 @@ needed its secret and isn't used.
 the change form, MAL's labels surviving the match, the PKCE sign-in (verifier, state check,
 single use), the code exchange, saves and signing out. The same cases are in
 `ReelTests/MyAnimeListTests.swift`. The Linux harness runs 57 tests.
+
+## 17. Phase 5 status (2026-11-29): player parity
+
+**AniSkip.**
+- **Timings.** Openings, endings and recaps come from `api.aniskip.com`, by MAL id and episode;
+  Cinemeta episodes reach their MAL entry through the mapping.
+- **Length matching happens in the app.** AniSkip's own length filter is very tight: a file
+  30 s off gets nothing (checked 2026-11-29). So every timing is requested, and the one taken
+  on the length closest to the file's is used, within 20 s. Endings are kept inside the file.
+- **Apple.** The segments become chapters, so the Skip button, auto-skip, the scrubber marks
+  and Up Next timing all use them. A file's own named chapters win.
+- **Android.** It shared none of that logic, so it moved into the core (`SkipPlan`). Android now
+  has a Skip Intro / Skip Recap / Skip Credits button. Its "Skip intros/recaps automatically"
+  switches, which did nothing before, now work. Up Next starts at the ending.
+
+**Sub or dub.** A new *Anime audio* setting: *Japanese with subtitles* (the default) or
+*English dub*.
+- **Subtitles:** Japanese audio, and the **full** subtitle track in your language rather than
+  "Signs & Songs" (a forced track counts as signs).
+- **Dub:** English audio, plus the signs-only track when there is one.
+- **Order of precedence:** a series' own remembered choice still wins.
+- **Ranking:** dub fans get dual-audio and dub releases first; sub fans get dub-only releases
+  last.
+
+**Up Next from a batch.** The next episode is ranked from the **same torrent** first, as long as
+it's cached, ahead of any other release. Up Next's preparation does the same. Before, only
+Torrentio's binge group (the same kind of release) was preferred.
+
+**Styled subtitles (beta, off by default on both platforms): Settings → Player.**
+- **Apple:**
+  - The engine is opened with `preserveASSMarkup`, and its raw event lines are rebuilt into a
+    script with `ASSScriptBuilder`. `swift-ass-renderer` 1.3.3 draws it through libass, in a
+    layer the shape of the picture (fit or fill).
+  - The file's attached fonts are added to libass as memory fonts, and CoreText supplies system
+    fonts. Fonts that arrive after the first frame bring a new renderer.
+  - Drawing is timed by the engine's source clock, moved on smoothly between its updates.
+  - Any other track, or a failure, falls back to plain text with the ASS tags removed. Raw
+    markup never shows.
+  - The packages are `SwiftAssRenderer`, pinned to a revision because its test target follows a
+    branch, and `SwiftLibass` 1.5.
+- **Android:** `ass-media` 0.5.1 (libass, MIT) in its CUES mode, so libass draws into Media3's
+  subtitle view.
+  - Matroska ASS tracks and sidecar `.ass` files go to it. Subtitle timing and Picture in
+    Picture keep working.
+  - It is built against Media3 1.8, and compiles and packages with Reel's 1.9.4. The APK gains
+    libass, about 3 MB per ABI. 0.6.0-beta01 would need Media3 1.11.
+- **Why off by default:** neither side can be checked from CI.
+- **To check on a device:**
+  - positioning in fit and fill;
+  - fonts on Apple TV (memory);
+  - Picture in Picture on Apple, where the engine's own compositor gets the raw lines;
+  - performance on a 4K TV;
+  - external `.ass` files.
+
+**Tests:** Android 143. The Linux harness runs 67 tests, covering AniSkip, anime tracks and
+ASS text. The Swift ranking test is in `RankingTests.swift`.

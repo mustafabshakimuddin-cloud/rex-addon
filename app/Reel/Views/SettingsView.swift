@@ -207,6 +207,7 @@ struct SettingsView: View {
                     ForEach(Languages.options.filter { !$0.0.isEmpty }, id: \.0) { Text($0.1).tag($0.0) }
                 }
                 Toggle("Find subtitles online when missing", isOn: Bindable(settings).searchOnlineSubtitles)
+                Toggle("Styled subtitles (beta)", isOn: Bindable(settings).styledSubtitles)
                 Toggle("Night mode", isOn: Bindable(settings).nightMode)
                 Picker("Dialogue boost", selection: Bindable(settings).dialogueBoostDB) {
                     Text("Off").tag(0.0)

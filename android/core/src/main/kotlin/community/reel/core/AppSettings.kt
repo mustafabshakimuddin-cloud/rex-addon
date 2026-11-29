@@ -213,6 +213,9 @@ class AppSettings : Observed() {
     /** Anime is also sent to Trakt (scrobbles, watched marks, My List); off leaves anime to AniList. */
     var animeToTrakt by bool("anime.sendToTrakt", true)
 
+    /** ASS/SSA subtitles drawn with their own styles, positions, signs and fonts (libass). Beta. */
+    var styledSubtitles by bool("player.styledSubtitles", false)
+
     /** Anime with Japanese audio and subtitles, or an English dub: tracks and release ranking follow it. */
     var animeAudio: AnimeAudio
         get() = AnimeAudio.of(defaults.string("anime.audio"))

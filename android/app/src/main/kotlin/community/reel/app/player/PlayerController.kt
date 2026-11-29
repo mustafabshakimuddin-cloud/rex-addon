@@ -36,6 +36,8 @@ import androidx.media3.exoplayer.ForwardingRenderer
 import androidx.media3.exoplayer.Renderer
 import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import io.github.peerless2012.ass.media.kt.withAssMkvSupport
+import io.github.peerless2012.ass.media.kt.withAssSupport
 import androidx.media3.exoplayer.text.TextOutput
 import androidx.media3.session.MediaSession
 import community.reel.app.ui.tr
@@ -94,7 +96,11 @@ data class Chapter(val name: String, val start: Double, val duration: Double)
  * device supports them.
  */
 @OptIn(UnstableApi::class)
-class PlayerController(private val context: Context) {
+/**
+ * One playback. With [styledSubtitles], ASS and SSA tracks are drawn by libass (`ass-media`):
+ * styles, positions, signs and the file's fonts, as fansub releases are made.
+ */
+class PlayerController(private val context: Context, styledSubtitles: Boolean = false) {
     val time = PlaybackTime()
     var isPlaying by mutableStateOf(false); private set
     var state by mutableIntStateOf(Player.STATE_IDLE); private set
@@ -141,6 +147,13 @@ class PlayerController(private val context: Context) {
         override fun render(positionUs: Long, elapsedRealtimeUs: Long) = super.render(maxOf(0, positionUs - delayUs), elapsedRealtimeUs)
     }
 
+    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+    private val assHandler = if (styledSubtitles) io.github.peerless2012.ass.media.AssHandler(
+        io.github.peerless2012.ass.media.type.AssRenderType.CUES,
+        // A 4K screen gets 1080p subtitles: sharp enough, and a quarter of the work.
+        io.github.peerless2012.ass.media.AssHandlerConfig(maxRenderPixels = 1920 * 1080),
+    ) else null
+
     val player: ExoPlayer = run {
         val renderers = object : DefaultRenderersFactory(context) {
             override fun buildTextRenderers(context: Context, output: TextOutput, outputLooper: android.os.Looper, extensionRendererMode: Int, out: ArrayList<Renderer>) {
@@ -150,12 +163,25 @@ class PlayerController(private val context: Context) {
             }
         }.setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON).setEnableDecoderFallback(true)
         val http = OkHttpDataSource.Factory(HTTP.client).setUserAgent(HTTP.userAgent)
-        ExoPlayer.Builder(context, renderers)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(DefaultDataSource.Factory(context, http)))
+        val dataSource = DefaultDataSource.Factory(context, http)
+        val handler = assHandler
+        val (sources, renderersFactory) = if (handler != null) {
+            // Matroska's ASS tracks and sidecar .ass files go to libass; everything else is unchanged.
+            val parser = io.github.peerless2012.ass.media.parser.AssSubtitleParserFactory(handler)
+            val extractors = androidx.media3.extractor.DefaultExtractorsFactory().withAssMkvSupport(parser, handler)
+            val factory = DefaultMediaSourceFactory(dataSource, extractors)
+            factory.setSubtitleParserFactory(parser)
+            factory to renderers.withAssSupport(handler)
+        } else {
+            DefaultMediaSourceFactory(dataSource) to renderers
+        }
+        ExoPlayer.Builder(context, renderersFactory)
+            .setMediaSourceFactory(sources)
             .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
             .setHandleAudioBecomingNoisy(true)
             .setSeekBackIncrementMs(10_000).setSeekForwardIncrementMs(10_000)
             .build()
+            .also { player -> handler?.init(player) }
     }
 
     init {
@@ -251,6 +277,7 @@ class PlayerController(private val context: Context) {
         context.stopService(Intent(context, PlaybackService::class.java))
         shaper.release()
         player.release()
+        assHandler?.release()
         scope.cancel()
     }
 

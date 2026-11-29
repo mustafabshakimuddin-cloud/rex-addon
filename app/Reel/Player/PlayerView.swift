@@ -101,9 +101,18 @@ struct PlayerView: View {
 
     // MARK: Layouts
 
+    /// ASS/SSA subtitles drawn by libass over the picture, when on and the track is one.
+    @ViewBuilder private var styledSubtitles: some View {
+        if let renderer = model.styled.renderer {
+            StyledSubtitleLayer(styled: model.styled, renderer: renderer, aspect: model.videoAspect,
+                                fills: model.fillsScreen, playing: model.isPlaying, rate: model.rate)
+        }
+    }
+
     private var fullScreen: some View {
         ZStack {
             picture
+            styledSubtitles
             SubtitleOverlay(feed: model.subtitles, bottomInset: controlsVisible ? 150 : 36, appearance: subtitleAppearance)
 
             // Owns the touches above the video: one tap shows or hides the controls; two taps on
@@ -193,6 +202,7 @@ struct PlayerView: View {
         VStack(spacing: 0) {
             ZStack {
                 picture
+                styledSubtitles
                 SubtitleOverlay(feed: model.subtitles, bottomInset: 16, appearance: subtitleAppearance)
                 Color.clear.contentShape(Rectangle())
                     .onTapGesture(count: 2) { model.fillsScreen.toggle() }
@@ -364,6 +374,7 @@ struct PlayerView: View {
             localSubtitles: session.localSubtitles,
             audioShaping: settings.audioShaping,
             hdr: HDRDisplay.options(settings),
+            styledSubtitles: settings.styledSubtitles,
             onProgress: { [weak lib = library, isCloud = session.isCloud] position, duration in
                 guard !isCloud else { return }
                 lib?.record(target, position: position, duration: duration, live: true)

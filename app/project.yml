@@ -15,6 +15,15 @@ packages:
   AetherEngine:
     url: https://github.com/superuser404notfound/AetherEngine
     minorVersion: 7.70.0
+  # Styled ASS/SSA subtitles (anime typesetting) through libass. MIT. Pinned to the 1.3.3 commit:
+  # its test target follows a branch, which SwiftPM only allows under a revision requirement.
+  SwiftAssRenderer:
+    url: https://github.com/mihai8804858/swift-ass-renderer
+    revision: 3f1fb6feb236e7f7f584e94c649db02283de7487
+  # libass itself, for adding the file's attached fonts. MIT; the same package the renderer uses.
+  SwiftLibass:
+    url: https://github.com/mihai8804858/swift-libass
+    from: 1.5.0
 settings:
   base:
     SWIFT_VERSION: "6.0"
@@ -30,6 +39,10 @@ targets:
     dependencies:
       - package: AetherEngine
         product: AetherEngine
+      - package: SwiftAssRenderer
+        product: SwiftAssRenderer
+      - package: SwiftLibass
+        product: SwiftLibass
       # Widgets and the download Live Activity.
       - target: ReelWidgets
         embed: true
@@ -151,6 +164,10 @@ targets:
     dependencies:
       - package: AetherEngine
         product: AetherEngine
+      - package: SwiftAssRenderer
+        product: SwiftAssRenderer
+      - package: SwiftLibass
+        product: SwiftLibass
       - target: ReelTopShelf
         embed: true
     settings:
@@ -210,6 +227,10 @@ targets:
     dependencies:
       - package: AetherEngine
         product: AetherEngine
+      - package: SwiftAssRenderer
+        product: SwiftAssRenderer
+      - package: SwiftLibass
+        product: SwiftLibass
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: community.reel.mac

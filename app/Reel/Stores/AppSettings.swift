@@ -31,6 +31,8 @@ final class AppSettings {
     /// debrid account before Play is pressed, so it is off unless chosen.
     var prepareAhead: Bool { didSet { defaults.set(prepareAhead, forKey: Keys.prepareAhead) } }
     var subtitleScale: Double { didSet { defaults.set(subtitleScale, forKey: Keys.subtitleScale) } }
+    /// ASS/SSA subtitles drawn with their own styles, positions, signs and fonts (libass). Beta.
+    var styledSubtitles: Bool { didSet { defaults.set(styledSubtitles, forKey: Keys.styledSubtitles) } }
     var subtitleStyle: SubtitleStyle { didSet { defaults.set(subtitleStyle.rawValue, forKey: Keys.subtitleStyle) } }
     var subtitleColor: SubtitleColor { didSet { defaults.set(subtitleColor.rawValue, forKey: Keys.subtitleColor) } }
     /// How far above the bottom of the picture text subtitles sit, in points beyond the default.
@@ -214,6 +216,7 @@ final class AppSettings {
         }
         homeHidden = hidden
         animeToTrakt = defaults.object(forKey: Keys.animeToTrakt) as? Bool ?? true
+        styledSubtitles = defaults.object(forKey: Keys.styledSubtitles) as? Bool ?? false
         animeAudio = AnimeAudio(rawValue: defaults.string(forKey: Keys.animeAudio) ?? "") ?? .sub
         let savedAnime = (defaults.stringArray(forKey: Keys.animeHomeOrder) ?? []).compactMap(AnimeHomeSection.init(rawValue:))
         animeHomeOrder = savedAnime + AnimeHomeSection.allCases.filter { !savedAnime.contains($0) }
@@ -339,6 +342,7 @@ final class AppSettings {
         static let animeHomeOrder = "anime.home.order"
         static let animeToTrakt = "anime.sendToTrakt"
         static let animeAudio = "anime.audio"
+        static let styledSubtitles = "player.styledSubtitles"
         static let animeHomeHidden = "anime.home.hidden"
         static let setupFinished = "setup.finished"
         static let recentSearches = "search.recent"

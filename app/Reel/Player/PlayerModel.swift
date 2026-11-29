@@ -83,6 +83,12 @@ final class PlayerModel {
     private(set) var duration: Double = 0
     let time = PlaybackTime()
     let subtitles = SubtitleFeed()
+    /// ASS/SSA tracks drawn by libass, when styled subtitles are on.
+    let styled = StyledSubtitles()
+    /// Width over height of the picture, for the styled subtitle layer.
+    private(set) var videoAspect: Double?
+    @ObservationIgnored private var wantsStyledSubtitles = false
+    @ObservationIgnored private var lastCues: [SubtitleCue] = []
     var currentTime: Double { time.currentTime }
     private(set) var audioTracks: [TrackInfo] = []
     private(set) var subtitleTracks: [TrackInfo] = []
@@ -145,11 +151,16 @@ final class PlayerModel {
         engine.$playbackPhase.removeDuplicates().sinkOnMain { [weak self] in self?.phase = $0 }.store(in: &bag)
         engine.$duration.removeDuplicates().sinkOnMain { [weak self] in self?.duration = $0 }.store(in: &bag)
         engine.$audioTracks.removeDuplicates().sinkOnMain { [weak self] in self?.audioTracks = $0 }.store(in: &bag)
-        engine.$subtitleTracks.removeDuplicates().sinkOnMain { [weak self] in self?.subtitleTracks = $0 }.store(in: &bag)
+        engine.$subtitleTracks.removeDuplicates().sinkOnMain { [weak self] in self?.subtitleTracks = $0; self?.updateStyledTrack() }.store(in: &bag)
         engine.$activeAudioTrackIndex.removeDuplicates().sinkOnMain { [weak self] in self?.activeAudio = $0 }.store(in: &bag)
-        engine.$activeSubtitleTrackIndex.removeDuplicates().sinkOnMain { [weak self] in self?.activeSubtitle = $0 }.store(in: &bag)
+        engine.$activeSubtitleTrackIndex.removeDuplicates().sinkOnMain { [weak self] in self?.activeSubtitle = $0; self?.updateStyledTrack() }.store(in: &bag)
         engine.$videoFormat.removeDuplicates().sinkOnMain { [weak self] in self?.videoFormat = $0 }.store(in: &bag)
-        engine.$hasFirstFrameReadyForDisplay.removeDuplicates().sinkOnMain { [weak self] in self?.hasFirstFrame = $0 }.store(in: &bag)
+        engine.$hasFirstFrameReadyForDisplay.removeDuplicates().sinkOnMain { [weak self] in
+            self?.hasFirstFrame = $0
+            if $0 { self?.watchForFonts() }
+        }.store(in: &bag)
+        engine.$sourceVideoWidth.removeDuplicates().sinkOnMain { [weak self] _ in self?.updateVideoAspect() }.store(in: &bag)
+        engine.$sourceVideoHeight.removeDuplicates().sinkOnMain { [weak self] _ in self?.updateVideoAspect() }.store(in: &bag)
         engine.$mediaChapters.removeDuplicates().sinkOnMain { [weak self] in self?.chapters = $0 }.store(in: &bag)
         engine.$audioShapingState.removeDuplicates().sinkOnMain { [weak self] in self?.shapingState = $0 }.store(in: &bag)
         engine.$playbackPhase.removeDuplicates().sinkOnMain { [weak self] phase in
@@ -157,8 +168,12 @@ final class PlayerModel {
             self.stallCount += 1
         }.store(in: &bag)
         // Cues and the source clock go to the subtitle feed only, never to the player.
-        engine.$subtitleCues.sinkOnMain { [weak self] in self?.subtitles.update(cues: $0) }.store(in: &bag)
-        engine.clock.$sourceTime.removeDuplicates().sinkOnMain { [weak self] in self?.subtitles.update(time: $0) }.store(in: &bag)
+        engine.$subtitleCues.sinkOnMain { [weak self] in self?.route(cues: $0) }.store(in: &bag)
+        engine.clock.$sourceTime.removeDuplicates().sinkOnMain { [weak self] in
+            guard let self else { return }
+            self.subtitles.update(time: $0)
+            self.styled.anchor(time: $0, playing: self.isPlaying)
+        }.store(in: &bag)
         engine.clock.$bufferedPosition
             .map { $0.isFinite ? $0.rounded(.down) : 0 }
             .removeDuplicates()
@@ -179,7 +194,7 @@ final class PlayerModel {
     func start(url: URL, title: String, subtitle: String?, startAt: Double?,
                audioLanguages: [String], subtitleLanguages: [String], artwork: URL? = nil,
                localSubtitles: [URL] = [], audioShaping: AudioShaping = AudioShaping(),
-               hdr: HDRDisplay.Options = HDRDisplay.Options(),
+               hdr: HDRDisplay.Options = HDRDisplay.Options(), styledSubtitles: Bool = false,
                onProgress: @escaping (Double, Double) -> Void) {
         guard !started, let engine else { return }
         started = true
@@ -192,6 +207,9 @@ final class PlayerModel {
         options.audioShaping = audioShaping
         options.videoProcessing = hdr.videoProcessing
         options.panelPresentsDolbyVision = hdr.presentsDolbyVision
+        // ASS/SSA tracks arrive as raw event lines for libass; every other kind is unchanged.
+        options.preserveASSMarkup = styledSubtitles
+        wantsStyledSubtitles = styledSubtitles
         loadOptions = options
         var info: [String: Any] = [MPMediaItemPropertyTitle: title]
         if let subtitle { info[MPMediaItemPropertyArtist] = subtitle }
@@ -281,6 +299,7 @@ final class PlayerModel {
     func stop() {
         saveProgress(force: true)
         pip.stop()
+        styled.deactivate()
         engine?.stop()
     }
 
@@ -363,6 +382,7 @@ final class PlayerModel {
         let value = (seconds * 4).rounded() / 4
         subtitleDelay = value
         subtitles.update(delay: value)
+        styled.delay = value
         engine?.setSoftwareSubtitleDelay(value)
     }
 
@@ -408,6 +428,61 @@ final class PlayerModel {
         if let track { engine.selectSubtitleTrack(index: track.id) } else { engine.clearSubtitle() }
     }
 
+
+    // MARK: Styled subtitles
+
+    /// Cues go to libass while it draws the track; otherwise to the plain overlay, with any raw
+    /// ASS lines turned back into text so markup never shows.
+    private func route(cues: [SubtitleCue]) {
+        lastCues = cues
+        if styled.isActive {
+            styled.add(cues)
+            subtitles.update(cues: [])
+        } else if wantsStyledSubtitles {
+            subtitles.update(cues: cues.map(Self.plainCue))
+        } else {
+            subtitles.update(cues: cues)
+        }
+    }
+
+    private static func plainCue(_ cue: SubtitleCue) -> SubtitleCue {
+        guard case let .text(text) = cue.body, ASSText.isRawEvent(text) else { return cue }
+        return SubtitleCue(id: cue.id, startTime: cue.startTime, endTime: cue.endTime, body: .text(ASSText.plain(text)), placement: cue.placement)
+    }
+
+    /// Styled drawing follows the selected track: an ASS or SSA track with its styles header.
+    private func updateStyledTrack() {
+        guard wantsStyledSubtitles, let engine, let id = activeSubtitle,
+              let track = subtitleTracks.first(where: { $0.id == id }),
+              ["ass", "ssa"].contains(track.codec.lowercased()),
+              let header = track.assHeader ?? (track.isExternal ? engine.sidecarASSHeader : nil), !header.isEmpty else {
+            if styled.isActive { styled.deactivate(); route(cues: lastCues) }
+            return
+        }
+        guard styled.trackID != id else { return }
+        styled.delay = subtitleDelay
+        styled.activate(trackID: id, header: header, fonts: engine.fontAttachments)
+        route(cues: lastCues)
+    }
+
+    /// The file's fonts are read after the first frame, on a second reader: look for them a few
+    /// times, and redraw with them once they're in.
+    private func watchForFonts() {
+        guard wantsStyledSubtitles else { return }
+        Task { [weak self] in
+            for delay in [1.0, 3.0, 8.0] {
+                try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+                guard let self, let engine = self.engine else { return }
+                self.styled.refresh(fonts: engine.fontAttachments)
+            }
+        }
+    }
+
+    private func updateVideoAspect() {
+        guard let engine, engine.sourceVideoWidth > 0, engine.sourceVideoHeight > 0 else { videoAspect = nil; return }
+        let aspect = Double(engine.sourceVideoWidth) * engine.sourceVideoPixelAspectRatio / Double(engine.sourceVideoHeight)
+        if videoAspect != aspect { videoAspect = aspect }
+    }
 
     // MARK: State
 
