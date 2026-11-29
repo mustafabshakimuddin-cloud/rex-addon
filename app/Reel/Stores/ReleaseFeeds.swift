@@ -59,15 +59,15 @@ final class ReleaseFeeds {
         var seen = Set(seenOrder)
         var known = Set(defaults.stringArray(forKey: Self.knownKey) ?? [])
         var found: [NewRelease] = []
-        var error: String?
+        var problem: String?
         for address in feeds {
-            guard let url = URL(string: address) else { error = "\(address): that address isn't valid."; continue }
+            guard let url = URL(string: address) else { problem = "\(address): that address isn't valid."; continue }
             let items: [ReleaseFeedParser.FeedItem]
             do {
                 guard let parsed = ReleaseFeedParser.parse(try await load(url)) else { throw ReleaseFeedError.unreadable }
                 items = parsed
             } catch {
-                errorText(&error, url, error)
+                problem = "\(url.host ?? url.absoluteString): \(error.localizedDescription)"
                 continue
             }
             let firstRead = !known.contains(address)
@@ -86,12 +86,8 @@ final class ReleaseFeeds {
         defaults.set(Array(seenOrder.suffix(Self.maxSeen)), forKey: Self.seenKey)
         defaults.set(Array(known), forKey: Self.knownKey)
         lastChecked = Date()
-        lastError = error
+        lastError = problem
         return found
-    }
-
-    private func errorText(_ error: inout String?, _ url: URL, _ failure: Error) {
-        error = "\(url.host ?? url.absoluteString): \(failure.localizedDescription)"
     }
 }
 
