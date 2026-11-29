@@ -16,6 +16,7 @@ class AppStores {
     val kitsu = TrackerStore(KitsuAccount)
     val mal = TrackerStore(MALAccount)
     val debridQueue = DebridQueue()
+    val releaseFeeds = ReleaseFeeds()
     /** The anime list services, in the order their shelves win in Anime Mode: AniList, MyAnimeList, Kitsu. */
     val trackers get() = listOf(anilist, mal, kitsu)
     val alerts = AlertCenter()
@@ -110,8 +111,27 @@ class AppStores {
     /** Real-Debrid's key for the queue, or none with another service. */
     fun resumeDebridQueue() = debridQueue.resume(if (settings.debridService == DebridService.REALDEBRID) settings.debridKey else "")
 
+    /**
+     * Release feeds, at most every half hour: anything new of what you follow (My List and what
+     * your anime lists say you're watching) brings an alert.
+     */
+    fun checkReleaseFeeds(force: Boolean = false) {
+        val last = releaseFeeds.lastChecked
+        if (releaseFeeds.feeds.isEmpty() || (!force && last != null && java.time.Duration.between(last, now()).toMinutes() < 30)) return
+        val following = (library.watchlist.filter(library::isAnimeTitle) +
+            trackers.flatMap { tracker -> tracker.entries.values.filter { it.status == "CURRENT" || it.status == "REPEATING" }.map { it.item } })
+            .distinctBy { it.id }
+        Platform.scope.launch {
+            for (release in releaseFeeds.check(following)) {
+                val what = release.episode?.let { "%s %d".format(release.item.name, it) } ?: release.item.name
+                alerts.post("New release", release.group?.let { "%s is out from %s.".format(what, it) } ?: "%s is out.".format(what), AppAlert.Level.INFO)
+            }
+        }
+    }
+
     fun becameActive() {
         resumeDebridQueue()
+        checkReleaseFeeds()
         Platform.scope.launch { trakt.sync() }
         Platform.scope.launch { AnimeMappingStore.prepare() }
         Platform.scope.launch { anilist.sync() }

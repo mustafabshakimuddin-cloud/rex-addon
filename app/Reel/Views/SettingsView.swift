@@ -4,6 +4,7 @@ struct SettingsView: View {
     @Environment(AppSettings.self) private var settings
     @Environment(TraktStore.self) private var trakt
     @Environment(AnimeTrackers.self) private var trackers
+    @Environment(ReleaseFeeds.self) private var releaseFeeds
     @Environment(SourceMemory.self) private var memory
     @Environment(AlertCenter.self) private var alerts
     @Environment(AppRouter.self) private var router
@@ -314,6 +315,9 @@ struct SettingsView: View {
                         set: { block in if block { setBlockNSFW(true) } else { confirmShowNSFW = true } }
                     ))
                 }
+                NavigationLink(value: SettingsPage.releaseFeeds) {
+                    LabeledContent("Release Feeds", value: releaseFeeds.feeds.isEmpty ? "Off".localized : "\(releaseFeeds.feeds.count)")
+                }
             } header: {
                 Text("Content")
             } footer: {
@@ -345,6 +349,7 @@ struct SettingsView: View {
             case .anilist: TrackerSettingsView(tracker: .anilist)
             case .mal: TrackerSettingsView(tracker: .mal)
             case .kitsu: TrackerSettingsView(tracker: .kitsu)
+            case .releaseFeeds: ReleaseFeedsView()
             case .appearance: AppearanceView()
             case .homeScreen: HomeLayoutView()
             case .offline: OfflineSettingsView()

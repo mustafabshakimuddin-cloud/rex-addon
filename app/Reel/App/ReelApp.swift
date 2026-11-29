@@ -88,6 +88,7 @@ final class AppStores {
     let trakt = TraktStore()
     let trackers = AnimeTrackers()
     let debridQueue = DebridQueue()
+    let releaseFeeds = ReleaseFeeds()
     var anilist: TrackerStore { trackers.anilist }
     var kitsu: TrackerStore { trackers.kitsu }
     var mal: TrackerStore { trackers.mal }
@@ -185,8 +186,30 @@ final class AppStores {
         debridQueue.resume(debridKey: settings.debridService == .realdebrid ? settings.debridKey : "")
     }
 
+    /// Release feeds, at most every half hour: anything new of what you follow (My List and what
+    /// your anime lists say you're watching) brings an alert.
+    func checkReleaseFeeds(force: Bool = false) {
+        guard !releaseFeeds.feeds.isEmpty else { return }
+        if !force, let last = releaseFeeds.lastChecked, Date().timeIntervalSince(last) < 30 * 60 { return }
+        var following = library.watchlist.filter(library.isAnimeTitle)
+        for tracker in trackers.all {
+            following += tracker.entries.values.filter { $0.status == "CURRENT" || $0.status == "REPEATING" }.map(\.item)
+        }
+        var seen = Set<String>()
+        following = following.filter { seen.insert($0.id).inserted }
+        let feeds = releaseFeeds, alerts = alerts
+        Task {
+            for release in await feeds.check(following: following) {
+                let what = release.episode.map { "\(release.item.name) \($0)" } ?? release.item.name
+                let message = release.group.map { String(format: "%@ is out from %@.".localized, what, $0) } ?? String(format: "%@ is out.".localized, what)
+                alerts.post("New release", message: message)
+            }
+        }
+    }
+
     func becameActive() {
         resumeDebridQueue()
+        checkReleaseFeeds()
         if let completion = AppDelegate.pendingBackgroundCompletion {
             downloads.backgroundCompletion = completion
             AppDelegate.pendingBackgroundCompletion = nil
@@ -311,6 +334,7 @@ struct ReelApp: App {
     @State private var trakt: TraktStore
     @State private var trackers: AnimeTrackers
     @State private var debridQueue: DebridQueue
+    @State private var releaseFeeds: ReleaseFeeds
     @State private var alerts: AlertCenter
     @State private var upcoming: UpcomingStore
     @State private var lists: ListsStore
@@ -334,6 +358,7 @@ struct ReelApp: App {
         _trakt = State(wrappedValue: stores.trakt)
         _trackers = State(wrappedValue: stores.trackers)
         _debridQueue = State(wrappedValue: stores.debridQueue)
+        _releaseFeeds = State(wrappedValue: stores.releaseFeeds)
         _alerts = State(wrappedValue: stores.alerts)
         _upcoming = State(wrappedValue: stores.upcoming)
         _lists = State(wrappedValue: stores.lists)
@@ -403,6 +428,7 @@ struct ReelApp: App {
             .environment(trakt)
             .environment(trackers)
             .environment(debridQueue)
+            .environment(releaseFeeds)
             .environment(alerts)
             .environment(upcoming)
             .environment(lists)

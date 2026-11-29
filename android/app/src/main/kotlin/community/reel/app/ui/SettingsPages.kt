@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
@@ -390,6 +391,40 @@ fun TrackerSettingsScreen(tracker: Tracker) {
 @Composable
 private fun WarningLine(text: String) {
     Row(Modifier.padding(16.dp)) { Icon(Icons.Rounded.Warning, null, tint = Theme.warning); Spacer(Modifier.width(6.dp)); Text(text, color = Theme.warning, fontSize = 13.sp) }
+}
+
+/**
+ * Release feeds: RSS from fansub groups and trackers. Each time the app opens (every half hour at
+ * most), a new release of something you follow brings an alert.
+ */
+@Composable
+fun ReleaseFeedsScreen() {
+    val stores = Env.stores
+    val feeds = stores.releaseFeeds.observe()
+    var address by remember { mutableStateOf("") }
+    FormPage("Release Feeds") {
+        FormSection(footer = "A new release of something on My List, or that your anime lists say you're watching, brings an alert when %s opens. A feed's first read only learns what's already there.".tr(AppConfig.NAME)) {
+            if (feeds.feeds.isEmpty()) Text("No feeds yet.".tr(), Modifier.padding(16.dp), color = Theme.secondaryText)
+            feeds.feeds.forEachIndexed { index, url ->
+                if (index > 0) FormDivider()
+                FormRow(url.removePrefix("https://"), trailing = {
+                    IconButton(onClick = { feeds.remove(url) }) { Icon(Icons.Rounded.Delete, "Remove".tr(), tint = Theme.problem) }
+                })
+            }
+            feeds.lastError?.let { FormDivider(); WarningLine(it) }
+        }
+        FormSection("Add a Feed") {
+            TextRow(address, { address = it }, "RSS address")
+            FormRow("Add", titleColor = Theme.accent, onClick = if (address.isBlank()) null else ({ feeds.add(address); address = ""; stores.checkReleaseFeeds(force = true) }))
+        }
+        val suggested = community.reel.core.ReleaseFeeds.suggestions.filter { it.second !in feeds.feeds }
+        if (suggested.isNotEmpty()) FormSection("Suggested") {
+            suggested.forEachIndexed { index, (name, url) ->
+                if (index > 0) FormDivider()
+                FormRow(name, icon = Icons.Rounded.Add, titleColor = Theme.accent, onClick = { feeds.add(url); stores.checkReleaseFeeds(force = true) })
+            }
+        }
+    }
 }
 
 /** Accent colour, poster size and the small things that change how the app looks. */

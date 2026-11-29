@@ -59,6 +59,64 @@
         }
       }
     },
+    "%@ is out from %@.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ ist bei %2$@ erschienen."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ ya está disponible de %2$@."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ est sorti chez %2$@."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 已由 %2$@ 发布。"
+          }
+        }
+      }
+    },
+    "%@ is out.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ ist erschienen."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ ya está disponible."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ est sorti."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 已发布。"
+          }
+        }
+      }
+    },
     "%lld sharing": {
       "extractionState": "manual",
       "localizations": {
@@ -200,6 +258,35 @@
           "stringUnit": {
             "state": "translated",
             "value": "Debrid 服务会替你获取资源并通过 HTTPS 串流播放。Torrentio 需要它才能提供可播放的链接。"
+          }
+        }
+      }
+    },
+    "A new release of something on My List, or that your anime lists say you're watching, brings an alert when %@ opens. A feed's first read only learns what's already there.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eine neue Veröffentlichung von etwas auf Meiner Liste oder von etwas, das du laut deinen Anime-Listen schaust, meldet sich, wenn %@ geöffnet wird. Beim ersten Lesen merkt sich ein Feed nur, was schon da ist."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un nuevo lanzamiento de algo en Mi lista, o que tus listas de anime dicen que estás viendo, avisa al abrir %@. La primera lectura de una fuente solo aprende lo que ya hay."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Une nouvelle sortie de quelque chose dans Ma liste, ou que tes listes d'anime disent que tu regardes, déclenche une alerte à l'ouverture de %@. La première lecture d'un flux retient seulement ce qui s'y trouve déjà."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当我的片单里的内容，或你的动漫列表显示正在看的作品有新发布时，打开 %@ 会提醒你。订阅源第一次读取只记下已有的内容。"
           }
         }
       }
@@ -548,6 +635,35 @@
           "stringUnit": {
             "state": "translated",
             "value": "添加个人资料"
+          }
+        }
+      }
+    },
+    "Add a Feed": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Feed hinzufügen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Añadir una fuente"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajouter un flux"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "添加订阅源"
           }
         }
       }
@@ -8469,6 +8585,35 @@
         }
       }
     },
+    "New release": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neue Veröffentlichung"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nuevo lanzamiento"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nouvelle sortie"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新发布"
+          }
+        }
+      }
+    },
     "Newest first": {
       "extractionState": "manual",
       "localizations": {
@@ -8726,6 +8871,35 @@
           "stringUnit": {
             "state": "translated",
             "value": "没有下载"
+          }
+        }
+      }
+    },
+    "No feeds yet.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noch keine Feeds."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aún no hay fuentes."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aucun flux pour l'instant."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "还没有订阅源。"
           }
         }
       }
@@ -11572,6 +11746,35 @@
         }
       }
     },
+    "RSS address": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "RSS-Adresse"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dirección RSS"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adresse RSS"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "RSS 地址"
+          }
+        }
+      }
+    },
     "Rate on Trakt": {
       "extractionState": "manual",
       "localizations": {
@@ -12003,6 +12206,35 @@
           "stringUnit": {
             "state": "translated",
             "value": "相关作品"
+          }
+        }
+      }
+    },
+    "Release Feeds": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Veröffentlichungs-Feeds"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fuentes de lanzamientos"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Flux de sorties"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "发布订阅源"
           }
         }
       }
@@ -15135,6 +15367,35 @@
           "stringUnit": {
             "state": "translated",
             "value": "字幕"
+          }
+        }
+      }
+    },
+    "Suggested": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vorschläge"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sugeridas"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Suggestions"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "推荐"
           }
         }
       }

@@ -207,3 +207,65 @@ struct TrackerSettingsView: View {
     }
     #endif
 }
+
+/// Release feeds: RSS from fansub groups and trackers. Each time the app opens (every half hour at
+/// most), a new release of something you follow brings an alert.
+struct ReleaseFeedsView: View {
+    @Environment(ReleaseFeeds.self) private var feeds
+    @State private var address = ""
+
+    var body: some View {
+        Form {
+            Section {
+                if feeds.feeds.isEmpty {
+                    Text("No feeds yet.").foregroundStyle(Theme.secondaryText)
+                }
+                ForEach(feeds.feeds, id: \.self) { url in
+                    HStack {
+                        Text(url.replacingOccurrences(of: "https://", with: "")).lineLimit(1).truncationMode(.middle)
+                        Spacer()
+                        Button(role: .destructive) { feeds.remove(url) } label: { Image(systemName: "trash") }
+                            .buttonStyle(.borderless)
+                            .accessibilityLabel("Remove")
+                    }
+                }
+                if let error = feeds.lastError {
+                    Label(error, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange).font(.footnote)
+                }
+            } footer: {
+                Text("A new release of something on My List, or that your anime lists say you're watching, brings an alert when \(AppConfig.name) opens. A feed's first read only learns what's already there.")
+            }
+            Section("Add a Feed") {
+                TextField("RSS address", text: $address)
+                    .autocorrectionDisabled()
+                    #if os(iOS)
+                    .textInputAutocapitalization(.never)
+                    .keyboardType(.URL)
+                    #endif
+                    .plainField()
+                Button("Add") {
+                    feeds.add(address)
+                    address = ""
+                    AppStores.current?.checkReleaseFeeds(force: true)
+                }
+                .disabled(address.trimmingCharacters(in: .whitespaces).isEmpty)
+            }
+            let suggested = ReleaseFeedParser.suggestions.filter { !feeds.feeds.contains($0.url) }
+            if !suggested.isEmpty {
+                Section("Suggested") {
+                    ForEach(suggested, id: \.url) { suggestion in
+                        Button {
+                            feeds.add(suggestion.url)
+                            AppStores.current?.checkReleaseFeeds(force: true)
+                        } label: {
+                            Label(suggestion.name, systemImage: "plus.circle")
+                        }
+                    }
+                }
+            }
+        }
+        .clearListBackground()
+        .background(Theme.Backdrop())
+        .navigationTitle("Release Feeds")
+    }
+}

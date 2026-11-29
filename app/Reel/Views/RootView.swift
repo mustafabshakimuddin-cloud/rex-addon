@@ -9,7 +9,7 @@ enum AppTab: Hashable {
 
 /// Pages inside Settings that other screens can open directly (a Status fix, an alert).
 enum SettingsPage: Hashable {
-    case status, pickRules, addons, trakt, anilist, mal, kitsu, appearance, homeScreen, offline, backup, profiles
+    case status, pickRules, addons, trakt, anilist, mal, kitsu, releaseFeeds, appearance, homeScreen, offline, backup, profiles
 }
 
 extension Tracker {

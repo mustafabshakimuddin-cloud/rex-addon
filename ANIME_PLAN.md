@@ -1051,3 +1051,20 @@ ASS text. The Swift ranking test is in `RankingTests.swift`.
 - **Restarts.** The queue is kept across restarts. A fetch picks up again because the same
   torrent is found in the account.
 - **Tests:** Kotlin 4 (ready, failure and retry, two at a time, restart). Swift 3, in CI.
+
+**Release feeds.**
+- **Settings → Content → Release Feeds** takes any RSS feed address. SubsPlease (1080p) and
+  Nyaa (English-translated anime) are offered as suggestions.
+- **Checking.** Feeds are read when the app opens, at most every half hour. A new release of
+  something on My List, or of a title your anime lists say you're watching (Watching or
+  Rewatching), brings an alert such as "Frieren 29 is out from SubsPlease."
+- **Matching.** A release name is reduced to its show title, without the group, tags, episode
+  number or extension, and compared with the title's names (display, romaji and English).
+  Batches are left out.
+- **No floods.** A feed's first read only learns what's already there, and each release is
+  reported once.
+- **Security.** XML is read with external entities and DTDs off.
+- **Tests:** Kotlin 4 (RSS, show titles, new-once-and-no-flood, broken feed); Swift parser tests
+  in the harness, plus the store's test in CI.
+- **Not done:** checks while the app is closed (Apple background refresh, Android work
+  scheduling).

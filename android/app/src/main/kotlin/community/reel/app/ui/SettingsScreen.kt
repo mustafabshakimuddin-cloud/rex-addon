@@ -84,6 +84,7 @@ fun SettingsPageScreen(page: SettingsPage) {
     SettingsPage.ANILIST -> TrackerSettingsScreen(community.reel.core.Tracker.ANILIST)
     SettingsPage.KITSU -> TrackerSettingsScreen(community.reel.core.Tracker.KITSU)
     SettingsPage.MAL -> TrackerSettingsScreen(community.reel.core.Tracker.MAL)
+    SettingsPage.RELEASE_FEEDS -> ReleaseFeedsScreen()
     SettingsPage.APPEARANCE -> AppearanceScreen()
     SettingsPage.HOME_SCREEN -> HomeLayoutScreen()
     SettingsPage.OFFLINE -> OfflineSettingsScreen()
@@ -319,6 +320,9 @@ fun SettingsScreen() {
                 else ToggleRow("Block NSFW anime", profiles.current.blockNSFW) { block ->
                     if (block) stores.updateProfile(profiles.current.copy(blockNSFW = true)) else confirmShowNSFW = true
                 }
+                FormDivider()
+                FormRow("Release Feeds", value = stores.releaseFeeds.feeds.size.takeIf { it > 0 }?.toString() ?: "Off".tr(), chevron = true,
+                    onClick = { router.push(Route.Settings(SettingsPage.RELEASE_FEEDS)) })
             }
 
             FormSection("About") {
