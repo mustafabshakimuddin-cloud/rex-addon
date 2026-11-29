@@ -207,8 +207,8 @@ nothing is downloaded on the device. The options:
 [HayaseDB](https://github.com/HayaseDB) is an open-source anime database with a live, read-only
 REST API at `https://api.hayasedb.com/api` (OpenAPI 3.1, v0.13.0, docs at `/docs`). Neither its
 repositories nor the API docs mention the Hayase streaming app, so the two may share only a name.
-It is early-stage (the API repo has 9 stars), and its catalogue size couldn't be checked, because
-`/stats` needs a key too.
+It is early-stage: the API repo has 9 stars, and a live check with a key (§9.8) found **85 anime,
+no episode or season data, and 8 users**.
 
 **What the API offers** (read from its OpenAPI spec):
 
@@ -245,7 +245,19 @@ and AniList plus the mapping layer stay the core:
 - **Worth asking upstream**: HayaseDB is built on contributions. If it added an AniList or MAL id
   field, matching would be exact, and HayaseDB could stand in for ani.zip episode metadata.
 
-Effort: **M** on each platform (client, matcher with tests, settings, Status). It comes after
+**Revised after the live check (§9.8).** HayaseDB today has 85 titles, mostly popular TV series,
+with titles in two or three locales, a description, a cover, a banner and genres. It has no
+episodes, no seasons, and relations are empty on the entries checked. AniList plus ani.zip already
+supply all of that, and more, for every anime. So build only the **thin version**:
+
+- The client and the strict matcher, behind `AnimeMetadataProvider`, filling **only fields AniList
+  left empty**. For example, a description in the app's language when AniList has only English.
+- Off by default, enabled by entering a key in Settings → Accounts.
+- No Home rows, no Explore source, and no Status check until it has episode data.
+- Recheck `/stats` before each phase. Once it carries episodes, or external ids, promote it to the
+  full version described above.
+
+Effort: **S** on each platform (client, matcher and its tests, key field). It comes after
 Phase 1, because it needs AniList ids to match against.
 
 ---
@@ -286,7 +298,7 @@ the screen branches, the TV layouts and the player changes.
 | 0 | **Spikes** | Torrentio with `kitsu:` ids; AetherEngine ASS and font attachments; Media3 ASS options; ani.zip availability and limits; AniList OAuth redirect on iOS and tvOS | S–M |
 | 1 | **Foundations** | `AnimeInfo`, the mapping layer and its tests, the AniList read client, anime release parsing and tests, `ContentFilter` | L |
 | 2 | **Anime alongside** (mode off) | Explore *Anime* segment, Search *Anime* scope with merging, optional Home rows, Anime panel on title pages, anime detection | L |
-| 2b | **HayaseDB** | Client, matcher and tests, localised titles and episode metadata, recap flags, settings key, Status check (§5.6) | M |
+| 2b | **HayaseDB (thin)** | Client and strict matcher, filling only fields AniList lacks, key in Settings, off by default. Grows when its data does (§5.6, §9.8) | S |
 | 3 | **Anime Mode** | Setting and Setup step, every screen switched, seasonal browser, airing timetable, status shelves, its own Home order | L |
 | 4 | **Tracker sync** | AniList (sign-in, import, progress, status, score, offline queue), then MAL, then Kitsu; Trakt overlap rule; Status checks | L |
 | 5 | **Player parity** | AniSkip with auto-skip, sub/dub auto-pick, batch auto-next, ASS rendering (size depends on the Phase 0 result) | M–L |
@@ -315,7 +327,7 @@ against Hayase. Phase 6 is the long tail.
 3. Should the app stay debrid-only, or add an in-app torrent engine like Hayase (§5.5)?
 4. Should both platforms move together each phase, or the Apple apps first with Android a phase behind?
 5. HayaseDB: should each user paste their own API key, or should you ask the maintainers for an
-   app key with a higher limit (§5.6)?
+   app key with a higher limit (§5.6)? With 85 titles today, a per-user key is enough for now.
 
 ---
 
@@ -360,8 +372,14 @@ which makes HayaseDB (§5.6) less necessary for episode data.
 A no-key GraphQL query (this season's trending anime, with `nextAiringEpisode` countdowns) works.
 The headers read `x-ratelimit-limit: 30`. The client must be built for 30 a minute (§6, §8).
 
+**Client registered:** id **58438**, name `reel`, redirect `reel://anilist`. The id goes in
+`AppConfig` (Android: the matching config object). The **client secret is never used or stored**,
+because the implicit grant doesn't need it. `/oauth/authorize?client_id=58438&response_type=token`
+redirects to AniList's login, as expected. The rest of the sign-in can only be tested by signing
+in on a device.
+
 **Sign-in**: docs.anilist.co refuses automated reads, so this part comes from memory and needs
-checking when the AniList client is registered:
+checking on the first device test:
 
 - The **implicit grant** needs no client secret, which suits an app. It returns a token valid for
   about a year, with no refresh token.
@@ -434,9 +452,24 @@ risk.
 
 ### 9.7 Not tested yet
 
-- **HayaseDB**: needs an account API key. Endpoints and schema were read from its spec (§5.6).
 - **MAL and Kitsu sign-in**: Phase 4.
-- **AniList client registration**: needs your AniList account (§9.3).
+- **AniList sign-in end to end**: needs a device and an AniList login (the client is registered, §9.3).
+
+### 9.8 HayaseDB, live 🟠
+
+Tested with a key (the key is not stored in the repository):
+
+- `/stats`: `{"anime":85,"contributions":3,"users":8}`. `/version`: 0.13.0.
+- The catalogue is 78 TV, 6 film and 1 ONA, mostly popular titles from 2013 to 2024 (Frieren, Dandadan, Made in
+  Abyss, Cowboy Bebop…). All 85 have covers.
+- **Episodes: 0 of the 45 entries checked have any.** Seasons: none. Relations: empty on
+  *Frieren*. Each entry carries titles in two or three locales (`en`, `ja-Jpan`, `ja-Latn`), a
+  description, a cover, a banner and genres.
+- Rate limit: `ratelimit-limit: 60` per minute per key, as documented. ETags are sent, with
+  `cache-control: max-age=10`.
+
+**Conclusion:** too little data to carry any feature today. Build the thin, optional provider
+(§5.6, Phase 2b) and recheck as it grows.
 
 ### What changes in the plan
 
