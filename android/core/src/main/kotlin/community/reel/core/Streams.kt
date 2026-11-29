@@ -372,7 +372,8 @@ object SourceFinder {
         val results = jobs.awaitAll()
         val lists = results.mapNotNull { it.getOrNull() }
         if (lists.isEmpty()) results.firstNotNullOfOrNull { it.exceptionOrNull() }?.let { throw it }
-        merge(lists).filter { passes(it, query.torrentio) }
+        // Releases from adult-only trackers or named as hentai never reach the list, whatever the title.
+        merge(lists).filter { passes(it, query.torrentio) && !ContentPolicy.isAdultRelease(it) }
     }
 
     private suspend fun <T> runCatchingIO(work: suspend () -> T): Result<T> = try {

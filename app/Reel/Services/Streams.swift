@@ -413,7 +413,8 @@ enum SourceFinder {
             }
         }
         if results.isEmpty, let firstError { throw firstError }
-        return merge(results.keys.sorted().compactMap { results[$0] }).filter { passes($0, query.torrentio) }
+        // Releases from adult-only trackers or named as hentai never reach the list, whatever the title.
+        return merge(results.keys.sorted().compactMap { results[$0] }).filter { passes($0, query.torrentio) && !ContentPolicy.isAdultRelease($0) }
     }
 
     /// Torrentio applies the quality, size and cache filters itself; other addons know nothing of
