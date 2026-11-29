@@ -312,8 +312,8 @@ private fun MoreMenu(shown: MediaItem, detail: MediaDetail?) {
     val trakt = stores.trakt
     var open by remember { mutableStateOf(false) }
     var rating by remember { mutableStateOf(false) }
-    var scoring by remember { mutableStateOf(false) }
-    val anilistAccount = stores.anilist.observe()
+    var scoring by remember { mutableStateOf<community.reel.core.TrackerStore?>(null) }
+    val trackers = listOf(stores.anilist.observe(), stores.kitsu.observe())
     var lists by remember { mutableStateOf(false) }
     Box {
         RoundIconButton(Icons.Rounded.MoreHoriz, "More") { open = true }
@@ -329,9 +329,10 @@ private fun MoreMenu(shown: MediaItem, detail: MediaDetail?) {
             }
             MenuItem("Add to List", Icons.AutoMirrored.Rounded.PlaylistAdd) { lists = true; open = false }
             if (trakt.isConnected && shown.id.startsWith("tt")) MenuItem("Rate on Trakt", Icons.Rounded.Star) { rating = true; open = false }
-            if (anilistAccount.isConnected && anilistAccount.anilistID(shown) != null) {
-                val score = anilistAccount.entry(shown)?.score ?: 0
-                MenuItem(if (score > 0) "Your AniList score: %d".tr(score / 10) else "Score on AniList", Icons.Rounded.StarOutline) { scoring = true; open = false }
+            for (account in trackers) if (account.canTrack(shown)) {
+                val score = account.entry(shown)?.score ?: 0
+                val title = account.tracker.title
+                MenuItem(if (score > 0) "Your %s score: %d".tr(title, score / 10) else "Score on %s".tr(title), Icons.Rounded.StarOutline) { scoring = account; open = false }
             }
             HorizontalDivider()
             val anilist = shown.anime?.anilistID
@@ -347,12 +348,14 @@ private fun MoreMenu(shown: MediaItem, detail: MediaDetail?) {
             HorizontalDivider()
             DropdownMenuItem({ Text("Remove Rating".tr(), color = Theme.problem) }, { trakt.rate(shown, 0); rating = false })
         }
-        DropdownMenu(scoring, { scoring = false }) {
-            val current = anilistAccount.entry(shown)?.score ?: 0
-            for (value in 10 downTo 1) DropdownMenuItem({ Text("$value") }, { anilistAccount.rate(shown, value); scoring = false },
-                trailingIcon = if (current == value * 10) ({ Icon(Icons.Rounded.Check, null) }) else null)
-            HorizontalDivider()
-            DropdownMenuItem({ Text("Remove Score".tr(), color = Theme.problem) }, { anilistAccount.rate(shown, 0); scoring = false })
+        scoring?.let { account ->
+            DropdownMenu(true, { scoring = null }) {
+                val current = account.entry(shown)?.score ?: 0
+                for (value in 10 downTo 1) DropdownMenuItem({ Text("$value") }, { account.rate(shown, value); scoring = null },
+                    trailingIcon = if (current == value * 10) ({ Icon(Icons.Rounded.Check, null) }) else null)
+                HorizontalDivider()
+                DropdownMenuItem({ Text("Remove Score".tr(), color = Theme.problem) }, { account.rate(shown, 0); scoring = null })
+            }
         }
     }
     if (lists) AddToListDialog(shown) { lists = false }

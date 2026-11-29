@@ -880,5 +880,49 @@ queue surviving a restart, sign-out on a refused token, scores, shelves, per-pro
 and reading the list. The same cases are in `ReelTests/AniListStoreTests.swift` and run in iOS
 CI. The Linux harness (48 tests) covers the client changes.
 
-**Not done yet:** MyAnimeList (it needs a MAL API client ID registered for Reel) and Kitsu. TV
-sign-in would need AniList's PIN redirect registered on the client.
+**Not done yet:** MyAnimeList, which needs a MAL API client ID registered for Reel. TV sign-in
+for AniList would need AniList's PIN redirect registered on the client.
+
+## 15. Phase 4b status (2026-11-29): Kitsu sync
+
+**One store for every list service.** The AniList store is now a shared tracker store. Each
+service has its own ids, sign-in and API behind one interface, and statuses use AniList's words
+everywhere. Saved AniList sign-ins, lists and queues keep their keys, so nothing has to be
+connected again.
+
+**Kitsu, on all six platforms (Apple TV and Android TV included):**
+
+- **Sign-in uses the account's email and password**, because Kitsu has no web sign-in for apps.
+  - The password goes to Kitsu once and is never kept. Only the token comes back and is stored,
+    per profile, in the Keychain or encrypted storage.
+  - Tokens last a month and are refreshed a day before they end. A refused refresh signs the app
+    out and says so.
+- **Kitsu runs on `kitsu.io`.** `kitsu.app` puts sign-in and writes behind a Cloudflare browser
+  check (it returned 403 with a challenge page when checked on 2026-11-29). `kitsu.io` answers
+  the API directly. If a check does appear, the app says so instead of showing a raw error.
+- **Signed-out tokens.** Kitsu answers a refused token with an empty "self" result rather than
+  a 401, so an empty result counts as signed out.
+- **The library is read 500 rows a page** with the titles included. Kitsu ids are matched to
+  AniList titles through the mapping. AniList supplies the details and content labels, so the
+  content rules apply the same way. A title with no AniList match is left out.
+- **Statuses and scores translate both ways:**
+  - current ↔ Watching, with *reconsuming* ↔ Rewatching
+  - planned ↔ Planning
+  - completed ↔ Completed
+  - on_hold ↔ Paused
+  - dropped ↔ Dropped
+  - Scores convert between 0–100 and Kitsu's 2–20.
+- **Saves.** A known library entry gets one PATCH. A new title is looked up, then created.
+- **Both services together.** With AniList and Kitsu both connected, every episode goes to both,
+  each in its own ids. Anime Mode's Library uses AniList's shelves first.
+- **Everywhere else Kitsu appears beside AniList:** its own row and page in Settings → Sync and
+  Services, *Score on Kitsu* on title pages, and a Status check.
+
+**Tests:**
+
+- Android has 126 tests, 10 of them new: reading a library, status and score translation, what a
+  change sends, matching to AniList, sign-in, refresh, signed-out tokens, create-then-update
+  saves, the browser check, both services hearing the same episodes in their own ids, and token
+  refresh in the store.
+- The same cases are in `ReelTests/KitsuTests.swift` and `TrackerStoreTests.swift`.
+- The Linux harness runs 52 tests.

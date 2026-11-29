@@ -121,7 +121,7 @@ final class HealthModel {
         return lines.joined(separator: "\n")
     }
 
-    func run(settings: AppSettings, trakt: TraktStore, anilist: AniListStore? = nil, downloads: DownloadStore, memory: SourceMemory) async {
+    func run(settings: AppSettings, trakt: TraktStore, trackers: [TrackerStore] = [], downloads: DownloadStore, memory: SourceMemory) async {
         guard !isRunning else { return }
         isRunning = true
         defer { isRunning = false; ranAt = Date() }
@@ -130,8 +130,8 @@ final class HealthModel {
         var instant: [HealthCheck] = [streamingCheck(settings), rulesCheck(settings), historyCheck(memory), traktCheck(trakt)]
         // Offline copies are an extra; their checks only appear once there are some.
         if !downloads.items.isEmpty { instant += [downloadsCheck(downloads), storageCheck(downloads)] }
-        // AniList is checked once connected; nobody is asked to connect it.
-        if let anilist, anilist.isConnected { instant.append(anilistCheck(anilist)) }
+        // Anime list services are checked once connected; nobody is asked to connect them.
+        instant += trackers.filter(\.isConnected).map(trackerCheck)
         if !settings.setupFinished {
             instant.insert(HealthCheck(id: "setup", title: "Setup", systemImage: "wand.and.stars", level: .notSet,
                                        detail: "Setup was not finished.", advice: "Run setup to choose how titles play.",
@@ -267,19 +267,21 @@ final class HealthModel {
                            fix: .settings(.addons), fixTitle: "Addons")
     }
 
-    private func anilistCheck(_ anilist: AniListStore) -> HealthCheck {
+    private func trackerCheck(_ store: TrackerStore) -> HealthCheck {
         let symbol = "arrow.triangle.2.circlepath"
-        if let error = anilist.syncError {
-            return HealthCheck(id: "anilist", title: "AniList", systemImage: symbol, level: .warning, detail: error,
-                               advice: "Sync again, or connect AniList again if the sign-in ended.", fix: .settings(.anilist), fixTitle: "AniList")
+        let id = store.tracker.rawValue, title = store.tracker.title
+        let page: SettingsPage = store.tracker == .kitsu ? .kitsu : .anilist
+        if let error = store.syncError {
+            return HealthCheck(id: id, title: title, systemImage: symbol, level: .warning, detail: error,
+                               advice: "Sync again, or connect \(title) again if the sign-in ended.", fix: .settings(page), fixTitle: title)
         }
-        if let token = anilist.token, token.expiresWithin(days: 14) {
-            return HealthCheck(id: "anilist", title: "AniList", systemImage: symbol, level: .warning,
+        if let token = store.token, token.refreshToken == nil, token.expiresWithin(days: 14) {
+            return HealthCheck(id: id, title: title, systemImage: symbol, level: .warning,
                                detail: "The sign-in ends \(token.expiresAt.formatted(date: .abbreviated, time: .omitted)).",
-                               advice: "AniList sign-ins last a year. Connect again to keep syncing.", fix: .settings(.anilist), fixTitle: "AniList")
+                               advice: "Connect \(title) again to keep syncing.", fix: .settings(page), fixTitle: title)
         }
-        let when = anilist.lastSync.map { "Last synced \($0.formatted(date: .omitted, time: .shortened))." } ?? "Connected."
-        return HealthCheck(id: "anilist", title: "AniList", systemImage: symbol, level: .ok, detail: when)
+        let when = store.lastSync.map { "Last synced \($0.formatted(date: .omitted, time: .shortened))." } ?? "Connected."
+        return HealthCheck(id: id, title: title, systemImage: symbol, level: .ok, detail: when)
     }
 
     private func traktCheck(_ trakt: TraktStore) -> HealthCheck {

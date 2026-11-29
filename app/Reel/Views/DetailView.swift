@@ -56,7 +56,7 @@ struct DetailView: View {
     @Environment(DownloadStore.self) private var downloads
     @Environment(UpcomingStore.self) private var upcoming
     @Environment(TraktStore.self) private var trakt
-    @Environment(AniListStore.self) private var anilist
+    @Environment(AnimeTrackers.self) private var trackers
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.openURL) private var openURL
     @State private var model = DetailModel()
@@ -336,20 +336,21 @@ struct DetailView: View {
                     Label("Rate on Trakt", systemImage: "star")
                 }
             }
-            if anilist.isConnected, anilist.anilistID(shown) != nil {
-                let current = anilist.entry(for: shown)?.score ?? 0
+            ForEach(trackers.all.filter { $0.canTrack(shown) }, id: \.tracker) { account in
+                let current = account.entry(for: shown)?.score ?? 0
                 Menu {
                     ForEach((1...10).reversed(), id: \.self) { value in
                         Button {
-                            anilist.rate(shown, score: value)
+                            account.rate(shown, score: value)
                         } label: {
                             if current == value * 10 { Label("\(value)", systemImage: "checkmark") } else { Text("\(value)") }
                         }
                     }
                     Divider()
-                    Button("Remove Score", role: .destructive) { anilist.rate(shown, score: 0) }
+                    Button("Remove Score", role: .destructive) { account.rate(shown, score: 0) }
                 } label: {
-                    Label(current > 0 ? String(format: "Your AniList score: %lld".localized, current / 10) : "Score on AniList".localized,
+                    Label(current > 0 ? String(format: "Your %@ score: %lld".localized, account.tracker.title, current / 10)
+                                      : String(format: "Score on %@".localized, account.tracker.title),
                           systemImage: "star.leadinghalf.filled")
                 }
             }

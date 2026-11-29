@@ -3,7 +3,7 @@ import SwiftUI
 struct SettingsView: View {
     @Environment(AppSettings.self) private var settings
     @Environment(TraktStore.self) private var trakt
-    @Environment(AniListStore.self) private var anilist
+    @Environment(AnimeTrackers.self) private var trackers
     @Environment(SourceMemory.self) private var memory
     @Environment(AlertCenter.self) private var alerts
     @Environment(AppRouter.self) private var router
@@ -174,11 +174,13 @@ struct SettingsView: View {
                         }
                     }
                 }
-                NavigationLink(value: SettingsPage.anilist) {
-                    LabeledContent("AniList") {
-                        HStack(spacing: 6) {
-                            Text(anilist.isConnected ? (anilist.viewer?.name ?? "Connected") : "Not connected")
-                            if anilist.syncError != nil { AttentionDot(size: 7) }
+                ForEach(trackers.all, id: \.tracker) { account in
+                    NavigationLink(value: account.tracker == .kitsu ? SettingsPage.kitsu : SettingsPage.anilist) {
+                        LabeledContent(account.tracker.title) {
+                            HStack(spacing: 6) {
+                                if account.isConnected { Text(account.viewer?.name ?? "Connected".localized) } else { Text("Not connected") }
+                                if account.syncError != nil { AttentionDot(size: 7) }
+                            }
                         }
                     }
                 }
@@ -190,7 +192,7 @@ struct SettingsView: View {
             } header: {
                 Text("Sync and Services")
             } footer: {
-                Text("Trakt keeps your watchlist, resume points and watched episodes in step with other apps and devices, and records what you watch here. AniList does the same for anime.")
+                Text("Trakt keeps your watchlist, resume points and watched episodes in step with other apps and devices, and records what you watch here. AniList and Kitsu do the same for anime.")
             }
 
             Section {
@@ -335,7 +337,8 @@ struct SettingsView: View {
             case .pickRules: PickRulesView()
             case .addons: AddonsView()
             case .trakt: TraktSettingsView()
-            case .anilist: AniListSettingsView()
+            case .anilist: TrackerSettingsView(tracker: .anilist)
+            case .kitsu: TrackerSettingsView(tracker: .kitsu)
             case .appearance: AppearanceView()
             case .homeScreen: HomeLayoutView()
             case .offline: OfflineSettingsView()

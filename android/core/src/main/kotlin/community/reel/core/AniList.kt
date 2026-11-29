@@ -252,7 +252,7 @@ object AniList {
             limiter.record(answer.status, answer.headers["X-RateLimit-Remaining"]?.toIntOrNull(),
                 answer.headers["X-RateLimit-Reset"]?.toLongOrNull(), answer.headers["Retry-After"]?.toLongOrNull())
             if (answer.status == 429 && attempt == 0) { attempt += 1; continue }
-            if (answer.status == 401 || (answer.status == 400 && token != null && "Invalid token" in answer.body)) throw SignedOut()
+            if (answer.status == 401 || (answer.status == 400 && token != null && "Invalid token" in answer.body)) throw TrackerSignedOut(Tracker.ANILIST)
             if (!answer.ok) throw HttpStatusException(answer.status, endpoint)
             val json = parseJson(answer.body) ?: throw IOException("AniList's answer couldn't be read.")
             json["errors"].objects().firstOrNull()?.let { error ->
@@ -264,21 +264,12 @@ object AniList {
 
     // Accounts
 
-    /** AniList refused the token: signed out, or it expired. */
-    class SignedOut : IOException("AniList signed this app out. Connect again in Settings.")
-
-    /** A signed-in account's token. The implicit grant gives one valid for a year, with no refresh. */
-    @kotlinx.serialization.Serializable
-    data class Token(val accessToken: String, val expiresAt: Date) {
-        fun expiresWithin(days: Long, at: Instant = now()): Boolean = expiresAt.isBefore(at.plus(java.time.Duration.ofDays(days)))
-    }
-
     /** Where sign-in starts: AniList's page, which comes back to `reel://anilist#access_token=…`. */
     val authorizeURL: String get() = "https://anilist.co/api/v2/oauth/authorize?client_id=$CLIENT_ID&response_type=token"
     const val REDIRECT = "reel://anilist"
 
-    /** The token in the address AniList sent back, or `null` when it carries none. */
-    fun token(redirect: String, at: Instant = now()): Token? {
+    /** The token in the address AniList sent back, or `null` when it carries none. Valid a year; no refresh. */
+    fun token(redirect: String, at: Instant = now()): TrackerToken? {
         val fragment = redirect.substringAfter('#', "").ifEmpty { redirect.substringAfter('?', "") }
         val values = fragment.split('&').mapNotNull { part ->
             val pieces = part.split('=', limit = 2)
@@ -286,41 +277,27 @@ object AniList {
         }.toMap()
         val access = values["access_token"]?.takeIf { it.isNotBlank() } ?: return null
         val seconds = values["expires_in"]?.toLongOrNull() ?: 31_536_000
-        return Token(access, at.plusSeconds(seconds))
+        return TrackerToken(access, at.plusSeconds(seconds))
     }
 
-    data class Viewer(val id: Int, val name: String, val avatar: String?)
-
-    suspend fun viewer(token: String): Viewer {
+    suspend fun viewer(token: String): TrackerViewer {
         val json = post("query { Viewer { id name avatar { medium } } }", buildJsonObject {}, token)
         val viewer = json["data", "Viewer"].obj() ?: throw IOException("AniList didn't say who signed in.")
-        return Viewer(viewer["id"].int() ?: 0, viewer["name"].string() ?: "", viewer["avatar", "medium"].string())
+        return TrackerViewer(viewer["id"].int() ?: 0, viewer["name"].string() ?: "", viewer["avatar", "medium"].string())
     }
 
-    /** One title on someone's AniList list. */
-    @kotlinx.serialization.Serializable
-    data class ListEntry(
-        val mediaID: Int,
-        /** CURRENT, PLANNING, COMPLETED, DROPPED, PAUSED, REPEATING. */
-        val status: String,
-        val progress: Int = 0,
-        /** 0–100, whatever scale the account shows scores in. */
-        val score: Int = 0,
-        val item: MediaItem,
-    )
-
     /** Every anime on an account's list. */
-    suspend fun list(token: String, userID: Int): List<ListEntry> {
+    suspend fun list(token: String, userID: Int): List<TrackerEntry> {
         val query = "query (\$user: Int) { MediaListCollection(userId: \$user, type: ANIME) { lists { entries { mediaId status progress " +
             "score(format: POINT_100) media { $MEDIA_FIELDS } } } } }"
         return entries(post(query, buildJsonObject { put("user", userID) }, token))
     }
 
-    fun entries(json: JsonElement): List<ListEntry> =
+    fun entries(json: JsonElement): List<TrackerEntry> =
         json["data", "MediaListCollection", "lists"].objects().flatMap { it["entries"].objects() }.mapNotNull { entry ->
             val media = entry["media"].obj() ?: return@mapNotNull null
             val item = item(media) ?: return@mapNotNull null
-            ListEntry(entry["mediaId"].int() ?: return@mapNotNull null, entry["status"].string() ?: "PLANNING",
+            TrackerEntry(entry["mediaId"].int() ?: return@mapNotNull null, entry["status"].string() ?: "PLANNING",
                 entry["progress"].int() ?: 0, entry["score"].double()?.toInt() ?: 0, item)
         }.distinctBy { it.mediaID }
 

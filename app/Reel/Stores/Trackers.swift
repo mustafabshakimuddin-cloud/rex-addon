@@ -1,21 +1,6 @@
 import Foundation
 import Observation
 
-/// What `AniListStore` asks of AniList; tests stand in for it.
-protocol AniListAccount: Sendable {
-    func viewer(token: String) async throws -> AniList.Viewer
-    func list(token: String, userID: Int) async throws -> [AniList.ListEntry]
-    func save(token: String, mediaID: Int, status: String?, progress: Int?, score: Int?) async throws
-}
-
-struct LiveAniListAccount: AniListAccount {
-    func viewer(token: String) async throws -> AniList.Viewer { try await AniList.viewer(token: token) }
-    func list(token: String, userID: Int) async throws -> [AniList.ListEntry] { try await AniList.list(token: token, userID: userID) }
-    func save(token: String, mediaID: Int, status: String?, progress: Int?, score: Int?) async throws {
-        try await AniList.save(token: token, mediaID: mediaID, status: status, progress: progress, score: score)
-    }
-}
-
 /// Where a sign-in is kept: the Keychain in the app, memory in tests.
 struct SecretStore: Sendable {
     var read: @Sendable (String) -> String?
@@ -24,39 +9,26 @@ struct SecretStore: Sendable {
     static let keychain = SecretStore(read: { Keychain.read($0) }, write: { Keychain.write($0, for: $1) })
 }
 
-/// A change to send to AniList: only the fields set change. Kept on disk until AniList has it.
-struct AniListChange: Codable, Equatable, Sendable {
-    var mediaID: Int
-    var status: String?
-    var progress: Int?
-    var score: Int?
-
-    /// This change followed by a later one for the same title.
-    func then(_ next: AniListChange) -> AniListChange {
-        AniListChange(mediaID: mediaID, status: next.status ?? status,
-                      progress: [progress, next.progress].compactMap { $0 }.max(), score: next.score ?? score)
-    }
-}
-
-/// An AniList account per profile: its list, read on every sync, and changes made here (episodes
-/// watched, titles listed, scores) sent back, queued while offline. Statuses come from AniList; the
-/// library's Anime Mode shelves use them once connected.
+/// An anime list account per profile: its list, read on every sync, and changes made here
+/// (episodes watched, titles listed, scores) sent back, queued while offline. Statuses come from
+/// the service; the library's Anime Mode shelves use them once connected.
 @MainActor
 @Observable
-final class AniListStore {
-    private(set) var viewer: AniList.Viewer?
-    private(set) var entries: [Int: AniList.ListEntry] = [:]
+final class TrackerStore {
+    private(set) var viewer: TrackerViewer?
+    private(set) var entries: [Int: TrackerEntry] = [:]
     private(set) var lastSync: Date?
     private(set) var syncError: String?
     private(set) var isSyncing = false
-    private(set) var pending: [AniListChange] = []
-    private(set) var token: AniList.Token?
+    private(set) var pending: [TrackerChange] = []
+    private(set) var token: TrackerToken?
     var isConnected: Bool { token != nil }
+    var tracker: Tracker { api.tracker }
 
     /// Statuses whose titles join My List, so Calendar and the timetable follow them.
     static let inProgress: Set<String> = ["CURRENT", "REPEATING", "PAUSED"]
 
-    @ObservationIgnored private let api: AniListAccount
+    @ObservationIgnored private let api: TrackerAccount
     @ObservationIgnored private weak var library: Library?
     @ObservationIgnored private var profile = Profile(id: Profile.defaultID, name: "Me", symbol: "person.fill")
     @ObservationIgnored private let defaults: UserDefaults
@@ -66,12 +38,12 @@ final class AniListStore {
     /// Moves on every profile switch, so work begun for one account never lands in another's.
     @ObservationIgnored private var generation = 0
 
-    private var tokenKey: String { profile.key("anilist.token") }
-    private var viewerKey: String { profile.key("anilist.viewer") }
-    private var queueKey: String { profile.key("anilist.queue") }
-    private var listFile: URL { profile.file("anilist-list") }
+    private var tokenKey: String { profile.key("\(tracker.rawValue).token") }
+    private var viewerKey: String { profile.key("\(tracker.rawValue).viewer") }
+    private var queueKey: String { profile.key("\(tracker.rawValue).queue") }
+    private var listFile: URL { profile.file("\(tracker.rawValue)-list") }
 
-    init(api: AniListAccount = LiveAniListAccount(), defaults: UserDefaults = .standard, secrets: SecretStore = .keychain) {
+    init(api: TrackerAccount = AniListAccount(), defaults: UserDefaults = .standard, secrets: SecretStore = .keychain) {
         self.api = api
         self.defaults = defaults
         self.secrets = secrets
@@ -88,36 +60,45 @@ final class AniListStore {
     }
 
     private func load() {
-        token = secrets.read(tokenKey).flatMap { try? JSONDecoder().decode(AniList.Token.self, from: Data($0.utf8)) }
-        viewer = defaults.data(forKey: viewerKey).flatMap { try? JSONDecoder().decode(AniList.Viewer.self, from: $0) }
-        pending = defaults.data(forKey: queueKey).flatMap { try? JSONDecoder().decode([AniListChange].self, from: $0) } ?? []
-        let list = (try? Data(contentsOf: listFile)).flatMap { try? JSONDecoder().decode([AniList.ListEntry].self, from: $0) } ?? []
+        token = secrets.read(tokenKey).flatMap { try? JSONDecoder().decode(TrackerToken.self, from: Data($0.utf8)) }
+        viewer = defaults.data(forKey: viewerKey).flatMap { try? JSONDecoder().decode(TrackerViewer.self, from: $0) }
+        pending = defaults.data(forKey: queueKey).flatMap { try? JSONDecoder().decode([TrackerChange].self, from: $0) } ?? []
+        let list = (try? Data(contentsOf: listFile)).flatMap { try? JSONDecoder().decode([TrackerEntry].self, from: $0) } ?? []
         entries = Dictionary(list.map { ($0.mediaID, $0) }, uniquingKeysWith: { first, _ in first })
         lastSync = nil
         syncError = nil
     }
 
-    /// Listens to the library: episodes finished and titles listed are sent to AniList.
+    /// Listens to the library, beside any other tracker: episodes finished and titles listed are sent.
     func attach(_ library: Library) {
         self.library = library
-        library.trackerWatched = { [weak self] targets, watched in if watched { self?.watched(targets) } }
-        library.trackerWatchlistChange = { [weak self] item, included in if included { self?.listed(item) } }
+        let watchedBefore = library.trackerWatched
+        let listedBefore = library.trackerWatchlistChange
+        library.trackerWatched = { [weak self] targets, watched in
+            watchedBefore?(targets, watched)
+            if watched { self?.watched(targets) }
+        }
+        library.trackerWatchlistChange = { [weak self] item, included in
+            listedBefore?(item, included)
+            if included { self?.listed(item) }
+        }
     }
 
     // MARK: Connecting
 
-    /// Finishes sign-in from the address AniList sent back.
-    func connect(redirect: String) async throws {
-        guard let token = AniList.token(redirect) else {
-            throw AniList.Failure(message: "no sign-in came back. Try again.")
-        }
+    /// Finishes sign-in with the token the service gave.
+    func connect(_ token: TrackerToken) async throws {
         let viewer = try await api.viewer(token: token.accessToken)
-        self.token = token
+        store(token)
         self.viewer = viewer
-        if let data = try? JSONEncoder().encode(token) { secrets.write(String(decoding: data, as: UTF8.self), tokenKey) }
         defaults.set(try? JSONEncoder().encode(viewer), forKey: viewerKey)
         syncError = nil
         await sync()
+    }
+
+    private func store(_ token: TrackerToken) {
+        self.token = token
+        if let data = try? JSONEncoder().encode(token) { secrets.write(String(decoding: data, as: UTF8.self), tokenKey) }
     }
 
     func disconnect() {
@@ -135,17 +116,31 @@ final class AniListStore {
         try? FileManager.default.removeItem(at: listFile)
     }
 
+    /// The token to use: refreshed first when it ends within a day and the service can refresh it.
+    private func usableToken() async throws -> String? {
+        guard let token else { return nil }
+        if token.refreshToken != nil, token.expiresWithin(days: 1) {
+            let generation = generation
+            if let fresh = try await api.refresh(token), generation == self.generation {
+                store(fresh)
+                return fresh.accessToken
+            }
+        }
+        return token.accessToken
+    }
+
     // MARK: Syncing
 
     /// Sends what's queued, then reads the list; titles in progress join My List.
     func sync() async {
-        guard let token, let userID = viewer?.id, !isSyncing else { return }
+        guard token != nil, let userID = viewer?.id, !isSyncing else { return }
         let generation = generation
         isSyncing = true
         defer { if generation == self.generation { isSyncing = false } }
         do {
-            try await send(token.accessToken)
-            let list = try await api.list(token: token.accessToken, userID: userID)
+            guard let token = try await usableToken() else { return }
+            try await send(token, userID: userID)
+            let list = try await api.list(token: token, userID: userID)
             guard generation == self.generation else { return }
             entries = Dictionary(list.map { ($0.mediaID, $0) }, uniquingKeysWith: { first, _ in first })
             try? JSONEncoder().encode(list).write(to: listFile, options: .atomic)
@@ -153,7 +148,7 @@ final class AniListStore {
             syncError = nil
             library?.importAnime(list.filter { Self.inProgress.contains($0.status) }.map(\.item))
         } catch is CancellationError {
-        } catch let error as AniList.SignedOut {
+        } catch let error as TrackerSignedOut {
             guard generation == self.generation else { return }
             disconnect()
             syncError = error.localizedDescription
@@ -163,23 +158,24 @@ final class AniListStore {
         }
     }
 
-    /// Sends the queue in order; a change AniList refuses outright is dropped, one that couldn't be
-    /// sent waits. Joins a send already running rather than starting a second.
-    private func send(_ token: String) async throws {
+    /// Sends the queue in order; a change the service refuses outright is dropped, one that
+    /// couldn't be sent waits. Joins a send already running rather than starting a second.
+    private func send(_ token: String, userID: Int) async throws {
         if let sending { return try await sending.value }
         let generation = generation
+        let title = tracker.title
         let task = Task { @MainActor [weak self] in
             while let self, generation == self.generation, let change = self.pending.first {
                 do {
-                    try await self.api.save(token: token, mediaID: change.mediaID, status: change.status,
+                    try await self.api.save(token: token, userID: userID, mediaID: change.mediaID, status: change.status,
                                             progress: change.progress, score: change.score)
-                } catch let error as AniList.SignedOut {
+                } catch let error as TrackerSignedOut {
                     throw error
                 } catch is CancellationError {
                     throw CancellationError()
                 } catch {
                     if HTTP.isOffline(error) || HTTP.isTransient(error) { throw error }
-                    AppLog.record("AniList", error)
+                    AppLog.record(title, error)
                 }
                 guard generation == self.generation else { return }
                 if self.pending.first?.mediaID == change.mediaID { self.pending.removeFirst() }
@@ -193,11 +189,12 @@ final class AniListStore {
 
     /// Sends the queue now, outside a full sync.
     func flush() async {
-        guard let token else { return }
+        guard token != nil, let userID = viewer?.id else { return }
         let generation = generation
         do {
-            try await send(token.accessToken)
-        } catch let error as AniList.SignedOut {
+            guard let token = try await usableToken() else { return }
+            try await send(token, userID: userID)
+        } catch let error as TrackerSignedOut {
             guard generation == self.generation else { return }
             disconnect()
             syncError = error.localizedDescription
@@ -207,7 +204,7 @@ final class AniListStore {
         }
     }
 
-    private func enqueue(_ change: AniListChange) {
+    private func enqueue(_ change: TrackerChange) {
         guard isConnected else { return }
         if let index = pending.firstIndex(where: { $0.mediaID == change.mediaID }) {
             pending[index] = pending[index].then(change)
@@ -215,7 +212,7 @@ final class AniListStore {
             pending.append(change)
         }
         saveQueue()
-        // What's sent is shown at once; AniList's answer at the next sync has the last word.
+        // What's sent is shown at once; the service's answer at the next sync has the last word.
         if var entry = entries[change.mediaID] {
             entry.status = change.status ?? entry.status
             entry.progress = max(entry.progress, change.progress ?? 0)
@@ -231,61 +228,42 @@ final class AniListStore {
 
     // MARK: What the library says
 
-    /// Episodes (or a film) watched here: AniList's progress moves forward, never back.
+    /// Episodes (or a film) watched here: progress moves forward, never back.
     func watched(_ targets: [PlaybackTarget]) {
         for target in targets {
-            guard let (mediaID, number) = anilistEpisode(target) else { continue }
+            guard let (mediaID, number) = tracker.episode(target) else { continue }
             let entry = entries[mediaID]
             let anime = target.item.anime
             guard let number else {
-                if entry?.status != "COMPLETED" { enqueue(AniListChange(mediaID: mediaID, status: "COMPLETED")) }
+                if entry?.status != "COMPLETED" { enqueue(TrackerChange(mediaID: mediaID, status: "COMPLETED")) }
                 continue
             }
             if let entry, entry.progress >= number { continue }
             let total = anime?.episodes ?? entry?.item.anime?.episodes
             let finished = total.map { number >= $0 } == true && (anime?.status ?? entry?.item.anime?.status) == "FINISHED"
             let status = finished ? "COMPLETED" : entry?.status == "REPEATING" ? "REPEATING" : "CURRENT"
-            enqueue(AniListChange(mediaID: mediaID, status: status, progress: number))
+            enqueue(TrackerChange(mediaID: mediaID, status: status, progress: number))
         }
     }
 
-    /// A title added to My List goes on AniList as Planning, unless it's already there.
+    /// A title added to My List goes on the list as Planning, unless it's already there.
     func listed(_ item: MediaItem) {
-        guard let mediaID = anilistID(item), entries[mediaID] == nil else { return }
-        enqueue(AniListChange(mediaID: mediaID, status: "PLANNING"))
-        if isConnected { entries[mediaID] = AniList.ListEntry(mediaID: mediaID, status: "PLANNING", item: item) }
+        guard isConnected, let mediaID = tracker.mediaID(item), entries[mediaID] == nil else { return }
+        enqueue(TrackerChange(mediaID: mediaID, status: "PLANNING"))
+        entries[mediaID] = TrackerEntry(mediaID: mediaID, status: "PLANNING", item: item)
     }
 
     /// A score out of 10 (0 removes it).
     func rate(_ item: MediaItem, score: Int) {
-        guard let mediaID = anilistID(item) else { return }
-        enqueue(AniListChange(mediaID: mediaID, score: min(max(score, 0), 10) * 10))
+        guard let mediaID = tracker.mediaID(item) else { return }
+        enqueue(TrackerChange(mediaID: mediaID, score: min(max(score, 0), 10) * 10))
     }
 
-    func entry(for item: MediaItem) -> AniList.ListEntry? { anilistID(item).flatMap { entries[$0] } }
+    func entry(for item: MediaItem) -> TrackerEntry? { tracker.mediaID(item).flatMap { entries[$0] } }
 
-    /// The AniList entry and its own episode number for anything played: AniList titles directly,
-    /// Cinemeta episodes through the mapping. A film has no number.
-    func anilistEpisode(_ target: PlaybackTarget) -> (Int, Int?)? {
-        let item = target.item
-        if let id = AnimeCatalog.anilistID(item) {
-            guard let episode = target.episode, item.anime?.isFilm != true else { return (id, nil) }
-            return (id, episode.number)
-        }
-        guard let index = AnimeMappingStore.current else { return nil }
-        guard let episode = target.episode else {
-            return index.imdb(item.id).first { $0.type == "MOVIE" }?.anilistID.map { ($0, nil) }
-        }
-        guard let found = index.entry(imdbID: item.id, season: episode.season, episode: episode.number),
-              let id = found.entry.anilistID else { return nil }
-        return (id, found.episode)
-    }
+    func canTrack(_ item: MediaItem) -> Bool { isConnected && tracker.mediaID(item) != nil }
 
-    func anilistID(_ item: MediaItem) -> Int? {
-        AnimeCatalog.anilistID(item) ?? AnimeMappingStore.current.flatMap { AnimeLabelLookup.mainEntry($0.imdb(item.id))?.anilistID }
-    }
-
-    /// AniList's own statuses, for Anime Mode's Library once connected; each list follows the content rules.
+    /// The service's own statuses, for Anime Mode's Library once connected; each list follows the content rules.
     struct Shelves {
         var watching: [MediaItem]
         var planning: [MediaItem]
@@ -302,4 +280,24 @@ final class AniListStore {
         return Shelves(watching: of(["CURRENT", "REPEATING"]), planning: of(["PLANNING"]), completed: of(["COMPLETED"]),
                        paused: of(["PAUSED"]), dropped: of(["DROPPED"]))
     }
+}
+
+/// Every anime list account, for the views: one object in the environment, since two stores of
+/// the same type can't both be there.
+@MainActor
+@Observable
+final class AnimeTrackers {
+    let anilist: TrackerStore
+    let kitsu: TrackerStore
+
+    init(anilist: TrackerStore = TrackerStore(api: AniListAccount()), kitsu: TrackerStore = TrackerStore(api: KitsuAccount())) {
+        self.anilist = anilist
+        self.kitsu = kitsu
+    }
+
+    /// AniList first: its shelves win in Anime Mode when both are connected.
+    var all: [TrackerStore] { [anilist, kitsu] }
+    var connected: [TrackerStore] { all.filter(\.isConnected) }
+
+    func store(_ tracker: Tracker) -> TrackerStore { tracker == .kitsu ? kitsu : anilist }
 }

@@ -70,7 +70,7 @@ class MainActivity : ComponentActivity() {
         val stores = ReelApplication.instance.stores
         community.reel.core.Platform.scope.launch {
             try {
-                stores.anilist.connect(link)
+                stores.anilist.connect(community.reel.core.AniList.token(link) ?: throw java.io.IOException("AniList didn't send a sign-in. Try again."))
                 stores.alerts.post("AniList connected", stores.anilist.viewer?.name, community.reel.core.AppAlert.Level.SUCCESS)
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e

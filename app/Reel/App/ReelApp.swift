@@ -86,7 +86,9 @@ final class AppStores {
     let memory = SourceMemory()
     let downloads = DownloadStore()
     let trakt = TraktStore()
-    let anilist = AniListStore()
+    let trackers = AnimeTrackers()
+    var anilist: TrackerStore { trackers.anilist }
+    var kitsu: TrackerStore { trackers.kitsu }
     let router = AppRouter()
     let alerts = AlertCenter()
     let upcoming = UpcomingStore()
@@ -102,6 +104,7 @@ final class AppStores {
         if !profiles.current.isDefault { switchProfile(to: profiles.current) } else { applyProfile(profiles.current) }
         trakt.attach(library)
         anilist.attach(library)
+        kitsu.attach(library)
         let library = library
         // Anime can go to AniList only, leaving Trakt to films and series (Settings → Sync and Services).
         let settingsForTrakt = settings
@@ -163,6 +166,7 @@ final class AppStores {
         lists.load(from: profile.file("lists"))
         trakt.switchProfile(profile)
         anilist.switchProfile(profile)
+        kitsu.switchProfile(profile)
         router.homePath = NavigationPath()
         router.libraryPath = NavigationPath()
     }
@@ -175,8 +179,7 @@ final class AppStores {
         }
         Task { await trakt.sync() }
         Task { await AnimeMappingStore.shared.prepare() }
-        let anilist = anilist
-        Task { await anilist.sync() }
+        for tracker in trackers.all { Task { await tracker.sync() } }
         let library = library
         downloads.pruneWatched(olderThan: settings.deleteWatchedDownloadsAfterDays) { target in
             guard let entry = library.progress(for: target), entry.isFinished else { return nil }
@@ -224,7 +227,10 @@ final class AppStores {
         if url.host == "anilist" {
             let anilist = anilist, alerts = alerts
             Task {
-                do { try await anilist.connect(redirect: url.absoluteString) } catch {
+                do {
+                    guard let token = AniList.token(url.absoluteString) else { throw AniList.Failure(message: "no sign-in came back. Try again.") }
+                    try await anilist.connect(token)
+                } catch {
                     alerts.post("AniList didn't connect", message: error.localizedDescription, level: .problem)
                 }
             }
@@ -279,7 +285,7 @@ struct ReelApp: App {
     @State private var memory: SourceMemory
     @State private var downloads: DownloadStore
     @State private var trakt: TraktStore
-    @State private var anilist: AniListStore
+    @State private var trackers: AnimeTrackers
     @State private var alerts: AlertCenter
     @State private var upcoming: UpcomingStore
     @State private var lists: ListsStore
@@ -301,7 +307,7 @@ struct ReelApp: App {
         _memory = State(wrappedValue: stores.memory)
         _downloads = State(wrappedValue: stores.downloads)
         _trakt = State(wrappedValue: stores.trakt)
-        _anilist = State(wrappedValue: stores.anilist)
+        _trackers = State(wrappedValue: stores.trackers)
         _alerts = State(wrappedValue: stores.alerts)
         _upcoming = State(wrappedValue: stores.upcoming)
         _lists = State(wrappedValue: stores.lists)
@@ -369,7 +375,7 @@ struct ReelApp: App {
             .environment(memory)
             .environment(downloads)
             .environment(trakt)
-            .environment(anilist)
+            .environment(trackers)
             .environment(alerts)
             .environment(upcoming)
             .environment(lists)

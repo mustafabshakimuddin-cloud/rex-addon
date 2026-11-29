@@ -11,22 +11,28 @@ import java.io.File
 import java.io.IOException
 import java.time.Instant
 
-/** The AniList account: sign-in, the list, and changes sent back (queued when they can't be). */
-class AniListStoreTests {
-    private class FakeAccount : AniListAccount {
-        var list = mutableListOf<AniList.ListEntry>()
-        val saved = mutableListOf<AniListChange>()
+/** Anime list accounts (AniList, Kitsu): sign-in, the list, and changes sent back (queued when they can't be). */
+class TrackerStoreTests {
+    private class FakeAccount(override val tracker: Tracker = Tracker.ANILIST) : TrackerAccount {
+        var list = mutableListOf<TrackerEntry>()
+        val saved = mutableListOf<TrackerChange>()
         var failure: Exception? = null
-        override suspend fun viewer(token: String) = AniList.Viewer(7, "Ren", null)
-        override suspend fun list(token: String, userID: Int): List<AniList.ListEntry> { failure?.let { throw it }; return list }
-        override suspend fun save(token: String, mediaID: Int, status: String?, progress: Int?, score: Int?) {
+        var refreshed = 0
+        val tokensUsed = mutableListOf<String>()
+        override suspend fun viewer(token: String) = TrackerViewer(7, "Ren", null)
+        override suspend fun list(token: String, userID: Int): List<TrackerEntry> { tokensUsed += token; failure?.let { throw it }; return list }
+        override suspend fun save(token: String, userID: Int, mediaID: Int, status: String?, progress: Int?, score: Int?) {
             failure?.let { throw it }
-            saved += AniListChange(mediaID, status, progress, score)
+            saved += TrackerChange(mediaID, status, progress, score)
+        }
+        override suspend fun refresh(token: TrackerToken): TrackerToken {
+            refreshed += 1
+            return TrackerToken("FRESH", now().plusSeconds(2_592_000), "R2")
         }
     }
 
     private lateinit var account: FakeAccount
-    private lateinit var store: AniListStore
+    private lateinit var store: TrackerStore
     private lateinit var library: Library
 
     @Before fun setUp() {
@@ -34,10 +40,11 @@ class AniListStoreTests {
         // Changes are sent by the test itself, not by a background launch.
         Platform.scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined)
         AnimeMappingStore.current = AnimeMappingIndex(listOf(
-            AnimeMappingEntry(anilistID = 104578, imdbIDs = listOf("tt2560140"), tvdbSeason = 3, tvdbEpisodeOffset = 12, type = "TV"),
+            AnimeMappingEntry(anilistID = 104578, kitsuID = 41982, imdbIDs = listOf("tt2560140"), tvdbSeason = 3, tvdbEpisodeOffset = 12, type = "TV"),
+            AnimeMappingEntry(anilistID = 154587, kitsuID = 46474, type = "TV"),
         ))
         account = FakeAccount()
-        store = AniListStore(account)
+        store = TrackerStore(account)
         library = Library(File(Platform.folder, "library.json"))
         store.attach(library)
     }
@@ -45,9 +52,10 @@ class AniListStoreTests {
     private fun anime(id: Int, episodes: Int = 12, status: String = "FINISHED") =
         MediaItem("anilist:$id", MediaKind.SERIES, "A$id", anime = AnimeInfo(anilistID = id, episodes = episodes, status = status))
 
-    private fun entry(id: Int, status: String, progress: Int = 0) = AniList.ListEntry(id, status, progress, item = anime(id))
+    private fun entry(id: Int, status: String, progress: Int = 0) = TrackerEntry(id, status, progress, item = anime(id))
 
-    private fun connect() = runBlocking { store.connect("reel://anilist#access_token=TOKEN&token_type=Bearer&expires_in=31536000") }
+    private fun connect(store: TrackerStore = this.store, token: TrackerToken = AniList.token("reel://anilist#access_token=TOKEN&token_type=Bearer&expires_in=31536000")!!) =
+        runBlocking { store.connect(token) }
 
     @Test fun readsTheTokenAniListSendsBack() {
         val at = Instant.parse("2026-11-29T00:00:00Z")
@@ -75,7 +83,7 @@ class AniListStoreTests {
         connect()
         val show = anime(1)
         library.markWatched(PlaybackTarget(show, Episode("anilist:1:4", 1, 4, "E4")))
-        assertEquals(listOf(AniListChange(1, "CURRENT", 4)), account.saved)
+        assertEquals(listOf(TrackerChange(1, "CURRENT", 4)), account.saved)
         // An earlier episode doesn't move it back.
         library.markWatched(PlaybackTarget(show, Episode("anilist:1:2", 1, 2, "E2")))
         assertEquals(1, account.saved.size)
@@ -85,24 +93,24 @@ class AniListStoreTests {
     @Test fun theLastEpisodeOfAFinishedShowCompletesIt() {
         connect()
         library.markWatched(PlaybackTarget(anime(5, episodes = 2), Episode("anilist:5:2", 1, 2, "E2")))
-        assertEquals(AniListChange(5, "COMPLETED", 2), account.saved.last())
+        assertEquals(TrackerChange(5, "COMPLETED", 2), account.saved.last())
         // A show still airing stays Watching.
         library.markWatched(PlaybackTarget(anime(6, episodes = 2, status = "RELEASING"), Episode("anilist:6:2", 1, 2, "E2")))
-        assertEquals(AniListChange(6, "CURRENT", 2), account.saved.last())
+        assertEquals(TrackerChange(6, "CURRENT", 2), account.saved.last())
     }
 
     @Test fun cinemetaEpisodesReachTheirAniListEntry() {
         connect()
         // S03E13 on Cinemeta is episode 1 of Season 3 Part 2 on AniList.
         library.markWatched(PlaybackTarget(MediaItem("tt2560140", MediaKind.SERIES, "AoT"), Episode("tt2560140:3:13", 3, 13, "E")))
-        assertEquals(AniListChange(104578, "CURRENT", 1), account.saved.last())
+        assertEquals(TrackerChange(104578, "CURRENT", 1), account.saved.last())
     }
 
     @Test fun listingAddsPlanningUnlessItsThere() {
         account.list = mutableListOf(entry(1, "CURRENT", 3))
         connect()
         library.toggleWatchlist(anime(9))
-        assertEquals(AniListChange(9, "PLANNING"), account.saved.last())
+        assertEquals(TrackerChange(9, "PLANNING"), account.saved.last())
         val before = account.saved.size
         library.toggleWatchlist(anime(1))
         library.toggleWatchlist(anime(1))
@@ -116,32 +124,32 @@ class AniListStoreTests {
         library.markWatched(PlaybackTarget(anime(1), Episode("anilist:1:2", 1, 2, "E2")))
         assertTrue(account.saved.isEmpty())
         // Two changes to one title are one change.
-        assertEquals(listOf(AniListChange(1, "CURRENT", 2)), store.pending)
+        assertEquals(listOf(TrackerChange(1, "CURRENT", 2)), store.pending)
         // They survive a restart.
-        assertEquals(1, AniListStore(account).pending.size)
+        assertEquals(1, TrackerStore(account).pending.size)
         account.failure = null
         store.sync()
-        assertEquals(listOf(AniListChange(1, "CURRENT", 2)), account.saved)
+        assertEquals(listOf(TrackerChange(1, "CURRENT", 2)), account.saved)
         assertTrue(store.pending.isEmpty())
     }
 
     @Test fun aRefusedTokenSignsOut() = runBlocking {
         connect()
-        account.failure = AniList.SignedOut()
+        account.failure = TrackerSignedOut(Tracker.ANILIST)
         store.sync()
         assertFalse(store.isConnected)
-        assertEquals(AniList.SignedOut().message, store.syncError)
+        assertEquals(TrackerSignedOut(Tracker.ANILIST).message, store.syncError)
     }
 
     @Test fun scoresAreSentOutOfAHundred() {
         connect()
         store.rate(anime(3), 8)
-        assertEquals(AniListChange(3, score = 80), account.saved.last())
+        assertEquals(TrackerChange(3, score = 80), account.saved.last())
     }
 
     @Test fun shelvesFollowAniListAndTheContentRules() {
         ContentBlocklist.current = ContentBlocklist()
-        val ecchi = AniList.ListEntry(8, "CURRENT", item = MediaItem("anilist:8", MediaKind.SERIES, "E",
+        val ecchi = TrackerEntry(8, "CURRENT", item = MediaItem("anilist:8", MediaKind.SERIES, "E",
             anime = AnimeInfo(anilistID = 8, labels = ContentLabels(anilistGenres = listOf("Ecchi")))))
         account.list = mutableListOf(entry(1, "CURRENT"), entry(2, "PLANNING"), entry(3, "COMPLETED"), entry(4, "PAUSED"), entry(5, "DROPPED"), ecchi)
         connect()
@@ -169,5 +177,44 @@ class AniListStoreTests {
         assertEquals(listOf(154587, 21), entries.map { it.mediaID })
         assertEquals(90, entries[0].score)
         assertEquals("anilist:154587", entries[0].item.id)
+    }
+    // Kitsu: the same store, keyed by Kitsu's ids.
+
+    private fun kitsuStore(): Pair<TrackerStore, FakeAccount> {
+        val kitsu = FakeAccount(Tracker.KITSU)
+        val kitsuStore = TrackerStore(kitsu)
+        kitsuStore.attach(library)
+        return kitsuStore to kitsu
+    }
+
+    @Test fun kitsuGetsItsOwnIdsForEveryTitle() {
+        val (kitsuStore, kitsu) = kitsuStore()
+        connect()
+        connect(kitsuStore, TrackerToken("K", now().plusSeconds(2_592_000), "R"))
+        // An AniList title, through the mapping; a Cinemeta episode, through the episode table.
+        library.markWatched(PlaybackTarget(anime(154587, episodes = 28), Episode("anilist:154587:3", 1, 3, "E3")))
+        library.markWatched(PlaybackTarget(MediaItem("tt2560140", MediaKind.SERIES, "AoT"), Episode("tt2560140:3:13", 3, 13, "E")))
+        assertEquals(listOf(TrackerChange(46474, "CURRENT", 3), TrackerChange(41982, "CURRENT", 1)), kitsu.saved)
+        // Both services hear the same episodes, each in its own ids.
+        assertEquals(listOf(TrackerChange(154587, "CURRENT", 3), TrackerChange(104578, "CURRENT", 1)), account.saved)
+    }
+
+    @Test fun kitsuTokensAreRefreshedBeforeTheyEnd() = runBlocking {
+        val (kitsuStore, kitsu) = kitsuStore()
+        connect(kitsuStore, TrackerToken("OLD", now().plusSeconds(3_600), "R"))
+        assertEquals(1, kitsu.refreshed)
+        assertEquals(listOf("FRESH"), kitsu.tokensUsed)
+        assertEquals("FRESH", kitsuStore.token?.accessToken)
+        // A fresh one is used as it is.
+        kitsuStore.sync()
+        assertEquals(1, kitsu.refreshed)
+    }
+
+    @Test fun titlesWithNoKitsuIdAreLeftAlone() {
+        val (kitsuStore, kitsu) = kitsuStore()
+        connect(kitsuStore, TrackerToken("K", now().plusSeconds(2_592_000), "R"))
+        library.markWatched(PlaybackTarget(anime(999), Episode("anilist:999:1", 1, 1, "E1")))
+        assertTrue(kitsu.saved.isEmpty())
+        assertFalse(kitsuStore.canTrack(anime(999)))
     }
 }

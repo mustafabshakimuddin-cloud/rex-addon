@@ -109,7 +109,7 @@ class HealthModel : Observed() {
         changed()
     }
 
-    suspend fun run(settings: AppSettings, trakt: TraktStore, downloads: DownloadStore, memory: SourceMemory, anilist: AniListStore? = null) {
+    suspend fun run(settings: AppSettings, trakt: TraktStore, downloads: DownloadStore, memory: SourceMemory, trackers: List<TrackerStore> = emptyList()) {
         if (isRunning) return
         isRunning = true
         changed()
@@ -118,8 +118,8 @@ class HealthModel : Observed() {
             val instant = mutableListOf(streamingCheck(settings), rulesCheck(settings), historyCheck(memory), traktCheck(trakt))
             // Offline copies are an extra; their checks only appear once there are some.
             if (downloads.items.isNotEmpty()) instant += listOf(downloadsCheck(downloads), storageCheck(downloads))
-            // AniList is checked once connected; nobody is asked to connect it.
-            if (anilist?.isConnected == true) instant += anilistCheck(anilist)
+            // Anime list services are checked once connected; nobody is asked to connect them.
+            instant += trackers.filter { it.isConnected }.map(::trackerCheck)
             if (!settings.setupFinished) instant.add(0, HealthCheck("setup", "Setup", "setup", HealthCheck.Level.NOT_SET,
                 "Setup was not finished.", "Run setup to choose how titles play.", HealthCheck.Fix.Setup, "Run Setup"))
             val config = settings.torrentio
@@ -217,17 +217,19 @@ class HealthModel : Observed() {
             "Turn it off under Stremio Addons, or install it again from its configure page.", HealthCheck.Fix.Settings("addons"), "Addons")
     }
 
-    private fun anilistCheck(anilist: AniListStore): HealthCheck {
-        anilist.syncError?.let { return HealthCheck("anilist", "AniList", "sync", HealthCheck.Level.WARNING, it,
-            "Sync again, or connect AniList again if the sign-in ended.", HealthCheck.Fix.Settings("anilist"), "AniList") }
-        anilist.token?.takeIf { it.expiresWithin(14) }?.let { token ->
+    private fun trackerCheck(store: TrackerStore): HealthCheck {
+        val key = store.tracker.key
+        val title = store.tracker.title
+        store.syncError?.let { return HealthCheck(key, title, "sync", HealthCheck.Level.WARNING, it,
+            "Sync again, or connect $title again if the sign-in ended.", HealthCheck.Fix.Settings(key), title) }
+        store.token?.takeIf { it.refreshToken == null && it.expiresWithin(14) }?.let { token ->
             val day = java.time.format.DateTimeFormatter.ofLocalizedDate(java.time.format.FormatStyle.MEDIUM).withZone(java.time.ZoneId.systemDefault())
-            return HealthCheck("anilist", "AniList", "sync", HealthCheck.Level.WARNING, "The sign-in ends ${day.format(token.expiresAt)}.",
-                "AniList sign-ins last a year. Connect again to keep syncing.", HealthCheck.Fix.Settings("anilist"), "AniList")
+            return HealthCheck(key, title, "sync", HealthCheck.Level.WARNING, "The sign-in ends ${day.format(token.expiresAt)}.",
+                "Connect $title again to keep syncing.", HealthCheck.Fix.Settings(key), title)
         }
         val time = java.time.format.DateTimeFormatter.ofLocalizedTime(java.time.format.FormatStyle.SHORT).withZone(java.time.ZoneId.systemDefault())
-        val whenText = anilist.lastSync?.let { "Last synced ${time.format(it)}." } ?: "Connected."
-        return HealthCheck("anilist", "AniList", "sync", HealthCheck.Level.OK, whenText)
+        val whenText = store.lastSync?.let { "Last synced ${time.format(it)}." } ?: "Connected."
+        return HealthCheck(key, title, "sync", HealthCheck.Level.OK, whenText)
     }
 
     private fun traktCheck(trakt: TraktStore): HealthCheck {

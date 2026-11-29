@@ -12,7 +12,10 @@ class AppStores {
     val memory = SourceMemory()
     val downloads = DownloadStore()
     val trakt = TraktStore()
-    val anilist = AniListStore()
+    val anilist = TrackerStore(AniListAccount)
+    val kitsu = TrackerStore(KitsuAccount)
+    /** The anime list services, AniList first: its shelves win in Anime Mode when both are connected. */
+    val trackers get() = listOf(anilist, kitsu)
     val alerts = AlertCenter()
     val upcoming = UpcomingStore()
     val lists = ListsStore()
@@ -38,6 +41,7 @@ class AppStores {
         if (!profiles.current.isDefault) switchProfile(profiles.current) else applyProfile(profiles.current)
         trakt.attach(library)
         anilist.attach(library)
+        kitsu.attach(library)
         // Anime can go to AniList only, leaving Trakt to films and series (Settings → Sync and Services).
         val traktWatched = library.onWatchedChange
         val traktListed = library.onWatchlistChange
@@ -79,6 +83,7 @@ class AppStores {
         lists.load(profile.file("lists"))
         trakt.switchProfile(profile)
         anilist.switchProfile(profile)
+        kitsu.switchProfile(profile)
     }
 
     /** Saves a profile's changes; the one in use applies its content settings at once. */
@@ -98,6 +103,7 @@ class AppStores {
         Platform.scope.launch { trakt.sync() }
         Platform.scope.launch { AnimeMappingStore.prepare() }
         Platform.scope.launch { anilist.sync() }
+        Platform.scope.launch { kitsu.sync() }
         downloads.pruneWatched(settings.deleteWatchedDownloadsAfterDays) { target ->
             library.progress(target)?.takeIf { it.isFinished }?.updatedAt
         }

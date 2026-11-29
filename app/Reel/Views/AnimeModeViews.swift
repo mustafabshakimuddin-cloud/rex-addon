@@ -309,7 +309,7 @@ struct SeasonBrowserView: View {
 /// AniList connected, its own statuses, Paused and Dropped too.
 struct AnimeLibraryShelves: View {
     @Environment(Library.self) private var library
-    @Environment(AniListStore.self) private var anilist
+    @Environment(AnimeTrackers.self) private var trackers
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.cardScale) private var cardScale
 
@@ -328,8 +328,8 @@ struct AnimeLibraryShelves: View {
 
     /// AniList's statuses once connected; otherwise what was watched here.
     private var groups: [Shelf] {
-        if anilist.isConnected {
-            let shelves = anilist.shelves(library)
+        if let account = trackers.connected.first {
+            let shelves = account.shelves(library)
             return [Shelf(title: "Watching", items: shelves.watching), Shelf(title: "Planning", items: shelves.planning),
                     Shelf(title: "Paused", items: shelves.paused), Shelf(title: "Completed", items: shelves.completed),
                     Shelf(title: "Dropped", items: shelves.dropped)]

@@ -64,6 +64,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import community.reel.core.AccentChoice
 import community.reel.core.AniList
+import community.reel.core.Kitsu
+import community.reel.core.Tracker
 import community.reel.core.AppConfig
 import community.reel.core.Addons
 import community.reel.core.Backup
@@ -291,38 +293,68 @@ fun TraktSettingsScreen() {
 }
 
 /**
- * Connects an AniList account: AniList's own sign-in page in the browser, which comes back to
- * `reel://anilist` with a token valid for a year (MainActivity finishes it).
+ * Connects an anime list account. AniList: its own sign-in page in the browser, which comes back to
+ * `reel://anilist` with a token valid for a year (MainActivity finishes it). Kitsu: the account's
+ * email and password, sent to Kitsu once; only the sign-in it returns is kept.
  */
 @Composable
-fun AniListSettingsScreen() {
+fun TrackerSettingsScreen(tracker: Tracker) {
     val context = LocalContext.current
-    val anilist = Env.stores.anilist.observe()
-    val settings = Env.stores.settings.observe()
+    val stores = Env.stores
+    val account = (if (tracker == Tracker.KITSU) stores.kitsu else stores.anilist).observe()
+    val settings = stores.settings.observe()
     val scope = rememberCoroutineScope()
     val television = remember { community.reel.app.ReelApplication.instance.isTelevision }
-    FormPage("AniList") {
-        if (anilist.isConnected) {
-            FormSection(footer = "Titles you're watching or have paused join My List. Episodes you finish here move your AniList progress forward, never back; the last episode of a finished show marks it Completed.") {
-                FormRow("Account", value = anilist.viewer?.name ?: "—")
-                anilist.lastSync?.let { FormDivider(); FormRow("Last sync", value = shortTime(it)) }
+    var email by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var connecting by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    FormPage(tracker.title) {
+        if (account.isConnected) {
+            FormSection(footer = "Titles you're watching or have paused join My List. Episodes you finish here move your progress forward, never back; the last episode of a finished show marks it Completed.") {
+                FormRow("Account", value = account.viewer?.name ?: "—")
+                account.lastSync?.let { FormDivider(); FormRow("Last sync", value = shortTime(it)) }
                 FormDivider()
-                FormRow("Titles on your list", value = anilist.entries.size.toString())
-                if (anilist.pending.isNotEmpty()) { FormDivider(); FormRow("Waiting to send", value = anilist.pending.size.toString()) }
-                anilist.token?.takeIf { it.expiresWithin(14) }?.let { token ->
+                FormRow("Titles on your list", value = account.entries.size.toString())
+                if (account.pending.isNotEmpty()) { FormDivider(); FormRow("Waiting to send", value = account.pending.size.toString()) }
+                account.token?.takeIf { it.refreshToken == null && it.expiresWithin(14) }?.let { token ->
                     FormDivider()
                     Row(Modifier.padding(16.dp)) {
                         Icon(Icons.Rounded.Warning, null, tint = Theme.warning); Spacer(Modifier.width(6.dp))
                         Text("Sign-in ends %s. Connect again to keep syncing.".tr(mediumDate(token.expiresAt)), color = Theme.warning, fontSize = 13.sp)
                     }
                 }
-                anilist.syncError?.let { FormDivider(); Row(Modifier.padding(16.dp)) { Icon(Icons.Rounded.Warning, null, tint = Theme.warning); Spacer(Modifier.width(6.dp)); Text(it, color = Theme.warning, fontSize = 13.sp) } }
+                account.syncError?.let { FormDivider(); WarningLine(it) }
                 FormDivider()
-                FormRow("Sync Now", titleColor = Theme.accent, onClick = if (anilist.isSyncing) null else ({ scope.launch { anilist.sync() } })) {
-                    if (anilist.isSyncing) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = Theme.accent)
+                FormRow("Sync Now", titleColor = Theme.accent, onClick = if (account.isSyncing) null else ({ scope.launch { account.sync() } })) {
+                    if (account.isSyncing) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = Theme.accent)
                 }
                 FormDivider()
-                FormRow("Disconnect", titleColor = Theme.problem, onClick = { anilist.disconnect() })
+                FormRow("Disconnect", titleColor = Theme.problem, onClick = { account.disconnect() })
+            }
+        } else if (tracker == Tracker.KITSU) {
+            FormSection("Your Kitsu Account", "Your email and password go to Kitsu once, to sign in; %s keeps the sign-in Kitsu sends back, encrypted on this device and for this profile only, never your password.".tr(AppConfig.NAME)) {
+                TextRow(email, { email = it }, "Email")
+                TextRow(password, { password = it }, "Password", secret = true)
+                FormRow("Connect", titleColor = Theme.accent, onClick = if (email.isBlank() || password.isEmpty() || connecting) null else ({
+                    connecting = true
+                    error = null
+                    scope.launch {
+                        try {
+                            account.connect(Kitsu.signIn(email, password))
+                            password = ""
+                        } catch (e: kotlinx.coroutines.CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            error = e.readable()
+                        } finally {
+                            connecting = false
+                        }
+                    }
+                })) {
+                    if (connecting) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = Theme.accent)
+                }
+                (error ?: account.syncError)?.let { FormDivider(); WarningLine(it) }
             }
         } else {
             FormSection(footer = "Sign in on AniList's own page; %s never sees your password. The sign-in lasts a year and is kept encrypted on this device, for this profile only.".tr(AppConfig.NAME)) {
@@ -334,13 +366,18 @@ fun AniListSettingsScreen() {
                         runCatching { open(context, AniList.authorizeURL) }
                     })
                 }
-                anilist.syncError?.let { FormDivider(); Row(Modifier.padding(16.dp)) { Icon(Icons.Rounded.Warning, null, tint = Theme.warning); Spacer(Modifier.width(6.dp)); Text(it, color = Theme.warning, fontSize = 13.sp) } }
+                account.syncError?.let { FormDivider(); WarningLine(it) }
             }
         }
-        FormSection(footer = "Off, anime you watch is recorded on AniList only, and Trakt keeps to films and series.") {
+        FormSection(footer = "Off, anime you watch is recorded on your anime lists only, and Trakt keeps to films and series.") {
             ToggleRow("Send anime to Trakt too", settings.animeToTrakt) { settings.animeToTrakt = it }
         }
     }
+}
+
+@Composable
+private fun WarningLine(text: String) {
+    Row(Modifier.padding(16.dp)) { Icon(Icons.Rounded.Warning, null, tint = Theme.warning); Spacer(Modifier.width(6.dp)); Text(text, color = Theme.warning, fontSize = 13.sp) }
 }
 
 /** Accent colour, poster size and the small things that change how the app looks. */

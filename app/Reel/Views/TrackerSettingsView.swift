@@ -1,0 +1,166 @@
+import SwiftUI
+#if !os(tvOS)
+import AuthenticationServices
+#endif
+
+/// Connects an anime list account. AniList: its own sign-in page, which hands back a token valid
+/// for a year. Kitsu: the account's email and password, sent to Kitsu once; only the sign-in it
+/// returns is kept. The list comes in; episodes watched, titles listed and scores go back.
+struct TrackerSettingsView: View {
+    let tracker: Tracker
+    @Environment(AnimeTrackers.self) private var trackers
+    @Environment(AppSettings.self) private var settings
+    #if !os(tvOS)
+    @Environment(\.webAuthenticationSession) private var webAuthenticationSession
+    #endif
+    @State private var connecting = false
+    @State private var error: String?
+    @State private var email = ""
+    @State private var password = ""
+
+    private var account: TrackerStore { trackers.store(tracker) }
+
+    var body: some View {
+        Form {
+            if account.isConnected {
+                connectedSection
+            } else if tracker == .kitsu {
+                kitsuSignIn
+            } else {
+                anilistSignIn
+            }
+            Section {
+                Toggle("Send anime to Trakt too", isOn: Bindable(settings).animeToTrakt)
+            } footer: {
+                Text("Off, anime you watch is recorded on your anime lists only, and Trakt keeps to films and series.")
+            }
+        }
+        .clearListBackground()
+        .background(Theme.Backdrop())
+        .navigationTitle(tracker.title)
+    }
+
+    private var connectedSection: some View {
+        Section {
+            LabeledContent("Account", value: account.viewer?.name ?? "—")
+            if let lastSync = account.lastSync {
+                LabeledContent("Last sync", value: lastSync.formatted(date: .omitted, time: .shortened))
+            }
+            LabeledContent("Titles on your list", value: "\(account.entries.count)")
+            if !account.pending.isEmpty {
+                LabeledContent("Waiting to send", value: "\(account.pending.count)")
+            }
+            if let token = account.token, token.refreshToken == nil, token.expiresWithin(days: 14) {
+                Label(String(format: "Sign-in ends %@. Connect again to keep syncing.".localized,
+                             token.expiresAt.formatted(date: .abbreviated, time: .omitted)),
+                      systemImage: "clock.badge.exclamationmark")
+                    .foregroundStyle(.orange).font(.footnote)
+            }
+            if let error = account.syncError {
+                Label(error, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange).font(.footnote)
+            }
+            Button {
+                Task { await account.sync() }
+            } label: {
+                HStack {
+                    Text("Sync Now")
+                    Spacer()
+                    if account.isSyncing { ProgressView() }
+                }
+            }
+            .disabled(account.isSyncing)
+            Button("Disconnect", role: .destructive) { account.disconnect() }
+        } footer: {
+            Text("Titles you're watching or have paused join My List. Episodes you finish here move your progress forward, never back; the last episode of a finished show marks it Completed.")
+        }
+    }
+
+    private var kitsuSignIn: some View {
+        Section {
+            TextField("Email", text: $email)
+                .textContentType(.username)
+                .autocorrectionDisabled()
+                #if os(iOS)
+                .textInputAutocapitalization(.never)
+                .keyboardType(.emailAddress)
+                #endif
+                .plainField()
+            SecureField("Password", text: $password)
+                .textContentType(.password)
+                .plainField()
+            Button {
+                Task { await connectKitsu() }
+            } label: {
+                HStack {
+                    Text("Connect")
+                    Spacer()
+                    if connecting { ProgressView() }
+                }
+            }
+            .disabled(email.trimmingCharacters(in: .whitespaces).isEmpty || password.isEmpty || connecting)
+            if let error = error ?? account.syncError {
+                Label(error, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange).font(.footnote)
+            }
+        } header: {
+            Text("Your Kitsu Account")
+        } footer: {
+            Text("Your email and password go to Kitsu once, to sign in; \(AppConfig.name) keeps the sign-in Kitsu sends back, in this device's Keychain and for this profile only, never your password.")
+        }
+    }
+
+    private var anilistSignIn: some View {
+        Section {
+            #if os(tvOS)
+            Text("Apple TV can't open AniList's sign-in page yet. Connect on iPhone, iPad or Mac; each device keeps its own sign-in.")
+                .foregroundStyle(Theme.secondaryText)
+            #else
+            Button {
+                Task { await connectAniList() }
+            } label: {
+                HStack {
+                    Text("Connect AniList")
+                    Spacer()
+                    if connecting { ProgressView() }
+                }
+            }
+            .disabled(connecting)
+            #endif
+            if let error = error ?? account.syncError {
+                Label(error, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange).font(.footnote)
+            }
+        } footer: {
+            Text("Sign in on AniList's own page; \(AppConfig.name) never sees your password. The sign-in lasts a year and is kept in this device's Keychain, for this profile only.")
+        }
+    }
+
+    private func connectKitsu() async {
+        connecting = true
+        error = nil
+        defer { connecting = false }
+        do {
+            try await account.connect(Kitsu.signIn(email: email, password: password))
+            password = ""
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    #if !os(tvOS)
+    private func connectAniList() async {
+        connecting = true
+        error = nil
+        defer { connecting = false }
+        do {
+            let callback = try await webAuthenticationSession.authenticate(
+                using: AniList.authorizeURL, callback: .customScheme(AniList.redirectScheme),
+                preferredBrowserSession: nil, additionalHeaderFields: [:])
+            guard let token = AniList.token(callback.absoluteString) else { throw AniList.Failure(message: "no sign-in came back. Try again.") }
+            try await account.connect(token)
+        } catch let failure as ASWebAuthenticationSessionError where failure.code == .canceledLogin {
+            return
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+    #endif
+}

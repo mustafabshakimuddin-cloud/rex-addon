@@ -4438,6 +4438,35 @@
         }
       }
     },
+    "Email": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "E-Mail"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Correo electrónico"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "E-mail"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "电子邮件"
+          }
+        }
+      }
+    },
     "Empty": {
       "extractionState": "manual",
       "localizations": {
@@ -9223,31 +9252,31 @@
         }
       }
     },
-    "Off, anime you watch is recorded on AniList only, and Trakt keeps to films and series.": {
+    "Off, anime you watch is recorded on your anime lists only, and Trakt keeps to films and series.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Aus: Angeschaute Anime werden nur auf AniList erfasst, und Trakt bleibt bei Filmen und Serien."
+            "value": "Aus: Angeschaute Anime werden nur auf deinen Anime-Listen erfasst, und Trakt bleibt bei Filmen und Serien."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Desactivado, el anime que ves solo se registra en AniList y Trakt se limita a películas y series."
+            "value": "Desactivado, el anime que ves solo se registra en tus listas de anime y Trakt se limita a películas y series."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Désactivé, les anime que tu regardes sont enregistrés sur AniList uniquement, et Trakt s'en tient aux films et séries."
+            "value": "Désactivé, les anime que tu regardes sont enregistrés sur tes listes d'anime uniquement, et Trakt s'en tient aux films et séries."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "关闭后，你看的动漫只记录到 AniList，Trakt 只记录电影和剧集。"
+            "value": "关闭后，你看的动漫只记录到你的动漫列表，Trakt 只记录电影和剧集。"
           }
         }
       }
@@ -9799,6 +9828,35 @@
           "stringUnit": {
             "state": "translated",
             "value": "本篇"
+          }
+        }
+      }
+    },
+    "Password": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Passwort"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Contraseña"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mot de passe"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "密码"
           }
         }
       }
@@ -12384,31 +12442,31 @@
         }
       }
     },
-    "Score on AniList": {
+    "Score on %@": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Auf AniList bewerten"
+            "value": "Auf %@ bewerten"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Puntuar en AniList"
+            "value": "Puntuar en %@"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Noter sur AniList"
+            "value": "Noter sur %@"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "在 AniList 上评分"
+            "value": "在 %@ 上评分"
           }
         }
       }
@@ -15342,31 +15400,31 @@
         }
       }
     },
-    "Titles you're watching or have paused join My List. Episodes you finish here move your AniList progress forward, never back; the last episode of a finished show marks it Completed.": {
+    "Titles you're watching or have paused join My List. Episodes you finish here move your progress forward, never back; the last episode of a finished show marks it Completed.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Titel, die du schaust oder pausiert hast, kommen in Meine Liste. Hier beendete Folgen bringen deinen AniList-Fortschritt voran, nie zurück; die letzte Folge einer abgeschlossenen Serie markiert sie als Abgeschlossen."
+            "value": "Titel, die du schaust oder pausiert hast, kommen in Meine Liste. Hier beendete Folgen bringen deinen Fortschritt voran, nie zurück; die letzte Folge einer abgeschlossenen Serie markiert sie als Abgeschlossen."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Los títulos que estás viendo o has pausado se añaden a Mi lista. Los episodios que terminas aquí hacen avanzar tu progreso en AniList, nunca retroceder; el último episodio de una serie finalizada la marca como Completada."
+            "value": "Los títulos que estás viendo o has pausado se añaden a Mi lista. Los episodios que terminas aquí hacen avanzar tu progreso, nunca retroceder; el último episodio de una serie finalizada la marca como Completada."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Les titres que tu regardes ou as mis en pause rejoignent Ma liste. Les épisodes terminés ici font avancer ta progression AniList, jamais reculer ; le dernier épisode d'une série terminée la marque comme Terminée."
+            "value": "Les titres que tu regardes ou as mis en pause rejoignent Ma liste. Les épisodes terminés ici font avancer ta progression, jamais reculer ; le dernier épisode d'une série terminée la marque comme Terminée."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "你正在看或已暂停的作品会加入我的片单。在这里看完的集数只会让你的 AniList 进度前进，不会后退；看完已完结作品的最后一集会将其标为已看完。"
+            "value": "你正在看或已暂停的作品会加入我的片单。在这里看完的集数只会让你的进度前进，不会后退；看完已完结作品的最后一集会将其标为已看完。"
           }
         }
       }
@@ -15603,31 +15661,31 @@
         }
       }
     },
-    "Trakt keeps your watchlist, resume points and watched episodes in step with other apps and devices, and records what you watch here. AniList does the same for anime.": {
+    "Trakt keeps your watchlist, resume points and watched episodes in step with other apps and devices, and records what you watch here. AniList and Kitsu do the same for anime.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Trakt hält deine Merkliste, Fortsetzungspunkte und gesehenen Folgen mit anderen Apps und Geräten synchron und erfasst, was du hier schaust. AniList macht dasselbe für Anime."
+            "value": "Trakt hält deine Merkliste, Fortsetzungspunkte und gesehenen Folgen mit anderen Apps und Geräten synchron und erfasst, was du hier schaust. AniList und Kitsu machen dasselbe für Anime."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Trakt mantiene tu lista, puntos de reanudación y episodios vistos sincronizados con otras apps y dispositivos, y registra lo que ves aquí. AniList hace lo mismo con el anime."
+            "value": "Trakt mantiene tu lista, puntos de reanudación y episodios vistos sincronizados con otras apps y dispositivos, y registra lo que ves aquí. AniList y Kitsu hacen lo mismo con el anime."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Trakt synchronise votre liste, vos reprises et vos épisodes vus avec d’autres apps et appareils, et enregistre ce que vous regardez ici. AniList fait de même pour les anime."
+            "value": "Trakt synchronise votre liste, vos reprises et vos épisodes vus avec d’autres apps et appareils, et enregistre ce que vous regardez ici. AniList et Kitsu font de même pour les anime."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Trakt 会让你的待看列表、播放进度和已看剧集与其他应用和设备保持同步，并记录你在这里观看的内容。AniList 也会对动漫做同样的事。"
+            "value": "Trakt 会让你的待看列表、播放进度和已看剧集与其他应用和设备保持同步，并记录你在这里观看的内容。AniList 和 Kitsu 也会对动漫做同样的事。"
           }
         }
       }
@@ -16676,31 +16734,31 @@
         }
       }
     },
-    "Your AniList score: %lld": {
+    "Your %@ score: %lld": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Deine AniList-Wertung: %lld"
+            "value": "Deine %@-Wertung: %lld"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tu puntuación en AniList: %lld"
+            "value": "Tu puntuación en %@: %lld"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ta note AniList : %lld"
+            "value": "Ta note %@ : %lld"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "你的 AniList 评分：%lld"
+            "value": "你的 %@ 评分：%lld"
           }
         }
       }
@@ -16734,6 +16792,35 @@
         }
       }
     },
+    "Your Kitsu Account": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dein Kitsu-Konto"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tu cuenta de Kitsu"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ton compte Kitsu"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你的 Kitsu 账户"
+          }
+        }
+      }
+    },
     "Your Trakt API App": {
       "extractionState": "manual",
       "localizations": {
@@ -16759,6 +16846,64 @@
           "stringUnit": {
             "state": "translated",
             "value": "你的 Trakt API 应用"
+          }
+        }
+      }
+    },
+    "Your email and password go to Kitsu once, to sign in; %@ keeps the sign-in Kitsu sends back, encrypted on this device and for this profile only, never your password.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deine E-Mail und dein Passwort gehen einmal an Kitsu, zur Anmeldung; %@ behält die Anmeldung, die Kitsu zurückgibt, verschlüsselt auf diesem Gerät und nur für dieses Profil, nie dein Passwort."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tu correo y tu contraseña van a Kitsu una vez, para iniciar sesión; %@ guarda el inicio de sesión que devuelve Kitsu, cifrado en este dispositivo y solo para este perfil, nunca tu contraseña."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ton e-mail et ton mot de passe sont envoyés une fois à Kitsu, pour te connecter ; %@ garde la connexion que Kitsu renvoie, chiffrée sur cet appareil et pour ce profil uniquement, jamais ton mot de passe."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你的电子邮件和密码只会发送给 Kitsu 一次用于登录；%@ 保存 Kitsu 返回的登录，加密存放在此设备上，仅限此个人资料，绝不保存你的密码。"
+          }
+        }
+      }
+    },
+    "Your email and password go to Kitsu once, to sign in; %@ keeps the sign-in Kitsu sends back, in this device's Keychain and for this profile only, never your password.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deine E-Mail und dein Passwort gehen einmal an Kitsu, zur Anmeldung; %@ behält die Anmeldung, die Kitsu zurückgibt, im Schlüsselbund dieses Geräts und nur für dieses Profil, nie dein Passwort."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tu correo y tu contraseña van a Kitsu una vez, para iniciar sesión; %@ guarda el inicio de sesión que devuelve Kitsu, en el llavero de este dispositivo y solo para este perfil, nunca tu contraseña."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ton e-mail et ton mot de passe sont envoyés une fois à Kitsu, pour te connecter ; %@ garde la connexion que Kitsu renvoie, dans le trousseau de cet appareil et pour ce profil uniquement, jamais ton mot de passe."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你的电子邮件和密码只会发送给 Kitsu 一次用于登录；%@ 保存 Kitsu 返回的登录，存放在此设备的钥匙串中，仅限此个人资料，绝不保存你的密码。"
           }
         }
       }
