@@ -191,19 +191,23 @@ enum SourceRanker {
         let quality: Int
         let preference: Double
         let score: Double
+        let samePack: Bool
     }
 
+    /// `preferPack`: the torrent the last episode came from. A batch has the next one in it, ready at once.
     @MainActor
     static func rank(_ sources: [StreamSource], memory: SourceMemory, preferGroup bingeGroup: String? = nil,
-                     preferences: SourcePreferences = .none) -> [StreamSource] {
+                     preferences: SourcePreferences = .none, preferPack: String? = nil) -> [StreamSource] {
         let keys = sources.enumerated().compactMap { offset, source -> Key? in
             guard source.isPlayable else { return nil }
             return Key(source: source, offset: offset, failed: memory.failedBefore(source), cached: source.isCached,
                        sameGroup: bingeGroup != nil && source.bingeGroup == bingeGroup, quality: source.qualityRank,
-                       preference: preferences.score(source), score: memory.score(source))
+                       preference: preferences.score(source), score: memory.score(source),
+                       samePack: preferPack != nil && source.isCached && source.infoHash?.lowercased() == preferPack?.lowercased())
         }
         let sorted = keys.sorted { a, b in
             if a.failed != b.failed { return !a.failed }
+            if a.samePack != b.samePack { return a.samePack }
             if a.cached != b.cached { return a.cached }
             // A release the debrid service would fetch first finishes sooner with more people sharing it.
             if !a.cached, (a.source.seeders ?? 0) != (b.source.seeders ?? 0) { return (a.source.seeders ?? 0) > (b.source.seeders ?? 0) }

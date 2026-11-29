@@ -310,7 +310,7 @@ struct PlayerView: View {
                 TimeTrigger(time: model.time, at: max(0, startsAt - 90)) {
                     preparedNext = true
                     playback.prefetch(PlaybackTarget(item: session.target.item, episode: nextEpisode), settings: settings,
-                                      immediately: true, prepare: settings.autoPlayNext)
+                                      immediately: true, prepare: settings.autoPlayNext, preferPack: session.source.infoHash)
                 }
             }
             if let nextEpisode, let startsAt = upNextStart {

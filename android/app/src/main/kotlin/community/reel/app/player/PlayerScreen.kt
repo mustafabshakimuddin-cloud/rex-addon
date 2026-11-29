@@ -362,7 +362,8 @@ fun PlayerScreen(session: PlayerSession) {
         snapshotFlow { model.time.currentTime >= maxOf(0.0, at - 90) }.collect { reached ->
             if (reached && !preparedNext) {
                 preparedNext = true
-                playback.prefetch(PlaybackTarget(session.target.item, next), settings, immediately = true, prepare = settings.autoPlayNext)
+                playback.prefetch(PlaybackTarget(session.target.item, next), settings, immediately = true, prepare = settings.autoPlayNext,
+                    preferPack = session.source.infoHash)
             }
         }
     }

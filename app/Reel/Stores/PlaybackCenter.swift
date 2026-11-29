@@ -140,7 +140,7 @@ final class PlaybackCenter {
     /// Called by a title page: look up its sources now so Play and the source list don't wait.
     /// With "Get streams ready" on, also resolve the likely pick and fetch its first bytes. A
     /// second after the page opens, so flicking through titles doesn't search for each one.
-    func prefetch(_ target: PlaybackTarget, settings: AppSettings, immediately: Bool = false, prepare: Bool? = nil) {
+    func prefetch(_ target: PlaybackTarget, settings: AppSettings, immediately: Bool = false, prepare: Bool? = nil, preferPack: String? = nil) {
         guard settings.canFindSources else { return }
         let query = settings.sourceQuery
         let prepare = prepare ?? settings.prepareAhead
@@ -151,7 +151,7 @@ final class PlaybackCenter {
             if !immediately { try? await Task.sleep(nanoseconds: 1_000_000_000) }
             guard !Task.isCancelled, let self, let all = try? await self.sources(for: target, query: query) else { return }
             guard prepare, !Task.isCancelled,
-                  let top = SourceRanker.rank(all, memory: self.memory, preferences: preferences).first(where: \.isCached),
+                  let top = SourceRanker.rank(all, memory: self.memory, preferences: preferences, preferPack: preferPack).first(where: \.isCached),
                   let url = try? await self.resolve(top, account: account) else { return }
             await Task.detached(priority: .utility) { _ = await AetherEngine.prewarm(url: url) }.value
         }
@@ -253,7 +253,7 @@ final class PlaybackCenter {
     // MARK: Playing
 
     func play(_ target: PlaybackTarget, settings: AppSettings, library: Library, source: StreamSource? = nil,
-              fromStart: Bool = false, automatic: Bool = false, preferGroup: String? = nil) {
+              fromStart: Bool = false, automatic: Bool = false, preferGroup: String? = nil, preferPack: String? = nil) {
         let startAt = fromStart ? nil : library.resumePosition(for: target)
         // A finished download plays from the device, with no network and no debrid service.
         if source == nil, let local = downloads.completedFile(for: target) {
@@ -287,7 +287,7 @@ final class PlaybackCenter {
                     candidates = [source]
                 } else {
                     let all = try await self.sources(for: target, query: query)
-                    candidates = SourceRanker.rank(all, memory: self.memory, preferGroup: preferGroup, preferences: preferences)
+                    candidates = SourceRanker.rank(all, memory: self.memory, preferGroup: preferGroup, preferences: preferences, preferPack: preferPack)
                     guard !candidates.isEmpty else { throw PlaybackError.noSources(any: !all.isEmpty) }
                 }
                 if let first = candidates.first, fetchable(first) {
@@ -512,11 +512,11 @@ final class PlaybackCenter {
         closePlayer { [weak self] in self?.chooseSource(for: target) }
     }
 
-    /// Up Next: close this episode and start the next with the same kind of release.
+    /// Up Next: close this episode and start the next from the same pack, or the same kind of release.
     func playNext(_ target: PlaybackTarget, after current: PlayerSession, settings: AppSettings, library: Library) {
         closePlayer { [weak self] in
             self?.play(target, settings: settings, library: library, fromStart: true, automatic: true,
-                       preferGroup: current.source.bingeGroup)
+                       preferGroup: current.source.bingeGroup, preferPack: current.source.infoHash)
         }
     }
 

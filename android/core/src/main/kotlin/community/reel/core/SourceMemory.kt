@@ -158,21 +158,25 @@ class SourceMemory(file: File = JSONFile.file("sources.json")) : Observed() {
 object SourceRanker {
     private data class Key(
         val source: StreamSource, val offset: Int, val failed: Boolean, val cached: Boolean,
-        val sameGroup: Boolean, val quality: Int, val preference: Double, val score: Double,
+        val sameGroup: Boolean, val quality: Int, val preference: Double, val score: Double, val samePack: Boolean,
     )
 
     fun rank(
         sources: List<StreamSource>, memory: SourceMemory, preferGroup: String? = null,
         preferences: SourcePreferences = SourcePreferences.none,
+        /** The torrent the last episode came from: a batch has the next one in it, ready at once. */
+        preferPack: String? = null,
     ): List<StreamSource> {
         val keys = sources.mapIndexedNotNull { offset, source ->
             if (!source.isPlayable) return@mapIndexedNotNull null
             Key(source, offset, memory.failedBefore(source), source.isCached,
                 preferGroup != null && source.bingeGroup == preferGroup, source.qualityRank,
-                preferences.score(source), memory.score(source))
+                preferences.score(source), memory.score(source),
+                preferPack != null && source.isCached && source.infoHash.equals(preferPack, ignoreCase = true))
         }
         return keys.sortedWith(
             compareBy<Key> { it.failed }
+                .thenByDescending { it.samePack }
                 .thenByDescending { it.cached }
                 // A release the debrid service would fetch first finishes sooner with more people sharing it.
                 .thenByDescending { if (it.cached) 0 else (it.source.seeders ?: 0) }

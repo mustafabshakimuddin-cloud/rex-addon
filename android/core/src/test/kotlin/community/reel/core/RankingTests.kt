@@ -53,4 +53,13 @@ class RankingTests {
         store.waitForSave()
         assertEquals(1, SourceMemory(file).record(source("a"))?.successes)
     }
+
+    /** Up Next from a batch: the next episode in the same pack first, even over a better quality. */
+    @Test fun theSamePackComesFirstForTheNextEpisode() {
+        val sources = listOf(source("4k", quality = "4K"), source("pack"), source("other"))
+        assertEquals(listOf("pack", "4k", "other"), SourceRanker.rank(sources, memory(), preferPack = "PACK").map { it.id })
+        // Only when it's ready: a pack that isn't cached waits its turn.
+        val uncached = listOf(source("4k", quality = "4K"), source("pack", cached = false))
+        assertEquals("4k", SourceRanker.rank(uncached, memory(), preferPack = "pack").first().id)
+    }
 }

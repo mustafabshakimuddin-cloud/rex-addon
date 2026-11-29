@@ -23,6 +23,15 @@ struct RankingTests {
         #expect(ranked == ["d", "c", "a", "b"])
     }
 
+    /// Up Next from a batch: the next episode in the same pack first, even over a better quality.
+    @Test func theSamePackComesFirstForTheNextEpisode() {
+        let sources = [source("4k", quality: "4K"), source("pack"), source("other")]
+        #expect(SourceRanker.rank(sources, memory: memory(), preferPack: "PACK").map(\.id) == ["pack", "4k", "other"])
+        // Only when it's ready: a pack that isn't cached waits its turn.
+        let uncached = [source("4k", quality: "4K"), source("pack", cached: false)]
+        #expect(SourceRanker.rank(uncached, memory: memory(), preferPack: "pack").first?.id == "4k")
+    }
+
     @Test func failedSourcesGoLast() {
         let store = memory()
         let bad = source("bad")

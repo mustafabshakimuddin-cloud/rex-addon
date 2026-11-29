@@ -155,7 +155,7 @@ class PlaybackCenter(val memory: SourceMemory, val downloads: DownloadStore) : O
      * With "Get streams ready" on, also resolve the likely pick and fetch its first bytes. A second
      * after the page opens, so flicking through titles doesn't search for each one.
      */
-    fun prefetch(target: PlaybackTarget, settings: AppSettings, immediately: Boolean = false, prepare: Boolean? = null) {
+    fun prefetch(target: PlaybackTarget, settings: AppSettings, immediately: Boolean = false, prepare: Boolean? = null, preferPack: String? = null) {
         if (!settings.canFindSources) return
         val query = settings.sourceQuery
         val shouldPrepare = prepare ?: settings.prepareAhead
@@ -166,7 +166,7 @@ class PlaybackCenter(val memory: SourceMemory, val downloads: DownloadStore) : O
             if (!immediately) delay(1000)
             val all = runCatching { sources(target, query) }.getOrNull() ?: return@launch
             if (!shouldPrepare) return@launch
-            val top = SourceRanker.rank(all, memory, preferences = preferences).firstOrNull { it.isCached } ?: return@launch
+            val top = SourceRanker.rank(all, memory, preferences = preferences, preferPack = preferPack).firstOrNull { it.isCached } ?: return@launch
             val url = runCatching { resolve(top, account) }.getOrNull() ?: return@launch
             runCatching { prewarm?.invoke(url) }
         }
@@ -258,7 +258,7 @@ class PlaybackCenter(val memory: SourceMemory, val downloads: DownloadStore) : O
     // Playing
 
     fun play(target: PlaybackTarget, settings: AppSettings, library: Library, source: StreamSource? = null,
-             fromStart: Boolean = false, automatic: Boolean = false, preferGroup: String? = null) {
+             fromStart: Boolean = false, automatic: Boolean = false, preferGroup: String? = null, preferPack: String? = null) {
         val startAt = if (fromStart) null else library.resumePosition(target)
         // A finished download plays from the device, with no network and no debrid service.
         if (source == null) downloads.completedFile(target)?.let { local ->
@@ -285,7 +285,7 @@ class PlaybackCenter(val memory: SourceMemory, val downloads: DownloadStore) : O
             try {
                 val candidates = if (source != null) listOf(source) else {
                     val all = sources(target, query)
-                    SourceRanker.rank(all, memory, preferGroup, preferences).ifEmpty { throw NoSourcesException(any = all.isNotEmpty()) }
+                    SourceRanker.rank(all, memory, preferGroup, preferences, preferPack).ifEmpty { throw NoSourcesException(any = all.isNotEmpty()) }
                 }
                 val first = candidates.first()
                 if (fetchable(first)) {
@@ -490,9 +490,10 @@ class PlaybackCenter(val memory: SourceMemory, val downloads: DownloadStore) : O
     /** From the player: close it (its progress is saved on the way out), then offer the list. */
     fun switchSource(target: PlaybackTarget) = closePlayer { chooseSource(target) }
 
-    /** Up Next: close this episode and start the next with the same kind of release. */
+    /** Up Next: close this episode and start the next from the same pack, or the same kind of release. */
     fun playNext(target: PlaybackTarget, current: PlayerSession, settings: AppSettings, library: Library) = closePlayer {
-        play(target, settings, library, fromStart = true, automatic = true, preferGroup = current.source.bingeGroup)
+        play(target, settings, library, fromStart = true, automatic = true, preferGroup = current.source.bingeGroup,
+            preferPack = current.source.infoHash)
     }
 
     fun cancel() {
