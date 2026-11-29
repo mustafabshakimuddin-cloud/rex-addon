@@ -43,7 +43,10 @@ class TraktStoreTests {
         Platform.secrets.write(ReelJson.encodeToString(Trakt.Token("a", "r", Instant.now().plusSeconds(90 * 86400))), "trakt.token")
     }
 
-    @After fun tearDown() { server.close() }
+    @After fun tearDown() {
+        HTTP.mock = null
+        server.close()
+    }
 
     /** Two flushes at once used to send the head twice and drop the next change unsent. */
     @Test fun concurrentFlushesSendEveryChangeOnce() = runBlocking {

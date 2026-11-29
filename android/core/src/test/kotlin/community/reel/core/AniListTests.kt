@@ -39,6 +39,7 @@ class AniListTests {
 
     @Before fun setUp() {
         freshPlatform()
+        HTTP.mock = null
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
                 bodies += request.body?.utf8() ?: ""

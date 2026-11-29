@@ -50,7 +50,8 @@ object HTTP {
                 chain.proceed(withHeaders)
             }
         cacheFolder?.let { builder.cache(Cache(File(it, "http"), 128L shl 20)) }
-        mock?.let { builder.addInterceptor(it) }
+        // Read on every request, not once when the client is built, so it can be set at any time.
+        builder.addInterceptor { chain -> mock?.intercept(chain) ?: chain.proceed(chain.request()) }
         builder.build()
     }
 

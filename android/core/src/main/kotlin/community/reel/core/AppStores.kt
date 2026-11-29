@@ -24,6 +24,8 @@ class AppStores {
     var onDownloadEnded: ((DownloadItem, Boolean) -> Unit)? = null
 
     init {
+        // The shipped content blocklists, until a refresh replaces them.
+        ContentBlocklist.bundled()?.let { ContentBlocklist.current = it }
         // The profile in use is settled before Trakt syncs, so its account fills its library.
         if (!profiles.current.isDefault) switchProfile(profiles.current) else library.contentFilter = profiles.current.contentFilter
         trakt.attach(library)

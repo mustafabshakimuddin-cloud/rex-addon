@@ -153,3 +153,28 @@ class ContentPolicyTests {
         assertNotNull(ContentBlocklist.decode("""{"version":1,"hentai":["anilist:1"],"nsfw":[]}"""))
     }
 }
+
+/** The lists the app ships (built by app/tools/make_content_blocklist.py). */
+class BundledBlocklistTests {
+    private val list = ContentBlocklist.bundled()!!
+
+    @Test fun shipsWithTheApp() {
+        assertTrue(list.hentai.size > 1000)
+        assertTrue(list.nsfw.size > 1000)
+        assertTrue(list.hentai.intersect(list.nsfw).isEmpty())
+    }
+
+    @Test fun riskyTitlesAreNSFWNotHentai() {
+        for (id in listOf(113425, 110270, 3220)) {   // Redo of Healer, Interspecies Reviewers, Belladonna of Sadness
+            assertFalse("anilist:$id" in list.hentai)
+            assertTrue("anilist:$id" in list.nsfw)
+        }
+    }
+
+    @Test fun mainstreamTitlesAreInNeither() {
+        for (key in listOf("anilist:154587", "anilist:21", "anilist:16498", "anilist:113415", "tt0388629", "tt2560140")) {
+            assertFalse(key, key in list.hentai)
+            assertFalse(key, key in list.nsfw)
+        }
+    }
+}
