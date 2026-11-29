@@ -81,14 +81,33 @@ AniList sync) even when it was opened from Cinemeta.
 Two tiers, decided in **one place** (`ContentPolicy`, Apple `Services/ContentPolicy.swift`, Android
 `core/ContentPolicy.kt`). Every list, search, link and source goes through it.
 
+Only a title **labelled hentai** by a catalogue is in the always-blocked tier. Being "adult",
+"NSFW" or "R18" is not enough, because those labels also cover risqué series that aren't hentai.
+Everything else that is suggestive is in the NSFW tier, behind the toggle.
+
 | Tier | What counts (any one is enough) | Setting |
 |---|---|---|
-| **Hentai: always blocked** | AniList `isAdult: true`, or genre `Hentai`. MAL rating `rx`, or genre `Hentai` or `Erotica`. Kitsu `nsfw: true` or age rating `R18`. Listed in the hentai blocklist (below). From Cinemeta or an addon, genres containing both `Animation` and `Adult`. | **None.** No setting, no hidden default, no backup field and no debug flag can show it. In code, the rule takes no settings parameter at all. |
-| **NSFW: blocked by default** | AniList genre `Ecchi`. Tag `Nudity` at rank ≥ 50. Any tag in AniList's *Sexual Content* category (all of them are adult tags) at rank ≥ 60. MAL rating `r+` (mild nudity). Listed in the NSFW blocklist (below). | **Settings → Content → "Block NSFW anime (ecchi, nudity, sexual content)"**, **on by default**. |
+| **Hentai: always blocked** | AniList genre **`Hentai`**. MAL genre **`Hentai`**, or MAL rating **`Rx - Hentai`**. Listed in the hentai blocklist (below), which is built only from those two labels. | **None.** No setting, no hidden default, no backup field and no debug flag can show it. In code, the rule takes no settings parameter at all. |
+| **NSFW: blocked by default** | AniList `isAdult: true` without the Hentai genre. AniList genre `Ecchi`. Tag `Nudity` at rank ≥ 50. Any tag in AniList's *Sexual Content* category at rank ≥ 60. MAL genre `Erotica` or rating `R+ - Mild Nudity`. Kitsu `nsfw: true`. From Cinemeta or an addon, genres containing both `Animation` and `Adult`. Listed in the NSFW blocklist (below). | **Settings → Content → "Block NSFW anime (ecchi, nudity, sexual content)"**, **on by default**. |
 
-Checked against AniList on 2026-11-29: every `Hentai`-genre title is also `isAdult` (0 exceptions).
-`Ecchi` and `Nudity` appear on titles that are *not* `isAdult`, which is why NSFW needs its own
-rules beyond `isAdult`. The rank thresholds are constants with tests, so they can be tuned.
+**Why these labels** (checked 2026-11-29):
+
+- **AniList `isAdult` is broader than hentai.** Every `Hentai`-genre title is `isAdult`, but not
+  the other way round. The most popular adult titles *outside* the Hentai genre are risqué series
+  and films: *Redo of Healer*, *Interspecies Reviewers*, *Yosuga no Sora*, *Isekai Meikyuu de
+  Harem wo*, *World's End Harem*, and *Belladonna of Sadness*, a 1973 art film. So `isAdult`
+  alone goes in the NSFW tier.
+- **Kitsu's `nsfw` flag** can't be checked without signing in: Kitsu hides those entries from
+  anonymous requests. Its "R18 / Explicit" rating isn't the same as hentai either. Reel uses Kitsu
+  only for ids, so its flag is at most an NSFW signal.
+- **MAL** keeps the two apart. `Hentai` is its own genre, and `Rx` is labelled "Rx - Hentai" by MAL
+  itself. `Erotica` is a separate genre for erotic works that aren't hentai, so it goes in the NSFW
+  tier. MAL could not be queried live from here: the Jikan mirror refused connections.
+- **IMDb and Cinemeta** have no hentai label. `Animation` plus `Adult` is a signal, not a label,
+  so it is NSFW. Hentai that arrives from Cinemeta is caught through its id instead, by the
+  blocklist.
+- Without an `isAdult` filter, AniList search **does** return adult titles (checked: *Redo of
+  Healer*). With the NSFW toggle off, queries exclude only `Hentai`.
 
 **The NSFW toggle**
 
@@ -100,9 +119,9 @@ rules beyond `isAdult`. The rank thresholds are constants with tests, so they ca
 
 **Where the rules apply (every route a title can arrive by)**
 
-- AniList queries ask the server to filter, as a first line: `isAdult: false` always, and
-  `genre_not_in: ["Hentai"]`. With NSFW blocked, also `genre_not_in: ["Ecchi"]` and
-  `tag_not_in` the sexual-content tags. The same rules run again on every result in the app,
+- AniList queries ask the server to filter, as a first line: `genre_not_in: ["Hentai"]` always.
+  With NSFW blocked, also `isAdult: false`, `genre_not_in: ["Hentai", "Ecchi"]`, and `tag_not_in`
+  the sexual-content tags. The same rules run again on every result in the app,
   because a server filter alone isn't trusted.
 - These all pass through `ContentPolicy`: Cinemeta rows and search, addon catalogues (the Kitsu
   addon has adult catalogues), Trakt lists and recommendations, relations, recommendations,
@@ -121,13 +140,14 @@ rules beyond `isAdult`. The rank thresholds are constants with tests, so they ca
 
 - An anime from Cinemeta whose AniList flags haven't loaded yet is hidden while NSFW blocking is on,
   and appears once its flags arrive. The flags are batched 50 ids to a query and cached.
-- The **hentai blocklist** (and an NSFW blocklist) are id sets for AniList, MAL, Kitsu and IMDb.
-  They are built from the mapping dataset joined with AniList's `isAdult` and genre flags, ship
-  inside the app, and refresh weekly. They work offline, and a failed refresh keeps the shipped copy.
+- The **hentai blocklist** is a set of AniList, MAL, Kitsu and IMDb ids for every title that
+  AniList or MAL labels hentai, joined through the mapping dataset. The **NSFW blocklist** is built
+  the same way from the NSFW signals. Both ship inside the app and refresh weekly. They work offline, and a failed refresh keeps the shipped copy.
 
 **Tests** (both platforms):
 
-- a table of verdicts covering each rule and each source of a title;
+- a table of verdicts covering each rule and each source of a title, including the risqué
+  non-hentai titles above landing in NSFW, **not** hentai;
 - a check that the hentai rule ignores every setting combination, backup imports included;
 - deep links to blocked ids;
 - AniList list imports that contain blocked entries;
