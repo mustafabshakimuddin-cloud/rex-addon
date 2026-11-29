@@ -2,11 +2,12 @@ import Foundation
 
 /// The anime list services Reel keeps in step: each has its own ids, sign-in and API.
 enum Tracker: String, CaseIterable, Sendable {
-    case anilist, kitsu
+    case anilist, mal, kitsu
 
     var title: String {
         switch self {
         case .anilist: return "AniList"
+        case .mal: return "MyAnimeList"
         case .kitsu: return "Kitsu"
         }
     }
@@ -15,6 +16,7 @@ enum Tracker: String, CaseIterable, Sendable {
     func id(_ entry: AnimeMappingEntry) -> Int? {
         switch self {
         case .anilist: return entry.anilistID
+        case .mal: return entry.malID
         case .kitsu: return entry.kitsuID
         }
     }
@@ -26,6 +28,7 @@ enum Tracker: String, CaseIterable, Sendable {
         let direct: Int?
         switch self {
         case .anilist: direct = anilist
+        case .mal: direct = item.anime?.malID ?? anilist.flatMap { index?.anilist($0)?.malID }
         case .kitsu: direct = item.anime?.kitsuID ?? anilist.flatMap { index?.anilist($0)?.kitsuID }
         }
         return direct ?? index.flatMap { AnimeLabelLookup.mainEntry($0.imdb(item.id)) }.flatMap(id)

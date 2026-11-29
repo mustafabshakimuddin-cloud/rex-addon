@@ -926,3 +926,45 @@ connected again.
   refresh in the store.
 - The same cases are in `ReelTests/KitsuTests.swift` and `TrackerStoreTests.swift`.
 - The Linux harness runs 52 tests.
+
+## 16. Phase 4c status (2026-11-29): MyAnimeList sync
+
+**Client.** Reel uses a registered MAL client of type "other" (ID `28f8c5c33330303ec5f7489dd3c3a526`,
+redirect `reel://mal`). Clients of that type have no secret, so nothing secret ships in the apps
+or sits in this public repository. Checked on 2026-11-29: the token endpoint accepts this client
+without a secret, `reel://mal` is registered on it, and API reads work. The earlier "web" client
+needed its secret and isn't used.
+
+**Done, as a third service in the shared tracker store:**
+
+- **Sign-in** is OAuth with PKCE. MAL allows only the `plain` challenge, so the verifier is 96
+  random characters.
+  - iPhone, iPad and Mac use the system sign-in sheet. Android uses the browser and the
+    `reel://` link.
+  - The sign-in in progress is saved, so it still finishes if Android closes the app meanwhile.
+  - The `state` value is checked, and each sign-in can be used once.
+  - Apple TV and Android TV say sign-in isn't available there yet.
+- **Tokens** last 31 days and are refreshed a day before they end. A refused token or refresh
+  signs the app out and says so.
+- **The list** is read 1,000 rows a page, with NSFW titles included so the content rules can
+  judge them.
+  - MAL ids are matched to AniList titles through the mapping, and AniList supplies the details.
+  - MAL's own genres and rating are kept, so a title MAL labels Hentai (or rated `rx`) is
+    always blocked, whatever AniList says.
+- **Statuses and scores translate both ways:**
+  - watching ↔ Watching
+  - plan_to_watch ↔ Planning
+  - completed ↔ Completed
+  - on_hold ↔ Paused
+  - dropped ↔ Dropped
+  - A rewatch is MAL's Completed plus `is_rewatching`.
+  - Scores convert between 0–100 and MAL's 0–10.
+- **Saves** are one PATCH of the list status, carrying only the fields that changed.
+- **Everywhere else** MyAnimeList appears beside the other two: a Settings row and page,
+  *Score on MyAnimeList*, and a Status check. Anime Mode's Library uses the first connected
+  service, in the order AniList, MyAnimeList, Kitsu.
+
+**Tests:** Android has 133 tests, 7 of them new. They cover reading a list, statuses and scores,
+the change form, MAL's labels surviving the match, the PKCE sign-in (verifier, state check,
+single use), the code exchange, saves and signing out. The same cases are in
+`ReelTests/MyAnimeListTests.swift`. The Linux harness runs 57 tests.

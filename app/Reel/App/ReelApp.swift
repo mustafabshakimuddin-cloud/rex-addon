@@ -89,6 +89,7 @@ final class AppStores {
     let trackers = AnimeTrackers()
     var anilist: TrackerStore { trackers.anilist }
     var kitsu: TrackerStore { trackers.kitsu }
+    var mal: TrackerStore { trackers.mal }
     let router = AppRouter()
     let alerts = AlertCenter()
     let upcoming = UpcomingStore()
@@ -105,6 +106,7 @@ final class AppStores {
         trakt.attach(library)
         anilist.attach(library)
         kitsu.attach(library)
+        mal.attach(library)
         let library = library
         // Anime can go to AniList only, leaving Trakt to films and series (Settings → Sync and Services).
         let settingsForTrakt = settings
@@ -167,6 +169,7 @@ final class AppStores {
         trakt.switchProfile(profile)
         anilist.switchProfile(profile)
         kitsu.switchProfile(profile)
+        mal.switchProfile(profile)
         router.homePath = NavigationPath()
         router.libraryPath = NavigationPath()
     }
@@ -223,6 +226,16 @@ final class AppStores {
     /// Spotlight or Handoff result.
     func open(_ url: URL) {
         if resume(url) { return }
+        // MyAnimeList's sign-in, when it comes back through the system rather than the sign-in sheet.
+        if url.host == "mal" {
+            let mal = mal, alerts = alerts
+            Task {
+                do { try await mal.connect(MyAnimeList.finishSignIn(url.absoluteString)) } catch {
+                    alerts.post("MyAnimeList didn't connect", message: error.localizedDescription, level: .problem)
+                }
+            }
+            return
+        }
         // AniList's sign-in, when it comes back through the system rather than the sign-in sheet.
         if url.host == "anilist" {
             let anilist = anilist, alerts = alerts

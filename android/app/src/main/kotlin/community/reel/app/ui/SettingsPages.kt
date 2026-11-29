@@ -301,7 +301,7 @@ fun TraktSettingsScreen() {
 fun TrackerSettingsScreen(tracker: Tracker) {
     val context = LocalContext.current
     val stores = Env.stores
-    val account = (if (tracker == Tracker.KITSU) stores.kitsu else stores.anilist).observe()
+    val account = when (tracker) { Tracker.KITSU -> stores.kitsu; Tracker.MAL -> stores.mal; Tracker.ANILIST -> stores.anilist }.observe()
     val settings = stores.settings.observe()
     val scope = rememberCoroutineScope()
     val television = remember { community.reel.app.ReelApplication.instance.isTelevision }
@@ -355,6 +355,18 @@ fun TrackerSettingsScreen(tracker: Tracker) {
                     if (connecting) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = Theme.accent)
                 }
                 (error ?: account.syncError)?.let { FormDivider(); WarningLine(it) }
+            }
+        } else if (tracker == Tracker.MAL) {
+            FormSection(footer = "Sign in on MyAnimeList's own page; %s never sees your password. The sign-in is renewed by itself and kept encrypted on this device, for this profile only.".tr(AppConfig.NAME)) {
+                if (television) {
+                    Text("Android TV can't open MyAnimeList's sign-in page yet. Connect on a phone or tablet; each device keeps its own sign-in.".tr(),
+                        Modifier.padding(16.dp), color = Theme.secondaryText)
+                } else {
+                    FormRow("Connect MyAnimeList", icon = Icons.AutoMirrored.Rounded.OpenInNew, titleColor = Theme.accent, onClick = {
+                        runCatching { open(context, community.reel.core.MyAnimeList.startSignIn()) }
+                    })
+                }
+                account.syncError?.let { FormDivider(); WarningLine(it) }
             }
         } else {
             FormSection(footer = "Sign in on AniList's own page; %s never sees your password. The sign-in lasts a year and is kept encrypted on this device, for this profile only.".tr(AppConfig.NAME)) {

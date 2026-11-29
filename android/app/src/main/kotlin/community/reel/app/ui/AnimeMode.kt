@@ -291,8 +291,9 @@ fun AnimeLibraryShelves() {
     val library = Env.stores.library.observe()
     val anilist = Env.stores.anilist.observe()
     val kitsu = Env.stores.kitsu.observe()
+    val mal = Env.stores.mal.observe()
     val metrics = CardMetrics.current()
-    val tracker = listOf(anilist, kitsu).firstOrNull { it.isConnected }
+    val tracker = listOf(anilist, mal, kitsu).firstOrNull { it.isConnected }
     val groups = if (tracker != null) {
         val shelves = tracker.shelves(library)
         listOf("Watching" to shelves.watching, "Planning" to shelves.planning, "Paused" to shelves.paused,

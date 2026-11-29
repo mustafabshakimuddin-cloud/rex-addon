@@ -9,7 +9,18 @@ enum AppTab: Hashable {
 
 /// Pages inside Settings that other screens can open directly (a Status fix, an alert).
 enum SettingsPage: Hashable {
-    case status, pickRules, addons, trakt, anilist, kitsu, appearance, homeScreen, offline, backup, profiles
+    case status, pickRules, addons, trakt, anilist, mal, kitsu, appearance, homeScreen, offline, backup, profiles
+}
+
+extension Tracker {
+    /// The Settings page that connects this service.
+    var settingsPage: SettingsPage {
+        switch self {
+        case .anilist: return .anilist
+        case .mal: return .mal
+        case .kitsu: return .kitsu
+        }
+    }
 }
 
 /// Pages that hang off Library, and that Home's "Waiting on You" cards open.

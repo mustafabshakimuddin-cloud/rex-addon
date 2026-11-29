@@ -1132,6 +1132,35 @@
         }
       }
     },
+    "Android TV can't open MyAnimeList's sign-in page yet. Connect on a phone or tablet; each device keeps its own sign-in.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Android TV kann die Anmeldeseite von MyAnimeList noch nicht öffnen. Verbinde dich auf einem Smartphone oder Tablet; jedes Gerät behält seine eigene Anmeldung."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Android TV aún no puede abrir la página de inicio de sesión de MyAnimeList. Conéctate en un teléfono o tablet; cada dispositivo guarda su propio inicio de sesión."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Android TV ne peut pas encore ouvrir la page de connexion de MyAnimeList. Connecte-toi sur un téléphone ou une tablette ; chaque appareil garde sa propre connexion."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Android TV 暂时无法打开 MyAnimeList 的登录页面。请在手机或平板上连接；每台设备各自保留登录。"
+          }
+        }
+      }
+    },
     "AniList connected": {
       "extractionState": "manual",
       "localizations": {
@@ -1563,6 +1592,35 @@
           "stringUnit": {
             "state": "translated",
             "value": "Apple TV 暂时无法打开 AniList 的登录页面。请在 iPhone、iPad 或 Mac 上连接；每台设备各自保留登录。"
+          }
+        }
+      }
+    },
+    "Apple TV can't open MyAnimeList's sign-in page yet. Connect on iPhone, iPad or Mac; each device keeps its own sign-in.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple TV kann die Anmeldeseite von MyAnimeList noch nicht öffnen. Verbinde dich auf iPhone, iPad oder Mac; jedes Gerät behält seine eigene Anmeldung."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple TV aún no puede abrir la página de inicio de sesión de MyAnimeList. Conéctate en el iPhone, iPad o Mac; cada dispositivo guarda su propio inicio de sesión."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L'Apple TV ne peut pas encore ouvrir la page de connexion de MyAnimeList. Connecte-toi sur iPhone, iPad ou Mac ; chaque appareil garde sa propre connexion."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple TV 暂时无法打开 MyAnimeList 的登录页面。请在 iPhone、iPad 或 Mac 上连接；每台设备各自保留登录。"
           }
         }
       }
@@ -2926,6 +2984,35 @@
           "stringUnit": {
             "state": "translated",
             "value": "连接 AniList"
+          }
+        }
+      }
+    },
+    "Connect MyAnimeList": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MyAnimeList verbinden"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conectar MyAnimeList"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connecter MyAnimeList"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "连接 MyAnimeList"
           }
         }
       }
@@ -7769,6 +7856,64 @@
           "stringUnit": {
             "state": "translated",
             "value": "我的片单"
+          }
+        }
+      }
+    },
+    "MyAnimeList connected": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MyAnimeList verbunden"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MyAnimeList conectado"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MyAnimeList connecté"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已连接 MyAnimeList"
+          }
+        }
+      }
+    },
+    "MyAnimeList didn't connect": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MyAnimeList wurde nicht verbunden"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MyAnimeList no se conectó"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MyAnimeList ne s'est pas connecté"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MyAnimeList 未能连接"
           }
         }
       }
@@ -13544,6 +13689,64 @@
         }
       }
     },
+    "Sign in on MyAnimeList's own page; %@ never sees your password. The sign-in is renewed by itself and kept encrypted on this device, for this profile only.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Melde dich auf der Seite von MyAnimeList an; %@ sieht dein Passwort nie. Die Anmeldung erneuert sich selbst und wird verschlüsselt auf diesem Gerät gespeichert, nur für dieses Profil."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inicia sesión en la propia página de MyAnimeList; %@ nunca ve tu contraseña. El inicio de sesión se renueva solo y se guarda cifrado en este dispositivo, solo para este perfil."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connecte-toi sur la page de MyAnimeList ; %@ ne voit jamais ton mot de passe. La connexion se renouvelle d'elle-même et est gardée chiffrée sur cet appareil, pour ce profil uniquement."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 MyAnimeList 自己的页面登录；%@ 永远看不到你的密码。登录会自动续期，加密保存在此设备上，仅限此个人资料。"
+          }
+        }
+      }
+    },
+    "Sign in on MyAnimeList's own page; %@ never sees your password. The sign-in is renewed by itself and kept in this device's Keychain, for this profile only.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Melde dich auf der Seite von MyAnimeList an; %@ sieht dein Passwort nie. Die Anmeldung erneuert sich selbst und liegt im Schlüsselbund dieses Geräts, nur für dieses Profil."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inicia sesión en la propia página de MyAnimeList; %@ nunca ve tu contraseña. El inicio de sesión se renueva solo y se guarda en el llavero de este dispositivo, solo para este perfil."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connecte-toi sur la page de MyAnimeList ; %@ ne voit jamais ton mot de passe. La connexion se renouvelle d'elle-même et est gardée dans le trousseau de cet appareil, pour ce profil uniquement."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 MyAnimeList 自己的页面登录；%@ 永远看不到你的密码。登录会自动续期，保存在此设备的钥匙串中，仅限此个人资料。"
+          }
+        }
+      }
+    },
     "Sign-in ends %@. Connect again to keep syncing.": {
       "extractionState": "manual",
       "localizations": {
@@ -15661,31 +15864,31 @@
         }
       }
     },
-    "Trakt keeps your watchlist, resume points and watched episodes in step with other apps and devices, and records what you watch here. AniList and Kitsu do the same for anime.": {
+    "Trakt keeps your watchlist, resume points and watched episodes in step with other apps and devices, and records what you watch here. AniList, MyAnimeList and Kitsu do the same for anime.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Trakt hält deine Merkliste, Fortsetzungspunkte und gesehenen Folgen mit anderen Apps und Geräten synchron und erfasst, was du hier schaust. AniList und Kitsu machen dasselbe für Anime."
+            "value": "Trakt hält deine Merkliste, Fortsetzungspunkte und gesehenen Folgen mit anderen Apps und Geräten synchron und erfasst, was du hier schaust. AniList, MyAnimeList und Kitsu machen dasselbe für Anime."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Trakt mantiene tu lista, puntos de reanudación y episodios vistos sincronizados con otras apps y dispositivos, y registra lo que ves aquí. AniList y Kitsu hacen lo mismo con el anime."
+            "value": "Trakt mantiene tu lista, puntos de reanudación y episodios vistos sincronizados con otras apps y dispositivos, y registra lo que ves aquí. AniList, MyAnimeList y Kitsu hacen lo mismo con el anime."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Trakt synchronise votre liste, vos reprises et vos épisodes vus avec d’autres apps et appareils, et enregistre ce que vous regardez ici. AniList et Kitsu font de même pour les anime."
+            "value": "Trakt synchronise votre liste, vos reprises et vos épisodes vus avec d’autres apps et appareils, et enregistre ce que vous regardez ici. AniList, MyAnimeList et Kitsu font de même pour les anime."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Trakt 会让你的待看列表、播放进度和已看剧集与其他应用和设备保持同步，并记录你在这里观看的内容。AniList 和 Kitsu 也会对动漫做同样的事。"
+            "value": "Trakt 会让你的待看列表、播放进度和已看剧集与其他应用和设备保持同步，并记录你在这里观看的内容。AniList、MyAnimeList 和 Kitsu 也会对动漫做同样的事。"
           }
         }
       }

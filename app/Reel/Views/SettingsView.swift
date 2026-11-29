@@ -175,7 +175,7 @@ struct SettingsView: View {
                     }
                 }
                 ForEach(trackers.all, id: \.tracker) { account in
-                    NavigationLink(value: account.tracker == .kitsu ? SettingsPage.kitsu : SettingsPage.anilist) {
+                    NavigationLink(value: account.tracker.settingsPage) {
                         LabeledContent(account.tracker.title) {
                             HStack(spacing: 6) {
                                 if account.isConnected { Text(account.viewer?.name ?? "Connected".localized) } else { Text("Not connected") }
@@ -192,7 +192,7 @@ struct SettingsView: View {
             } header: {
                 Text("Sync and Services")
             } footer: {
-                Text("Trakt keeps your watchlist, resume points and watched episodes in step with other apps and devices, and records what you watch here. AniList and Kitsu do the same for anime.")
+                Text("Trakt keeps your watchlist, resume points and watched episodes in step with other apps and devices, and records what you watch here. AniList, MyAnimeList and Kitsu do the same for anime.")
             }
 
             Section {
@@ -338,6 +338,7 @@ struct SettingsView: View {
             case .addons: AddonsView()
             case .trakt: TraktSettingsView()
             case .anilist: TrackerSettingsView(tracker: .anilist)
+            case .mal: TrackerSettingsView(tracker: .mal)
             case .kitsu: TrackerSettingsView(tracker: .kitsu)
             case .appearance: AppearanceView()
             case .homeScreen: HomeLayoutView()

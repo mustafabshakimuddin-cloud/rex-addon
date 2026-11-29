@@ -11,12 +11,14 @@ import java.time.Instant
 /** The anime list services Reel keeps in step: each has its own ids, sign-in and API. */
 enum class Tracker(val key: String, val title: String) {
     ANILIST("anilist", "AniList"),
-    KITSU("kitsu", "Kitsu");
+    KITSU("kitsu", "Kitsu"),
+    MAL("mal", "MyAnimeList");
 
     /** This service's id in a mapping entry. */
     fun id(entry: AnimeMappingEntry): Int? = when (this) {
         ANILIST -> entry.anilistID
         KITSU -> entry.kitsuID
+        MAL -> entry.malID
     }
 
     /** This service's id for a title: from its anime info, its AniList id, or the mapping for a Cinemeta title. */
@@ -26,6 +28,7 @@ enum class Tracker(val key: String, val title: String) {
         return when (this) {
             ANILIST -> anilist
             KITSU -> item.anime?.kitsuID ?: anilist?.let { index?.anilist(it)?.kitsuID }
+            MAL -> item.anime?.malID ?: anilist?.let { index?.anilist(it)?.malID }
         } ?: index?.imdb(item.id)?.let(AnimeLabelLookup::mainEntry)?.let(::id)
     }
 

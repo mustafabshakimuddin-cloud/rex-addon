@@ -288,16 +288,25 @@ final class TrackerStore {
 @Observable
 final class AnimeTrackers {
     let anilist: TrackerStore
+    let mal: TrackerStore
     let kitsu: TrackerStore
 
-    init(anilist: TrackerStore = TrackerStore(api: AniListAccount()), kitsu: TrackerStore = TrackerStore(api: KitsuAccount())) {
+    init(anilist: TrackerStore = TrackerStore(api: AniListAccount()), mal: TrackerStore = TrackerStore(api: MALAccount()),
+         kitsu: TrackerStore = TrackerStore(api: KitsuAccount())) {
         self.anilist = anilist
+        self.mal = mal
         self.kitsu = kitsu
     }
 
-    /// AniList first: its shelves win in Anime Mode when both are connected.
-    var all: [TrackerStore] { [anilist, kitsu] }
+    /// In the order their shelves win in Anime Mode: AniList, MyAnimeList, Kitsu.
+    var all: [TrackerStore] { [anilist, mal, kitsu] }
     var connected: [TrackerStore] { all.filter(\.isConnected) }
 
-    func store(_ tracker: Tracker) -> TrackerStore { tracker == .kitsu ? kitsu : anilist }
+    func store(_ tracker: Tracker) -> TrackerStore {
+        switch tracker {
+        case .anilist: return anilist
+        case .mal: return mal
+        case .kitsu: return kitsu
+        }
+    }
 }

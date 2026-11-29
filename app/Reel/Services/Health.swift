@@ -270,7 +270,7 @@ final class HealthModel {
     private func trackerCheck(_ store: TrackerStore) -> HealthCheck {
         let symbol = "arrow.triangle.2.circlepath"
         let id = store.tracker.rawValue, title = store.tracker.title
-        let page: SettingsPage = store.tracker == .kitsu ? .kitsu : .anilist
+        let page = store.tracker.settingsPage
         if let error = store.syncError {
             return HealthCheck(id: id, title: title, systemImage: symbol, level: .warning, detail: error,
                                advice: "Sync again, or connect \(title) again if the sign-in ended.", fix: .settings(page), fixTitle: title)

@@ -83,6 +83,7 @@ fun SettingsPageScreen(page: SettingsPage) {
     SettingsPage.TRAKT -> TraktSettingsScreen()
     SettingsPage.ANILIST -> TrackerSettingsScreen(community.reel.core.Tracker.ANILIST)
     SettingsPage.KITSU -> TrackerSettingsScreen(community.reel.core.Tracker.KITSU)
+    SettingsPage.MAL -> TrackerSettingsScreen(community.reel.core.Tracker.MAL)
     SettingsPage.APPEARANCE -> AppearanceScreen()
     SettingsPage.HOME_SCREEN -> HomeLayoutScreen()
     SettingsPage.OFFLINE -> OfflineSettingsScreen()
@@ -108,6 +109,7 @@ fun SettingsScreen() {
     val trakt = stores.trakt.observe()
     val anilist = stores.anilist.observe()
     val kitsu = stores.kitsu.observe()
+    val mal = stores.mal.observe()
     val alerts = stores.alerts.observe()
     val profiles = stores.profiles.observe()
     val scope = rememberCoroutineScope()
@@ -221,7 +223,7 @@ fun SettingsScreen() {
                 FormRow("Forget source history", titleColor = Theme.problem, onClick = { confirmForget = true })
             }
 
-            FormSection("Sync and Services", "Trakt keeps your watchlist, resume points and watched episodes in step with other apps and devices, and records what you watch here. AniList and Kitsu do the same for anime.") {
+            FormSection("Sync and Services", "Trakt keeps your watchlist, resume points and watched episodes in step with other apps and devices, and records what you watch here. AniList, MyAnimeList and Kitsu do the same for anime.") {
                 FormRow("Trakt", value = (if (trakt.isConnected) "Connected" else "Not connected").tr(), chevron = true, onClick = { router.push(Route.Settings(SettingsPage.TRAKT)) }) {
                     if (trakt.syncError != null) { Spacer(Modifier.width(6.dp)); AttentionDot(7.dp) }
                 }
@@ -229,6 +231,11 @@ fun SettingsScreen() {
                 FormRow("AniList", value = if (anilist.isConnected) anilist.viewer?.name ?: "Connected".tr() else "Not connected".tr(), chevron = true,
                     onClick = { router.push(Route.Settings(SettingsPage.ANILIST)) }) {
                     if (anilist.syncError != null) { Spacer(Modifier.width(6.dp)); AttentionDot(7.dp) }
+                }
+                FormDivider()
+                FormRow("MyAnimeList", value = if (mal.isConnected) mal.viewer?.name ?: "Connected".tr() else "Not connected".tr(), chevron = true,
+                    onClick = { router.push(Route.Settings(SettingsPage.MAL)) }) {
+                    if (mal.syncError != null) { Spacer(Modifier.width(6.dp)); AttentionDot(7.dp) }
                 }
                 FormDivider()
                 FormRow("Kitsu", value = if (kitsu.isConnected) kitsu.viewer?.name ?: "Connected".tr() else "Not connected".tr(), chevron = true,

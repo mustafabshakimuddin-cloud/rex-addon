@@ -313,7 +313,7 @@ private fun MoreMenu(shown: MediaItem, detail: MediaDetail?) {
     var open by remember { mutableStateOf(false) }
     var rating by remember { mutableStateOf(false) }
     var scoring by remember { mutableStateOf<community.reel.core.TrackerStore?>(null) }
-    val trackers = listOf(stores.anilist.observe(), stores.kitsu.observe())
+    val trackers = listOf(stores.anilist.observe(), stores.mal.observe(), stores.kitsu.observe())
     var lists by remember { mutableStateOf(false) }
     Box {
         RoundIconButton(Icons.Rounded.MoreHoriz, "More") { open = true }

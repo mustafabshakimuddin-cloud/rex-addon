@@ -4,7 +4,7 @@ import AuthenticationServices
 #endif
 
 /// Connects an anime list account. AniList: its own sign-in page, which hands back a token valid
-/// for a year. Kitsu: the account's email and password, sent to Kitsu once; only the sign-in it
+/// for a year. MyAnimeList: its own sign-in page with PKCE, then a code exchanged for a token. Kitsu: the account's email and password, sent to Kitsu once; only the sign-in it
 /// returns is kept. The list comes in; episodes watched, titles listed and scores go back.
 struct TrackerSettingsView: View {
     let tracker: Tracker
@@ -26,6 +26,8 @@ struct TrackerSettingsView: View {
                 connectedSection
             } else if tracker == .kitsu {
                 kitsuSignIn
+            } else if tracker == .mal {
+                malSignIn
             } else {
                 anilistSignIn
             }
@@ -108,6 +110,31 @@ struct TrackerSettingsView: View {
         }
     }
 
+    private var malSignIn: some View {
+        Section {
+            #if os(tvOS)
+            Text("Apple TV can't open MyAnimeList's sign-in page yet. Connect on iPhone, iPad or Mac; each device keeps its own sign-in.")
+                .foregroundStyle(Theme.secondaryText)
+            #else
+            Button {
+                Task { await connectMyAnimeList() }
+            } label: {
+                HStack {
+                    Text("Connect MyAnimeList")
+                    Spacer()
+                    if connecting { ProgressView() }
+                }
+            }
+            .disabled(connecting)
+            #endif
+            if let error = error ?? account.syncError {
+                Label(error, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange).font(.footnote)
+            }
+        } footer: {
+            Text("Sign in on MyAnimeList's own page; \(AppConfig.name) never sees your password. The sign-in is renewed by itself and kept in this device's Keychain, for this profile only.")
+        }
+    }
+
     private var anilistSignIn: some View {
         Section {
             #if os(tvOS)
@@ -146,6 +173,22 @@ struct TrackerSettingsView: View {
     }
 
     #if !os(tvOS)
+    private func connectMyAnimeList() async {
+        connecting = true
+        error = nil
+        defer { connecting = false }
+        do {
+            let callback = try await webAuthenticationSession.authenticate(
+                using: MyAnimeList.startSignIn(), callback: .customScheme(MyAnimeList.redirectScheme),
+                preferredBrowserSession: nil, additionalHeaderFields: [:])
+            try await account.connect(MyAnimeList.finishSignIn(callback.absoluteString))
+        } catch let failure as ASWebAuthenticationSessionError where failure.code == .canceledLogin {
+            return
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
     private func connectAniList() async {
         connecting = true
         error = nil
