@@ -5,9 +5,6 @@ import Foundation
 /// puts sign-in and writes behind a browser check.
 enum Kitsu {
     nonisolated(unsafe) static var base = "https://kitsu.io/api"
-    /// Kitsu's published client for apps.
-    private static let clientID = "dd031b32d2f56c990b1425efe6c42ad847e7fe3ab46bf1299f05ecd856bdb7dd"
-    private static let clientSecret = "54d7307928f63414defd96399fc31ba847961ceaecef3a5fd93144e960c0e151"
     private static let jsonAPI = "application/vnd.api+json"
 
     struct Failure: LocalizedError, Equatable {
@@ -33,7 +30,8 @@ enum Kitsu {
     private static func tokenRequest(_ body: String) async throws -> TrackerToken? {
         var request = URLRequest(url: try HTTP.url(base + "/oauth/token"))
         request.httpMethod = "POST"
-        request.httpBody = Data("\(body)&client_id=\(clientID)&client_secret=\(clientSecret)".utf8)
+        // Kitsu needs no app key: a password sign-in carries no client at all.
+        request.httpBody = Data(body.utf8)
         request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         let (data, status) = try await send(request)

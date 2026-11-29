@@ -310,6 +310,14 @@ fun TrackerSettingsScreen(tracker: Tracker) {
     var password by remember { mutableStateOf("") }
     var connecting by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    // AniList and MyAnimeList: the API client you registered yourself; Reel ships none.
+    var clientID by remember {
+        mutableStateOf(when (tracker) {
+            Tracker.ANILIST -> community.reel.core.ServiceKeys.anilistClientID
+            Tracker.MAL -> community.reel.core.ServiceKeys.malClientID
+            Tracker.KITSU -> ""
+        })
+    }
     FormPage(tracker.title) {
         if (account.isConnected) {
             FormSection(footer = "Titles you're watching or have paused join My List. Episodes you finish here move your progress forward, never back; the last episode of a finished show marks it Completed.") {
@@ -363,28 +371,50 @@ fun TrackerSettingsScreen(tracker: Tracker) {
                     Text("Android TV can't open MyAnimeList's sign-in page yet. Connect on a phone or tablet; each device keeps its own sign-in.".tr(),
                         Modifier.padding(16.dp), color = Theme.secondaryText)
                 } else {
-                    FormRow("Connect MyAnimeList", icon = Icons.AutoMirrored.Rounded.OpenInNew, titleColor = Theme.accent, onClick = {
-                        runCatching { open(context, community.reel.core.MyAnimeList.startSignIn()) }
-                    })
+                    FormRow("Connect MyAnimeList", icon = Icons.AutoMirrored.Rounded.OpenInNew, titleColor = Theme.accent,
+                        onClick = if (clientID.isBlank()) null else ({
+                            community.reel.core.ServiceKeys.malClientID = clientID
+                            runCatching { open(context, community.reel.core.MyAnimeList.startSignIn()) }.onFailure { error = it.readable() }
+                        }))
                 }
-                account.syncError?.let { FormDivider(); WarningLine(it) }
+                (error ?: account.syncError)?.let { FormDivider(); WarningLine(it) }
             }
+            if (!television) ClientSection(clientID, { clientID = it }, "Your MyAnimeList API Client",
+                "MyAnimeList needs an API client of your own: open myanimelist.net/apiconfig, choose Create ID, set App Type to \"other\" and the App Redirect URL to reel://mal, and save. Paste its Client ID here; no secret is needed. It is kept encrypted on this device.",
+                "Create a MyAnimeList API Client", community.reel.core.ServiceKeys.MAL_REGISTRATION)
         } else {
             FormSection(footer = "Sign in on AniList's own page; %s never sees your password. The sign-in lasts a year and is kept encrypted on this device, for this profile only.".tr(AppConfig.NAME)) {
                 if (television) {
                     Text("Android TV can't open AniList's sign-in page yet. Connect on a phone or tablet; each device keeps its own sign-in.".tr(),
                         Modifier.padding(16.dp), color = Theme.secondaryText)
                 } else {
-                    FormRow("Connect AniList", icon = Icons.AutoMirrored.Rounded.OpenInNew, titleColor = Theme.accent, onClick = {
-                        runCatching { open(context, AniList.authorizeURL) }
-                    })
+                    FormRow("Connect AniList", icon = Icons.AutoMirrored.Rounded.OpenInNew, titleColor = Theme.accent,
+                        onClick = if (clientID.isBlank()) null else ({
+                            community.reel.core.ServiceKeys.anilistClientID = clientID
+                            runCatching { open(context, AniList.authorizeURL) }.onFailure { error = it.readable() }
+                        }))
                 }
-                account.syncError?.let { FormDivider(); WarningLine(it) }
+                (error ?: account.syncError)?.let { FormDivider(); WarningLine(it) }
             }
+            if (!television) ClientSection(clientID, { clientID = it }, "Your AniList API Client",
+                "AniList needs an API client of your own: open anilist.co/settings/developer, choose Create New Client, give it any name, enter reel://anilist as the Redirect URL, and save. Paste its ID here; the secret isn't needed. It is kept encrypted on this device.",
+                "Create an AniList API Client", community.reel.core.ServiceKeys.ANILIST_REGISTRATION)
         }
         FormSection(footer = "Off, anime you watch is recorded on your anime lists only, and Trakt keeps to films and series.") {
             ToggleRow("Send anime to Trakt too", settings.animeToTrakt) { settings.animeToTrakt = it }
         }
+    }
+}
+
+/** The ID of an API client you registered, with how to make one. */
+@Composable
+private fun ClientSection(value: String, onChange: (String) -> Unit, header: String, footer: String, linkTitle: String, link: String) {
+    val context = LocalContext.current
+    FormSection(header, footer) {
+        TextRow(value, onChange, "Client ID")
+    }
+    FormSection {
+        FormRow(linkTitle, icon = Icons.AutoMirrored.Rounded.OpenInNew, titleColor = Theme.accent, onClick = { runCatching { open(context, link) } })
     }
 }
 

@@ -102,6 +102,8 @@ class KitsuTests {
         val (line, body) = requests.last()
         assertTrue(line.startsWith("POST /api/oauth/token"))
         assertTrue("username=me%40example.com" in body && "password=p%26ss" in body && "grant_type=password" in body)
+        // No app key is sent: Kitsu needs none.
+        assertTrue("client_id" !in body && "client_secret" !in body)
         answer("""{"error":"invalid_grant"}""", 400)
         try { Kitsu.signIn("me@example.com", "wrong"); fail("signed in") } catch (e: java.io.IOException) {
             assertEquals("Kitsu didn't accept that email and password.", e.message)

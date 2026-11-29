@@ -559,10 +559,10 @@ which makes HayaseDB (§5.6) less necessary for episode data.
 A no-key GraphQL query (this season's trending anime, with `nextAiringEpisode` countdowns) works.
 The headers read `x-ratelimit-limit: 30`. The client must be built for 30 a minute (§6, §8).
 
-**Client registered:** id **58438**, name `reel`, redirect `reel://anilist`. The id goes in
-`AppConfig` (Android: the matching config object). The **client secret is never used or stored**,
-because the implicit grant doesn't need it. `/oauth/authorize?client_id=58438&response_type=token`
-redirects to AniList's login, as expected. The rest of the sign-in can only be tested by signing
+**Client:** each user registers their own (redirect `reel://anilist`) and enters its ID in
+Settings; Reel ships none (§19). The **client secret is never used or stored**, because the
+implicit grant doesn't need it. `/oauth/authorize?client_id=<id>&response_type=token` redirects
+to AniList's login, as expected. The rest of the sign-in can only be tested by signing
 in on a device.
 
 **Sign-in**: docs.anilist.co refuses automated reads, so this part comes from memory and needs
@@ -842,8 +842,8 @@ These steps apply in **Anime Mode**, with **Real-Debrid**, on both platforms:
 
 **Done, on both platforms:**
 
-- **Sign-in** goes through AniList's own page, using the registered client (ID 58438, redirect
-  `reel://anilist`) and the implicit grant. No client secret is used or stored.
+- **Sign-in** goes through AniList's own page, using the user's own API client (redirect
+  `reel://anilist`; §19) and the implicit grant. No client secret is used or stored.
   - iPhone, iPad and Mac use the system sign-in sheet.
   - Android opens the browser and receives the redirect through the existing `reel://` filter.
   - Apple TV and Android TV say sign-in isn't available there yet.
@@ -929,11 +929,10 @@ connected again.
 
 ## 16. Phase 4c status (2026-11-29): MyAnimeList sync
 
-**Client.** Reel uses a registered MAL client of type "other" (ID `28f8c5c33330303ec5f7489dd3c3a526`,
-redirect `reel://mal`). Clients of that type have no secret, so nothing secret ships in the apps
-or sits in this public repository. Checked on 2026-11-29: the token endpoint accepts this client
-without a secret, `reel://mal` is registered on it, and API reads work. The earlier "web" client
-needed its secret and isn't used.
+**Client.** Each user registers a MAL client of type "other" (redirect `reel://mal`) and enters
+its ID in Settings; Reel ships none (§19). Clients of that type have no secret. Checked on
+2026-11-29 with such a client: the token endpoint accepts it without a secret, `reel://mal` is
+accepted, and API reads work. A "web" client needs its secret and won't work.
 
 **Done, as a third service in the shared tracker store:**
 
@@ -1068,3 +1067,36 @@ ASS text. The Swift ranking test is in `RankingTests.swift`.
   in the harness, plus the store's test in CI.
 - **Not done:** checks while the app is closed (Apple background refresh, Android work
   scheduling).
+
+## 19. No built-in keys (2026-11-29)
+
+**Reel ships no API keys, client IDs or secrets.** Every service that needs one takes yours,
+entered in Settings:
+
+| Service | What you provide | Where it's made |
+|---|---|---|
+| Debrid (Real-Debrid, AllDebrid, Premiumize, TorBox) | API key | the service's account page |
+| Trakt | Client ID and secret | trakt.tv/oauth/applications (redirect `urn:ietf:wg:oauth:2.0:oob`) |
+| TMDB | API key or read token | themoviedb.org/settings/api |
+| AniList | Client ID | anilist.co/settings/developer (redirect `reel://anilist`) |
+| MyAnimeList | Client ID | myanimelist.net/apiconfig (type "other", redirect `reel://mal`) |
+
+**Services that need no key:**
+
+- **Kitsu.** Sign-in sends only the email and password. Checked 2026-11-29: with no client,
+  `kitsu.io` checks the password; a made-up client is refused. The published Kitsu web
+  client that was in the apps is gone.
+- **Cinemeta, Torrentio, the OpenSubtitles addon, AniList reads, ani.zip, AniSkip and Jikan.**
+
+**Storage.** AniList and MyAnimeList client IDs are kept in the Keychain on Apple and in
+encrypted storage on Android, shared by every profile; each profile still signs in to its own
+account. Sign-in stays disabled until an ID is entered. On Apple TV and Android TV, which can't
+sign in to these two, the field isn't shown.
+
+**What to know.**
+
+- The repository's history still holds the AniList and MyAnimeList client IDs that were built
+  in earlier. They are public identifiers, not secrets. You can delete those clients on AniList
+  and MAL if you want them unusable.
+- The MAL "web" client's secret was shared in chat, never in the repository. Delete that client
+  or reset its secret.

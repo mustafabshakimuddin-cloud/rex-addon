@@ -20,7 +20,6 @@ import java.time.Instant
 object AniList {
     @Volatile var endpoint = "https://graphql.anilist.co"
     /** The registered client (redirect `reel://anilist`). The implicit grant needs no secret. */
-    const val CLIENT_ID = 58438
 
     val limiter = RateLimiter()
 
@@ -265,7 +264,7 @@ object AniList {
     // Accounts
 
     /** Where sign-in starts: AniList's page, which comes back to `reel://anilist#access_token=…`. */
-    val authorizeURL: String get() = "https://anilist.co/api/v2/oauth/authorize?client_id=$CLIENT_ID&response_type=token"
+    val authorizeURL: String get() = "https://anilist.co/api/v2/oauth/authorize?client_id=${HTTP.queryValue(ServiceKeys.anilistClientID)}&response_type=token"
     const val REDIRECT = "reel://anilist"
 
     /** The token in the address AniList sent back, or `null` when it carries none. Valid a year; no refresh. */

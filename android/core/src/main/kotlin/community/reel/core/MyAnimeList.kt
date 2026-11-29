@@ -14,8 +14,8 @@ import java.time.Instant
  * a month and are refreshed.
  */
 object MyAnimeList {
-    /** Reel's registered client: type "other", redirect `reel://mal`. Public, like any app's client id. */
-    const val CLIENT_ID = "28f8c5c33330303ec5f7489dd3c3a526"
+    /** Your own registered client (Settings): type "other", redirect `reel://mal`. Reel ships none. */
+    val clientID: String get() = ServiceKeys.malClientID
     const val REDIRECT = "reel://mal"
     @Volatile var authBase = "https://myanimelist.net/v1/oauth2"
     @Volatile var apiBase = "https://api.myanimelist.net/v2"
@@ -27,6 +27,7 @@ object MyAnimeList {
 
     /** Starts a sign-in: the page to open. */
     fun startSignIn(random: java.util.Random = SecureRandom()): String {
+        if (clientID.isEmpty()) throw IOException("Enter your MyAnimeList client ID first.")
         fun token(length: Int) = (1..length).map { VERIFIER_CHARACTERS[random.nextInt(VERIFIER_CHARACTERS.length)] }.joinToString("")
         val pending = PendingSignIn(token(96), token(24))
         Platform.defaults.putString(PENDING_KEY, ReelJson.encodeToString(pending))
@@ -34,7 +35,7 @@ object MyAnimeList {
     }
 
     fun authorizeURL(pending: PendingSignIn): String =
-        "$authBase/authorize?response_type=code&client_id=$CLIENT_ID&code_challenge=${pending.verifier}&code_challenge_method=plain" +
+        "$authBase/authorize?response_type=code&client_id=${form(clientID)}&code_challenge=${pending.verifier}&code_challenge_method=plain" +
             "&state=${pending.state}&redirect_uri=${form(REDIRECT)}"
 
     /** The code and state in the address MAL sent back, or `null` when it carries none (a refusal). */
@@ -65,7 +66,7 @@ object MyAnimeList {
 
     private suspend fun tokenRequest(body: String): TrackerToken? {
         val request = Request.Builder().url(HTTP.parse("$authBase/token"))
-            .post(formBody("client_id=$CLIENT_ID&$body")).header("Accept", "application/json").build()
+            .post(formBody("client_id=${form(clientID)}&$body")).header("Accept", "application/json").build()
         val answer = HTTP.send(request)
         if (answer.status == 400 || answer.status == 401) return null
         if (!answer.ok) throw HttpStatusException(answer.status, authBase)

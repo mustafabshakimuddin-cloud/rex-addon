@@ -46,6 +46,8 @@ class MyAnimeListTests {
         server.start()
         MyAnimeList.authBase = server.url("/oauth").toString().trimEnd('/')
         MyAnimeList.apiBase = server.url("/v2").toString().trimEnd('/')
+        // Reel ships no client: each user registers their own.
+        ServiceKeys.malClientID = "my-own-client"
     }
 
     @After fun tearDown() {
@@ -96,7 +98,7 @@ class MyAnimeListTests {
 
     @Test fun signInWithPkce() = runBlocking {
         val url = MyAnimeList.startSignIn(java.util.Random(1))
-        assertTrue(url.startsWith("${MyAnimeList.authBase}/authorize?response_type=code&client_id=${MyAnimeList.CLIENT_ID}&code_challenge="))
+        assertTrue(url.startsWith("${MyAnimeList.authBase}/authorize?response_type=code&client_id=${MyAnimeList.clientID}&code_challenge="))
         assertTrue("code_challenge_method=plain" in url && "redirect_uri=reel%3A%2F%2Fmal" in url)
         val verifier = url.substringAfter("code_challenge=").substringBefore('&')
         val state = url.substringAfter("state=").substringBefore('&')
@@ -109,9 +111,16 @@ class MyAnimeListTests {
         assertEquals("R", token.refreshToken)
         val (line, body) = requests.last()
         assertTrue(line.startsWith("POST /oauth/token"))
-        assertTrue("client_id=${MyAnimeList.CLIENT_ID}" in body && "code=C%2B1" in body && "code_verifier=$verifier" in body && "grant_type=authorization_code" in body)
+        assertTrue("client_id=${MyAnimeList.clientID}" in body && "code=C%2B1" in body && "code_verifier=$verifier" in body && "grant_type=authorization_code" in body)
         // Used once.
         try { MyAnimeList.finishSignIn("reel://mal?code=C&state=$state"); fail("reused") } catch (_: java.io.IOException) {}
+    }
+
+    @Test fun signInNeedsYourOwnClient() {
+        ServiceKeys.malClientID = ""
+        try { MyAnimeList.startSignIn(); fail("signed in without a client") } catch (e: java.io.IOException) {
+            assertEquals("Enter your MyAnimeList client ID first.", e.message)
+        }
     }
 
     @Test fun readsTheCodeOrItsAbsence() {

@@ -4,8 +4,6 @@ import Foundation
 /// and content labels for titles found elsewhere, needing no key; and, signed in, an account's list.
 enum AniList {
     nonisolated(unsafe) static var endpoint = URL(string: "https://graphql.anilist.co")!
-    /// The registered client (redirect `reel://anilist`). The implicit grant needs no secret.
-    static let clientID = 58438
 
     static let limiter = RateLimiter()
 
@@ -277,7 +275,7 @@ enum AniList {
 
     /// Where sign-in starts: AniList's page, which comes back to `reel://anilist#access_token=…`.
     static var authorizeURL: URL {
-        URL(string: "https://anilist.co/api/v2/oauth/authorize?client_id=\(clientID)&response_type=token")!
+        URL(string: "https://anilist.co/api/v2/oauth/authorize?client_id=\(HTTP.pathValue(ServiceKeys.anilistClientID))&response_type=token")!
     }
     static let redirectScheme = "reel"
     static let redirect = "reel://anilist"

@@ -17,9 +17,6 @@ import java.time.Instant
  */
 object Kitsu {
     @Volatile var base = "https://kitsu.io/api"
-    /** Kitsu's published client for apps. */
-    private const val CLIENT_ID = "dd031b32d2f56c990b1425efe6c42ad847e7fe3ab46bf1299f05ecd856bdb7dd"
-    private const val CLIENT_SECRET = "54d7307928f63414defd96399fc31ba847961ceaecef3a5fd93144e960c0e151"
     private const val JSON_API = "application/vnd.api+json"
 
     /** Signs in; the password is sent to Kitsu once and never kept. */
@@ -34,7 +31,8 @@ object Kitsu {
 
     private suspend fun tokenRequest(body: String): TrackerToken? {
         val request = Request.Builder().url(HTTP.parse("$base/oauth/token"))
-            .post(formBody("$body&client_id=$CLIENT_ID&client_secret=$CLIENT_SECRET")).header("Accept", "application/json").build()
+            // Kitsu needs no app key: a password sign-in carries no client at all.
+            .post(formBody(body)).header("Accept", "application/json").build()
         val answer = HTTP.send(request)
         if (answer.status == 400 || answer.status == 401) return null
         checkAnswer(answer)

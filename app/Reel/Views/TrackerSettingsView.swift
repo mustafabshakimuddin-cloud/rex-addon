@@ -17,6 +17,8 @@ struct TrackerSettingsView: View {
     @State private var error: String?
     @State private var email = ""
     @State private var password = ""
+    /// AniList and MyAnimeList: the API client you registered yourself; Reel ships none.
+    @State private var clientID = ""
 
     private var account: TrackerStore { trackers.store(tracker) }
 
@@ -28,8 +30,14 @@ struct TrackerSettingsView: View {
                 kitsuSignIn
             } else if tracker == .mal {
                 malSignIn
+                clientSection("Your MyAnimeList API Client",
+                              "MyAnimeList needs an API client of your own: open myanimelist.net/apiconfig, choose Create ID, set App Type to \"other\" and the App Redirect URL to reel://mal, and save. Paste its Client ID here; no secret is needed. It is kept in this device's Keychain.",
+                              "Create a MyAnimeList API Client", ServiceKeys.malRegistration)
             } else {
                 anilistSignIn
+                clientSection("Your AniList API Client",
+                              "AniList needs an API client of your own: open anilist.co/settings/developer, choose Create New Client, give it any name, enter reel://anilist as the Redirect URL, and save. Paste its ID here; the secret isn't needed. It is kept in this device's Keychain.",
+                              "Create an AniList API Client", ServiceKeys.anilistRegistration)
             }
             Section {
                 Toggle("Send anime to Trakt too", isOn: Bindable(settings).animeToTrakt)
@@ -40,6 +48,29 @@ struct TrackerSettingsView: View {
         .clearListBackground()
         .background(Theme.Backdrop())
         .navigationTitle(tracker.title)
+        .onAppear {
+            clientID = tracker == .mal ? ServiceKeys.malClientID : tracker == .anilist ? ServiceKeys.anilistClientID : ""
+        }
+    }
+
+    /// The ID of an API client you registered, with how to make one. Not on Apple TV, which can't sign in to these.
+    @ViewBuilder
+    private func clientSection(_ header: LocalizedStringKey, _ footer: LocalizedStringKey, _ linkTitle: LocalizedStringKey, _ link: URL) -> some View {
+        #if !os(tvOS)
+        Section {
+            TextField("Client ID", text: $clientID)
+                .autocorrectionDisabled()
+                #if os(iOS)
+                .textInputAutocapitalization(.never)
+                #endif
+                .plainField()
+            Link(destination: link) { Label(linkTitle, systemImage: "arrow.up.right.square") }
+        } header: {
+            Text(header)
+        } footer: {
+            Text(footer)
+        }
+        #endif
     }
 
     private var connectedSection: some View {
@@ -125,7 +156,7 @@ struct TrackerSettingsView: View {
                     if connecting { ProgressView() }
                 }
             }
-            .disabled(connecting)
+            .disabled(connecting || clientID.trimmingCharacters(in: .whitespaces).isEmpty)
             #endif
             if let error = error ?? account.syncError {
                 Label(error, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange).font(.footnote)
@@ -150,7 +181,7 @@ struct TrackerSettingsView: View {
                     if connecting { ProgressView() }
                 }
             }
-            .disabled(connecting)
+            .disabled(connecting || clientID.trimmingCharacters(in: .whitespaces).isEmpty)
             #endif
             if let error = error ?? account.syncError {
                 Label(error, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange).font(.footnote)
@@ -174,6 +205,7 @@ struct TrackerSettingsView: View {
 
     #if !os(tvOS)
     private func connectMyAnimeList() async {
+        ServiceKeys.malClientID = clientID
         connecting = true
         error = nil
         defer { connecting = false }
@@ -190,6 +222,7 @@ struct TrackerSettingsView: View {
     }
 
     private func connectAniList() async {
+        ServiceKeys.anilistClientID = clientID
         connecting = true
         error = nil
         defer { connecting = false }

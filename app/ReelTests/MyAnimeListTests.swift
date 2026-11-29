@@ -54,10 +54,26 @@ struct MyAnimeListTests {
         #expect(ContentPolicy.isShown(entries[0].item, filter: ContentFilter(), blocklist: ContentBlocklist()))
     }
 
+    /// Keys kept in memory, not the Keychain, with the client a user registered.
+    private func useOwnClient(_ id: String) {
+        let box = Box()
+        ServiceKeys.read = { box.values[$0] }
+        ServiceKeys.write = { box.values[$1] = $0 }
+        ServiceKeys.malClientID = id
+    }
+
+    private final class Box: @unchecked Sendable { var values: [String: String] = [:] }
+
+    @Test func signInNeedsYourOwnClient() {
+        useOwnClient("")
+        #expect(throws: MyAnimeList.Failure.self) { try MyAnimeList.startSignIn() }
+    }
+
     @Test func signInStartsWithPkceAndChecksState() async throws {
+        useOwnClient("my-own-client")
         MyAnimeList.defaults = UserDefaults(suiteName: "mal-\(UUID().uuidString)")!
         defer { MyAnimeList.defaults = .standard }
-        let url = MyAnimeList.startSignIn().absoluteString
+        let url = try MyAnimeList.startSignIn().absoluteString
         #expect(url.hasPrefix("\(MyAnimeList.authBase)/authorize?response_type=code&client_id=\(MyAnimeList.clientID)&code_challenge="))
         #expect(url.contains("code_challenge_method=plain") && url.contains("redirect_uri=reel%3A%2F%2Fmal"))
         let verifier = url.components(separatedBy: "code_challenge=")[1].components(separatedBy: "&")[0]

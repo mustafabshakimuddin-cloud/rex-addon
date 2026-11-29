@@ -4,8 +4,8 @@ import Foundation
 /// no secret; MAL allows only the `plain` challenge), coming back to `reel://mal?code=…`. Tokens
 /// last a month and are refreshed.
 enum MyAnimeList {
-    /// Reel's registered client: type "other", redirect `reel://mal`. Public, like any app's client id.
-    static let clientID = "28f8c5c33330303ec5f7489dd3c3a526"
+    /// Your own registered client (Settings): type "other", redirect `reel://mal`. Reel ships none.
+    static var clientID: String { ServiceKeys.malClientID }
     static let redirect = "reel://mal"
     static let redirectScheme = "reel"
     nonisolated(unsafe) static var authBase = "https://myanimelist.net/v1/oauth2"
@@ -26,7 +26,8 @@ enum MyAnimeList {
     }
 
     /// Starts a sign-in: the page to open.
-    static func startSignIn() -> URL {
+    static func startSignIn() throws -> URL {
+        guard !clientID.isEmpty else { throw Failure(message: "Enter your MyAnimeList client ID first.") }
         func token(_ length: Int) -> String {
             var generator = SystemRandomNumberGenerator()
             return String((0..<length).map { _ in verifierCharacters.randomElement(using: &generator)! })
@@ -37,7 +38,7 @@ enum MyAnimeList {
     }
 
     static func authorizeURL(_ pending: PendingSignIn) -> URL {
-        URL(string: "\(authBase)/authorize?response_type=code&client_id=\(clientID)&code_challenge=\(pending.verifier)" +
+        URL(string: "\(authBase)/authorize?response_type=code&client_id=\(form(clientID))&code_challenge=\(pending.verifier)" +
             "&code_challenge_method=plain&state=\(pending.state)&redirect_uri=\(form(redirect))")!
     }
 
@@ -73,7 +74,7 @@ enum MyAnimeList {
     private static func tokenRequest(_ body: String) async throws -> TrackerToken? {
         var request = URLRequest(url: try HTTP.url(authBase + "/token"))
         request.httpMethod = "POST"
-        request.httpBody = Data("client_id=\(clientID)&\(body)".utf8)
+        request.httpBody = Data("client_id=\(form(clientID))&\(body)".utf8)
         request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         let (data, response) = try await HTTP.session.data(for: request)

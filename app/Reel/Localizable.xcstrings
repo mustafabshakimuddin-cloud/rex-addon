@@ -1422,6 +1422,64 @@
         }
       }
     },
+    "AniList needs an API client of your own: open anilist.co/settings/developer, choose Create New Client, give it any name, enter reel://anilist as the Redirect URL, and save. Paste its ID here; the secret isn't needed. It is kept encrypted on this device.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AniList braucht einen eigenen API-Client: öffne anilist.co/settings/developer, wähle „Create New Client“, gib einen beliebigen Namen ein, trage reel://anilist als Redirect URL ein und speichere. Füge hier die ID ein; das Secret wird nicht gebraucht. Sie wird verschlüsselt auf diesem Gerät gespeichert."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AniList necesita un cliente de API propio: abre anilist.co/settings/developer, elige Create New Client, ponle cualquier nombre, escribe reel://anilist como Redirect URL y guarda. Pega aquí su ID; no hace falta el secreto. Se guarda cifrado en este dispositivo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AniList a besoin de ton propre client API : ouvre anilist.co/settings/developer, choisis Create New Client, donne-lui un nom, saisis reel://anilist comme Redirect URL et enregistre. Colle ici son ID ; le secret n'est pas nécessaire. Il est gardé chiffré sur cet appareil."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AniList 需要你自己的 API 客户端：打开 anilist.co/settings/developer，选择 Create New Client，随意命名，将 Redirect URL 填为 reel://anilist 并保存。把它的 ID 粘贴到这里；不需要密钥。它加密保存在此设备上。"
+          }
+        }
+      }
+    },
+    "AniList needs an API client of your own: open anilist.co/settings/developer, choose Create New Client, give it any name, enter reel://anilist as the Redirect URL, and save. Paste its ID here; the secret isn't needed. It is kept in this device's Keychain.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AniList braucht einen eigenen API-Client: öffne anilist.co/settings/developer, wähle „Create New Client“, gib einen beliebigen Namen ein, trage reel://anilist als Redirect URL ein und speichere. Füge hier die ID ein; das Secret wird nicht gebraucht. Sie wird im Schlüsselbund dieses Geräts gespeichert."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AniList necesita un cliente de API propio: abre anilist.co/settings/developer, elige Create New Client, ponle cualquier nombre, escribe reel://anilist como Redirect URL y guarda. Pega aquí su ID; no hace falta el secreto. Se guarda en el llavero de este dispositivo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AniList a besoin de ton propre client API : ouvre anilist.co/settings/developer, choisis Create New Client, donne-lui un nom, saisis reel://anilist comme Redirect URL et enregistre. Colle ici son ID ; le secret n'est pas nécessaire. Il est gardé dans le trousseau de cet appareil."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AniList 需要你自己的 API 客户端：打开 anilist.co/settings/developer，选择 Create New Client，随意命名，将 Redirect URL 填为 reel://anilist 并保存。把它的 ID 粘贴到这里；不需要密钥。它保存在此设备的钥匙串中。"
+          }
+        }
+      }
+    },
     "Animation": {
       "extractionState": "manual",
       "localizations": {
@@ -3771,6 +3829,35 @@
         }
       }
     },
+    "Create a MyAnimeList API Client": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MyAnimeList-API-Client erstellen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Crear un cliente de API de MyAnimeList"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Créer un client API MyAnimeList"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "创建 MyAnimeList API 客户端"
+          }
+        }
+      }
+    },
     "Create a Trakt API App": {
       "extractionState": "manual",
       "localizations": {
@@ -3796,6 +3883,35 @@
           "stringUnit": {
             "state": "translated",
             "value": "创建 Trakt API 应用"
+          }
+        }
+      }
+    },
+    "Create an AniList API Client": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AniList-API-Client erstellen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Crear un cliente de API de AniList"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Créer un client API AniList"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "创建 AniList API 客户端"
           }
         }
       }
@@ -8262,6 +8378,64 @@
           "stringUnit": {
             "state": "translated",
             "value": "MyAnimeList 未能连接"
+          }
+        }
+      }
+    },
+    "MyAnimeList needs an API client of your own: open myanimelist.net/apiconfig, choose Create ID, set App Type to \"other\" and the App Redirect URL to reel://mal, and save. Paste its Client ID here; no secret is needed. It is kept encrypted on this device.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MyAnimeList braucht einen eigenen API-Client: öffne myanimelist.net/apiconfig, wähle „Create ID“, setze App Type auf „other“ und die App Redirect URL auf reel://mal und speichere. Füge hier die Client ID ein; ein Secret wird nicht gebraucht. Sie wird verschlüsselt auf diesem Gerät gespeichert."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MyAnimeList necesita un cliente de API propio: abre myanimelist.net/apiconfig, elige Create ID, pon App Type en \"other\" y App Redirect URL en reel://mal, y guarda. Pega aquí su Client ID; no hace falta un secreto. Se guarda cifrado en este dispositivo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MyAnimeList a besoin de ton propre client API : ouvre myanimelist.net/apiconfig, choisis Create ID, règle App Type sur « other » et App Redirect URL sur reel://mal, puis enregistre. Colle ici son Client ID ; aucun secret n'est nécessaire. Il est gardé chiffré sur cet appareil."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MyAnimeList 需要你自己的 API 客户端：打开 myanimelist.net/apiconfig，选择 Create ID，将 App Type 设为“other”，App Redirect URL 设为 reel://mal 并保存。把它的 Client ID 粘贴到这里；不需要密钥。它加密保存在此设备上。"
+          }
+        }
+      }
+    },
+    "MyAnimeList needs an API client of your own: open myanimelist.net/apiconfig, choose Create ID, set App Type to \"other\" and the App Redirect URL to reel://mal, and save. Paste its Client ID here; no secret is needed. It is kept in this device's Keychain.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MyAnimeList braucht einen eigenen API-Client: öffne myanimelist.net/apiconfig, wähle „Create ID“, setze App Type auf „other“ und die App Redirect URL auf reel://mal und speichere. Füge hier die Client ID ein; ein Secret wird nicht gebraucht. Sie wird im Schlüsselbund dieses Geräts gespeichert."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MyAnimeList necesita un cliente de API propio: abre myanimelist.net/apiconfig, elige Create ID, pon App Type en \"other\" y App Redirect URL en reel://mal, y guarda. Pega aquí su Client ID; no hace falta un secreto. Se guarda en el llavero de este dispositivo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MyAnimeList a besoin de ton propre client API : ouvre myanimelist.net/apiconfig, choisis Create ID, règle App Type sur « other » et App Redirect URL sur reel://mal, puis enregistre. Colle ici son Client ID ; aucun secret n'est nécessaire. Il est gardé dans le trousseau de cet appareil."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MyAnimeList 需要你自己的 API 客户端：打开 myanimelist.net/apiconfig，选择 Create ID，将 App Type 设为“other”，App Redirect URL 设为 reel://mal 并保存。把它的 Client ID 粘贴到这里；不需要密钥。它保存在此设备的钥匙串中。"
           }
         }
       }
@@ -17662,6 +17836,35 @@
         }
       }
     },
+    "Your AniList API Client": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dein AniList-API-Client"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tu cliente de API de AniList"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ton client API AniList"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你的 AniList API 客户端"
+          }
+        }
+      }
+    },
     "Your Genres": {
       "extractionState": "manual",
       "localizations": {
@@ -17716,6 +17919,35 @@
           "stringUnit": {
             "state": "translated",
             "value": "你的 Kitsu 账户"
+          }
+        }
+      }
+    },
+    "Your MyAnimeList API Client": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dein MyAnimeList-API-Client"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tu cliente de API de MyAnimeList"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ton client API MyAnimeList"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你的 MyAnimeList API 客户端"
           }
         }
       }
