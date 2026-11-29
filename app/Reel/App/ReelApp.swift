@@ -104,6 +104,11 @@ final class AppStores {
         let labels = AnimeLabelLookup { learned in library.learnAnime(learned) }
         animeLabels = labels
         library.onUnknownAnime = { [weak labels] ids in labels?.request(ids) }
+        // A release fetched while the waiting screen was away: say so; Play now finds it cached.
+        let readyAlerts = alerts
+        playback.onFetchReady = { target in
+            readyAlerts.post("Ready to play", message: String(format: "%@ is on Real-Debrid now. Press Play.".localized, target.displayTitle), level: .success)
+        }
         let alerts = alerts
         let settings = settings
         let activities = downloadActivities

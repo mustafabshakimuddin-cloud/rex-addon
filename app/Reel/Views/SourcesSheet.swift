@@ -62,6 +62,8 @@ struct SourcesSheet: View {
     @Environment(DownloadStore.self) private var downloads
     @Environment(\.dismiss) private var dismiss
     @State private var model = SourcesModel()
+    /// In Anime Mode, anime lists releases Real-Debrid hasn't cached yet too.
+    private var animeQuery: SourceQuery { PlaybackCenter.sourceQuery(for: target, settings: settings, library: library) }
     @State private var quality = "All"
     @State private var order: Order = .best
     @State private var text = ""
@@ -150,7 +152,7 @@ struct SourcesSheet: View {
                     ProgressView("Searching sources…").frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else if let error = model.error, model.sources.isEmpty {
                     StateMessage(title: "Couldn't load sources", message: error, actionTitle: "Retry") {
-                        Task { await model.load(target, playback: playback, query: settings.sourceQuery, refresh: true) }
+                        Task { await model.load(target, playback: playback, query: animeQuery, refresh: true) }
                     }
                 } else if model.sources.isEmpty {
                     StateMessage(title: "No sources", message: "Nothing was found with your current filters and addons.", systemImage: "tray")
@@ -178,9 +180,9 @@ struct SourcesSheet: View {
             }
             #endif
         }
-        .task { await model.load(target, playback: playback, query: settings.sourceQuery) }
+        .task { await model.load(target, playback: playback, query: animeQuery) }
         // Rules changed from the sheet's own Pick Rules page: search again with them.
-        .onChange(of: settings.sourceQuery) { _, query in
+        .onChange(of: animeQuery) { _, query in
             Task { await model.load(target, playback: playback, query: query) }
         }
         .onChange(of: settings.sourcePreferences) { _, _ in model.invalidateRanking() }
@@ -266,7 +268,7 @@ struct SourcesSheet: View {
                 Button("Check Top 5 Formats", systemImage: "checkmark.seal") { checkTop() }
             }
             Button("Refresh", systemImage: "arrow.clockwise") {
-                Task { await model.load(target, playback: playback, query: settings.sourceQuery, refresh: true) }
+                Task { await model.load(target, playback: playback, query: animeQuery, refresh: true) }
             }
         } label: {
             Label("Sort and filter", systemImage: "line.3.horizontal.decrease")
@@ -312,7 +314,7 @@ struct SourcesSheet: View {
         }
         .groupedList()
         .clearListBackground()
-        .refreshable { await model.load(target, playback: playback, query: settings.sourceQuery, refresh: true) }
+        .refreshable { await model.load(target, playback: playback, query: animeQuery, refresh: true) }
     }
 
     private func sourceButton(_ source: StreamSource) -> some View {

@@ -189,6 +189,12 @@ struct RootView: View {
         .environment(\.cardScale, settings.posterSize.scale)
         .environment(\.showsRatings, settings.showRatings)
         .overlay(alignment: .bottom) { preparingHUD }
+        // A release Real-Debrid is still fetching: Reel's own waiting screen, until "Play when ready".
+        .overlay {
+            if let fetching = playback.fetching, !fetching.hidden, playback.session == nil {
+                FetchingView(fetching: fetching).transition(.opacity)
+            }
+        }
         .overlay(alignment: .top) { AlertToast() }
         // Five tabs fit an iPhone tab bar without a "More" tab; Settings is a gear and a sheet
         // (full screen on Apple TV, whose sheets are a narrow panel in the middle of the TV).

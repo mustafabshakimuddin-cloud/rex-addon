@@ -361,11 +361,14 @@ struct SourceQuery: Sendable, Equatable {
     /// A second debrid service, searched alongside the first; its releases fill in what the first
     /// hasn't cached.
     var secondary: TorrentioConfig?
+    /// Releases the debrid service hasn't cached are listed too (Anime Mode); those no one shares are left out.
+    var includesUncached = false
 
-    init(torrentio: TorrentioConfig, addons: [StreamAddon], secondary: TorrentioConfig? = nil) {
+    init(torrentio: TorrentioConfig, addons: [StreamAddon], secondary: TorrentioConfig? = nil, includesUncached: Bool = false) {
         self.torrentio = torrentio
         self.addons = addons
         self.secondary = secondary
+        self.includesUncached = includesUncached
     }
 }
 
@@ -415,6 +418,7 @@ enum SourceFinder {
         if results.isEmpty, let firstError { throw firstError }
         // Releases from adult-only trackers or named as hentai never reach the list, whatever the title.
         return merge(results.keys.sorted().compactMap { results[$0] }).filter { passes($0, query.torrentio) && !ContentPolicy.isAdultRelease($0) }
+            .filter { !query.includesUncached || $0.isCached || ($0.seeders ?? 1) > 0 }
     }
 
     /// Torrentio applies the quality, size and cache filters itself; other addons know nothing of

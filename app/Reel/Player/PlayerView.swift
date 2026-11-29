@@ -76,6 +76,12 @@ struct PlayerView: View {
             scrobble(playing ? .start : .pause)
         }
         .onChange(of: model.state) { _, state in if state == .ended { ended() } }
+        // Anime Mode: halfway through, the next episode is fetched ahead if nothing is cached.
+        .onChange(of: model.duration > 0 && model.currentTime / model.duration >= 0.5) { _, halfway in
+            if halfway, let nextEpisode {
+                playback.prepareAhead(PlaybackTarget(item: session.target.item, episode: nextEpisode), settings: settings, library: library)
+            }
+        }
         .onChange(of: model.hasFirstFrame) { _, ready in if ready { started() } }
         .onChange(of: model.errorMessage) { _, message in if let message { failed(message) } }
         .onChange(of: model.stallCount) { _, _ in playback.playerStalled(session) }

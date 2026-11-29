@@ -205,6 +205,8 @@ enum SourceRanker {
         let sorted = keys.sorted { a, b in
             if a.failed != b.failed { return !a.failed }
             if a.cached != b.cached { return a.cached }
+            // A release the debrid service would fetch first finishes sooner with more people sharing it.
+            if !a.cached, (a.source.seeders ?? 0) != (b.source.seeders ?? 0) { return (a.source.seeders ?? 0) > (b.source.seeders ?? 0) }
             if a.sameGroup != b.sameGroup { return a.sameGroup }
             if a.quality != b.quality { return a.quality < b.quality }
             if a.preference != b.preference { return a.preference > b.preference }
