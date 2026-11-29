@@ -794,3 +794,46 @@ watch? Films and series / Anime / Both"). With it on:
 - **Tracker status.** Watching, Planning and Completed come from AniList itself once tracker sync
   is in (Phase 4). Until then they come from what was watched on this device.
 - **Releases that aren't cached yet.** The waiting screen and Real-Debrid handling are Phase 3b.
+
+---
+
+## 13. Phase 3b status (2026-11-29): releases that aren't cached yet
+
+These steps apply in **Anime Mode**, with **Real-Debrid**, on both platforms:
+
+- **Uncached releases are listed.** For anime, Torrentio is asked without
+  `debridoptions=nodownloadlinks`, so releases Real-Debrid hasn't cached appear in Play and the
+  Sources list. Releases nobody is sharing (0 seeders) are dropped. Ranking puts instant releases
+  first, then the rest by seeders.
+- **Play with nothing instant**: Reel drives Real-Debrid's API itself, replacing Torrentio's
+  "downloading" clip. `DebridFetch` (Apple `Services/DebridFetch.swift`, Android
+  `core/DebridFetch.kt`) runs these steps:
+  1. **Reuses** a copy already in the account, if it has the right file selected (or none yet).
+  2. Otherwise **adds** the magnet, and records it as added by Reel.
+  3. **Selects only the episode's file**: by the addon's file name, else Torrentio's index + 1,
+     else the episode number in a batch's file names, else the largest video.
+  4. **Polls** the torrent's status and progress every 2.5 seconds.
+  5. **Unrestricts** the link once the status reads `downloaded`, and plays it.
+- **The waiting screen** shows the episode still, a progress ring, speed and sharers, and the
+  release name. Its buttons are **Play When Ready** (the fetch carries on and an alert says when
+  it's done), **Try Another Source** and **Cancel**.
+- **Failover.** After 3 minutes without progress, or on `magnet_error`, `error`, `virus` or
+  `dead`, the release is removed (only if Reel added it) and the next is tried, up to 3, with a
+  note on the screen.
+- **Prepare ahead.** Halfway through an episode, the next one's best release is fetched quietly
+  if nothing is cached, with no more than 2 at once.
+
+**Tests:**
+
+- Android: 104 tests, including fetch steps, reuse, re-adding when a different file was
+  selected, stalls, error statuses, never deleting the user's torrents, file choice, the
+  Anime Mode query and ranking.
+- Swift: 48 Linux tests, with the same fetch cases.
+
+**Not done yet:**
+
+- **AllDebrid, Premiumize and TorBox** still keep cached-only behaviour.
+- **Background notifications** for *Play When Ready*: the alert is in-app only, so an
+  iOS/Android notification after leaving the app is still to do.
+- **Timings on a real account.** The poll interval and the stall limit should be checked against
+  real Real-Debrid fetches.
