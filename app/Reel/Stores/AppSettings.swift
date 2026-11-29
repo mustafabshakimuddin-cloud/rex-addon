@@ -131,6 +131,8 @@ final class AppSettings {
     /// Anime Mode's Home: its own order and hidden sections.
     /// Anime is also sent to Trakt (scrobbles, watched marks, My List); off leaves anime to AniList.
     var animeToTrakt: Bool { didSet { defaults.set(animeToTrakt, forKey: Keys.animeToTrakt) } }
+    /// Anime with Japanese audio and subtitles, or an English dub: tracks and release ranking follow it.
+    var animeAudio: AnimeAudio { didSet { defaults.set(animeAudio.rawValue, forKey: Keys.animeAudio) } }
     var animeHomeOrder: [AnimeHomeSection] { didSet { defaults.set(animeHomeOrder.map(\.rawValue), forKey: Keys.animeHomeOrder) } }
     var animeHomeHidden: Set<AnimeHomeSection> { didSet { defaults.set(animeHomeHidden.map(\.rawValue), forKey: Keys.animeHomeHidden) } }
 
@@ -212,6 +214,7 @@ final class AppSettings {
         }
         homeHidden = hidden
         animeToTrakt = defaults.object(forKey: Keys.animeToTrakt) as? Bool ?? true
+        animeAudio = AnimeAudio(rawValue: defaults.string(forKey: Keys.animeAudio) ?? "") ?? .sub
         let savedAnime = (defaults.stringArray(forKey: Keys.animeHomeOrder) ?? []).compactMap(AnimeHomeSection.init(rawValue:))
         animeHomeOrder = savedAnime + AnimeHomeSection.allCases.filter { !savedAnime.contains($0) }
         animeHomeHidden = Set((defaults.stringArray(forKey: Keys.animeHomeHidden) ?? []).compactMap(AnimeHomeSection.init(rawValue:)))
@@ -259,6 +262,13 @@ final class AppSettings {
         SourcePreferences(hdr: preferHDR, dolbyVision: preferDolbyVision, atmos: preferAtmos, remux: preferRemux,
                           groups: preferredGroups, audioLanguage: preferAudioLanguageReleases ? preferredAudioLanguage : "",
                           matchDevice: matchDevice, device: Self.deviceSupport)
+    }
+
+    /// The same, with the anime audio preference for an anime title.
+    func sourcePreferences(anime: Bool) -> SourcePreferences {
+        var preferences = sourcePreferences
+        preferences.animeAudio = anime ? animeAudio : nil
+        return preferences
     }
 
     /// What this device's screen and chip can do, read once.
@@ -328,6 +338,7 @@ final class AppSettings {
         static let homeKnown = "home.known"
         static let animeHomeOrder = "anime.home.order"
         static let animeToTrakt = "anime.sendToTrakt"
+        static let animeAudio = "anime.audio"
         static let animeHomeHidden = "anime.home.hidden"
         static let setupFinished = "setup.finished"
         static let recentSearches = "search.recent"

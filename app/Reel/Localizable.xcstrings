@@ -1451,6 +1451,35 @@
         }
       }
     },
+    "Anime audio": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anime-Ton"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Audio del anime"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Audio des anime"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "动漫音轨"
+          }
+        }
+      }
+    },
     "Anime comes from AniList, alongside films and series or on its own. You can change this any time under Settings → Content.": {
       "extractionState": "manual",
       "localizations": {
@@ -4583,6 +4612,35 @@
         }
       }
     },
+    "English dub": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Englische Synchronfassung"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Doblaje en inglés"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Doublage anglais"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "英语配音"
+          }
+        }
+      }
+    },
     "Enter this code at": {
       "extractionState": "manual",
       "localizations": {
@@ -6464,6 +6522,35 @@
           "stringUnit": {
             "state": "translated",
             "value": "已被此个人资料的内容设置隐藏。"
+          }
+        }
+      }
+    },
+    "Japanese with subtitles": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Japanisch mit Untertiteln"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Japonés con subtítulos"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Japonais sous-titré"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "日语配字幕"
           }
         }
       }

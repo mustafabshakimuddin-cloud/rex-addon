@@ -27,6 +27,8 @@ data class SourcePreferences(
     /** Skip what this device can't show or decode in hardware. */
     val matchDevice: Boolean = true,
     val device: DeviceSupport = DeviceSupport.assumeAll,
+    /** For anime only: dual-audio and dub releases first for a dub, dub-only ones last for subtitles. */
+    val animeAudio: AnimeAudio? = null,
 ) {
     /** What the screen and chip can do. */
     data class DeviceSupport(val hdr: Boolean, val dolbyVision: Boolean, val av1: Boolean) {
@@ -44,6 +46,13 @@ data class SourcePreferences(
         val group = source.releaseGroup
         if (group != null && groups.any { it.equals(group, ignoreCase = true) }) score += 4
         if (audioLanguage.isNotEmpty() && mentions(audioLanguage, source)) score += 2
+        if (animeAudio != null) {
+            val release = AnimeRelease.parse(source.release, source.file)
+            when (animeAudio) {
+                AnimeAudio.DUB -> if (release.audio != null) score += 3
+                AnimeAudio.SUB -> if (release.audio == AnimeRelease.Audio.DUB) score -= 3
+            }
+        }
         if (matchDevice) {
             // A Dolby Vision-only file (profile 5) shows wrong colours where DV isn't supported;
             // HDR on an SDR screen is tone-mapped and loses the point of the bigger file.

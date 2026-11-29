@@ -145,7 +145,7 @@ final class PlaybackCenter {
         let query = settings.sourceQuery
         let prepare = prepare ?? settings.prepareAhead
         let account = settings.torrentio.accountFingerprint
-        let preferences = settings.sourcePreferences
+        let preferences = settings.sourcePreferences(anime: AnimeCatalog.anilistID(target.item) != nil)
         prefetchTasks[target.videoID]?.cancel()
         prefetchTasks[target.videoID] = Task { [weak self] in
             if !immediately { try? await Task.sleep(nanoseconds: 1_000_000_000) }
@@ -276,7 +276,7 @@ final class PlaybackCenter {
         errorMessage = nil
         let query = Self.sourceQuery(for: target, settings: settings, library: library)
         let account = settings.torrentio.accountFingerprint
-        let preferences = settings.sourcePreferences
+        let preferences = settings.sourcePreferences(anime: library.isAnimeTitle(target.item))
         let api = RealDebridTorrents(key: settings.debridKey.trimmingCharacters(in: .whitespacesAndNewlines))
         let fetchable = { (candidate: StreamSource) in Self.canFetch(candidate, settings: settings) }
         work = Task { [weak self] in

@@ -249,6 +249,8 @@ fun SettingsScreen() {
             FormSection("Player", "The audio language is chosen as the stream opens, so the right track starts straight away. Missing subtitles come from OpenSubtitles. Night mode narrows the gap between whispers and explosions; the dialogue boost raises speech; lifting quiet films evens out releases mixed low.") {
                 PickerRow("Audio language", settings.preferredAudioLanguage, Languages.options.map { it.first }, { code -> Languages.options.first { it.first == code }.second.tr() }) { settings.preferredAudioLanguage = it }
                 FormDivider()
+                PickerRow("Anime audio", settings.animeAudio, community.reel.core.AnimeAudio.entries.toList(), { it.title.tr() }) { settings.animeAudio = it }
+                FormDivider()
                 ToggleRow("Turn on subtitles automatically", settings.autoplaySubtitles) { settings.autoplaySubtitles = it }
                 FormDivider()
                 PickerRow("Subtitle language", settings.preferredSubtitleLanguage, Languages.options.map { it.first }.filter { it.isNotEmpty() },

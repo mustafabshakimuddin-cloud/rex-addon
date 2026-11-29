@@ -89,7 +89,8 @@ struct SourcesSheet: View {
 
     private var addons: [String] { Array(Set(model.sources.map(\.addon))).sorted() }
 
-    private var ranked: [StreamSource] { model.ranking(memory: memory, preferences: settings.sourcePreferences) }
+    private var preferences: SourcePreferences { settings.sourcePreferences(anime: library.isAnimeTitle(target.item)) }
+    private var ranked: [StreamSource] { model.ranking(memory: memory, preferences: preferences) }
 
     private var recommended: StreamSource? {
         ranked.first { $0.isCached || !settings.isDebridConfigured }
@@ -185,7 +186,7 @@ struct SourcesSheet: View {
         .onChange(of: animeQuery) { _, query in
             Task { await model.load(target, playback: playback, query: query) }
         }
-        .onChange(of: settings.sourcePreferences) { _, _ in model.invalidateRanking() }
+        .onChange(of: preferences) { _, _ in model.invalidateRanking() }
     }
 
     /// Reads the real format of the five likeliest picks, one after another.

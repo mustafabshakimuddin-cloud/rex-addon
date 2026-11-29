@@ -33,6 +33,7 @@ struct PlayerView: View {
     @State private var learnedIntro: ViewingChoice?
     /// AniSkip's openings, endings and recaps for anime, as chapters the skip logic reads.
     @State private var aniskipChapters: [ChapterInfo] = []
+    @State private var pickedAnimeSubtitle = false
     @State private var preparedNext = false
     /// Trakt has been told this play stopped: Up Next tells it before the player closes, and a
     /// second stop would be refused (409) and then recorded as an extra watch.
@@ -74,6 +75,7 @@ struct PlayerView: View {
         .onDisappear(perform: finish)
         .task { await loadNextEpisode() }
         .task(id: model.duration > 0) { await loadAniSkip() }
+        .onChange(of: model.subtitleTracks.count) { _, _ in pickAnimeSubtitle() }
         .onChange(of: model.isPlaying) { _, playing in
             if playing { scheduleHide() }
             scrobble(playing ? .start : .pause)
@@ -266,6 +268,17 @@ struct PlayerView: View {
         return (model.chapters + aniskipChapters.filter { !named.contains(ChapterKind($0.name)) }).sorted { $0.startSeconds < $1.startSeconds }
     }
 
+    /// Anime: once the tracks are known, the full subtitle track (or, with a dub, the signs-only
+    /// one), unless this series was left with a subtitle choice of its own.
+    private func pickAnimeSubtitle() {
+        guard !pickedAnimeSubtitle, !model.subtitleTracks.isEmpty, library.isAnimeTitle(session.target.item),
+              ViewingPreferences.choice(for: session.target.item.id)?.subtitleLanguage == nil else { return }
+        pickedAnimeSubtitle = true
+        let tracks = model.subtitleTracks.map { AnimeTracks.Track(key: $0.id, language: $0.language, name: $0.name, forced: $0.isForced) }
+        let key = AnimeTracks.subtitle(tracks, subtitleLanguage: settings.preferredSubtitleLanguage, audio: settings.animeAudio)
+        if key != model.activeSubtitle { model.selectSubtitle(model.subtitleTracks.first { $0.id == key }) }
+    }
+
     /// AniSkip, for anime once the file's length is known: timings are matched to it.
     private func loadAniSkip() async {
         guard model.duration > 0, library.isAnimeTitle(session.target.item),
@@ -324,10 +337,15 @@ struct PlayerView: View {
         // The way this film or series was left last time wins over the general settings.
         let choice = ViewingPreferences.choice(for: target.item.id)
         learnedIntro = choice
-        let audio = choice?.audioLanguage.map { Languages.codes(for: $0) } ?? Languages.codes(for: settings.preferredAudioLanguage)
+        // Anime: Japanese with subtitles or the English dub, unless this series was left another way.
+        let anime = library.isAnimeTitle(target.item)
+            ? AnimeTracks.languages(settings.animeAudio, subtitleLanguage: settings.preferredSubtitleLanguage) : nil
+        let audio = choice?.audioLanguage.map { Languages.codes(for: $0) } ?? anime?.audio ?? Languages.codes(for: settings.preferredAudioLanguage)
         let subtitles: [String]
         if let chosen = choice?.subtitleLanguage {
             subtitles = chosen.isEmpty ? [] : Languages.codes(for: chosen)
+        } else if let anime {
+            subtitles = anime.subtitles
         } else {
             subtitles = settings.autoplaySubtitles ? Languages.codes(for: settings.preferredSubtitleLanguage) : []
         }

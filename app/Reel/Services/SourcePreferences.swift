@@ -34,6 +34,8 @@ struct SourcePreferences: Equatable, Sendable {
     /// Skip what this device can't show or decode in hardware.
     var matchDevice = true
     var device = DeviceSupport.assumeAll
+    /// For anime only: dual-audio and dub releases first for a dub, dub-only ones last for subtitles.
+    var animeAudio: AnimeAudio?
 
     static let none = SourcePreferences(matchDevice: false)
 
@@ -55,6 +57,13 @@ struct SourcePreferences: Equatable, Sendable {
         if source.tags.contains("Remux") { score += remux.weight * 2 }
         if let group = source.releaseGroup, groups.contains(where: { $0.caseInsensitiveCompare(group) == .orderedSame }) { score += 4 }
         if !audioLanguage.isEmpty, Self.mentions(language: audioLanguage, in: source) { score += 2 }
+        if let animeAudio {
+            let audio = AnimeRelease.parse(source.release, file: source.file).audio
+            switch animeAudio {
+            case .dub: if audio != nil { score += 3 }
+            case .sub: if audio == .dub { score -= 3 }
+            }
+        }
         if matchDevice {
             // A Dolby Vision-only file (profile 5) shows wrong colours where DV isn't supported;
             // HDR on an SDR screen is tone-mapped and loses the point of the bigger file.

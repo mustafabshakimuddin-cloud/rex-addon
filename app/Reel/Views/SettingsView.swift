@@ -199,6 +199,9 @@ struct SettingsView: View {
                 Picker("Audio language", selection: Bindable(settings).preferredAudioLanguage) {
                     ForEach(Languages.options, id: \.0) { Text($0.1).tag($0.0) }
                 }
+                Picker("Anime audio", selection: Bindable(settings).animeAudio) {
+                    ForEach(AnimeAudio.allCases) { Text($0.title.localized).tag($0) }
+                }
                 Toggle("Turn on subtitles automatically", isOn: Bindable(settings).autoplaySubtitles)
                 Picker("Subtitle language", selection: Bindable(settings).preferredSubtitleLanguage) {
                     ForEach(Languages.options.filter { !$0.0.isEmpty }, id: \.0) { Text($0.1).tag($0.0) }

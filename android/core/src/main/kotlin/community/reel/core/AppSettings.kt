@@ -213,6 +213,11 @@ class AppSettings : Observed() {
     /** Anime is also sent to Trakt (scrobbles, watched marks, My List); off leaves anime to AniList. */
     var animeToTrakt by bool("anime.sendToTrakt", true)
 
+    /** Anime with Japanese audio and subtitles, or an English dub: tracks and release ranking follow it. */
+    var animeAudio: AnimeAudio
+        get() = AnimeAudio.of(defaults.string("anime.audio"))
+        set(value) { defaults.putString("anime.audio", value.raw); changed() }
+
     /** Anime Mode's Home: its own order and hidden sections. Sections added later join the end. */
     var animeHomeOrder: List<AnimeHomeSection> = run {
         val saved = (defaults.strings("anime.home.order") ?: emptyList()).mapNotNull(AnimeHomeSection::of)
@@ -262,6 +267,9 @@ class AppSettings : Observed() {
     val sourcePreferences: SourcePreferences
         get() = SourcePreferences(preferHDR, preferDolbyVision, preferAtmos, preferRemux, preferredGroups,
             if (preferAudioLanguageReleases) preferredAudioLanguage else "", matchDevice, Platform.device)
+
+    /** The same, with the anime audio preference for an anime title. */
+    fun sourcePreferences(anime: Boolean): SourcePreferences = sourcePreferences.copy(animeAudio = if (anime) animeAudio else null)
 
     /** The rules for a download: the same as streaming, with its own size ceiling when one is set. */
     val downloadQuery: SourceQuery

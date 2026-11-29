@@ -150,7 +150,8 @@ fun SourcesSheet(target: PlaybackTarget) {
     val query = community.reel.core.PlaybackCenter.sourceQuery(target, settings, stores.library)
     LaunchedEffect(target.videoID, query) { model.load(target, playback, query) }
 
-    val ranked = remember(model.sources, settings.sourcePreferences, memory.records) { SourceRanker.rank(model.sources, memory, preferences = settings.sourcePreferences) }
+    val preferences = settings.sourcePreferences(stores.library.isAnimeTitle(target.item))
+    val ranked = remember(model.sources, preferences, memory.records) { SourceRanker.rank(model.sources, memory, preferences = preferences) }
     val recommended = ranked.firstOrNull { it.isCached || !settings.isDebridConfigured }
     val present = model.sources.map { it.quality }.toSet()
     val qualities = listOf("All") + (StreamSource.QUALITY_ORDER + "Other").filter { it in present } + (present - (StreamSource.QUALITY_ORDER + "Other").toSet()).sorted()

@@ -160,7 +160,7 @@ class PlaybackCenter(val memory: SourceMemory, val downloads: DownloadStore) : O
         val query = settings.sourceQuery
         val shouldPrepare = prepare ?: settings.prepareAhead
         val account = settings.torrentio.accountFingerprint
-        val preferences = settings.sourcePreferences
+        val preferences = settings.sourcePreferences(AnimeCatalog.anilistID(target.item) != null)
         prefetchJobs.remove(target.videoID)?.cancel()
         prefetchJobs[target.videoID] = scope.launch {
             if (!immediately) delay(1000)
@@ -278,7 +278,7 @@ class PlaybackCenter(val memory: SourceMemory, val downloads: DownloadStore) : O
         errorMessage = null
         val query = sourceQuery(target, settings, library)
         val account = settings.torrentio.accountFingerprint
-        val preferences = settings.sourcePreferences
+        val preferences = settings.sourcePreferences(library.isAnimeTitle(target.item))
         val api = RealDebridTorrents(settings.debridKey)
         val fetchable = { candidate: StreamSource -> canFetch(candidate, settings) }
         work = scope.launch {

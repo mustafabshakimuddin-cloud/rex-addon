@@ -226,9 +226,11 @@ fun PlayerScreen(session: PlayerSession) {
         val target = session.target
         val choice = ViewingPreferences.choice(target.item.id)
         learnedIntro = choice
-        val audio = choice?.audioLanguage?.let { Languages.codes(it) } ?: Languages.codes(settings.preferredAudioLanguage)
+        // Anime: Japanese with subtitles or the English dub, unless this series was left another way.
+        val anime = if (library.isAnimeTitle(target.item)) community.reel.core.AnimeTracks.languages(settings.animeAudio, settings.preferredSubtitleLanguage) else null
+        val audio = choice?.audioLanguage?.let { Languages.codes(it) } ?: anime?.first ?: Languages.codes(settings.preferredAudioLanguage)
         val subtitles = choice?.subtitleLanguage?.let { if (it.isEmpty()) emptyList() else Languages.codes(it) }
-            ?: if (settings.autoplaySubtitles) Languages.codes(settings.preferredSubtitleLanguage) else emptyList()
+            ?: anime?.second ?: if (settings.autoplaySubtitles) Languages.codes(settings.preferredSubtitleLanguage) else emptyList()
         choice?.let {
             model.fillsScreen = it.fillsScreen
             if (it.subtitleDelay != 0.0) model.changeSubtitleDelay(it.subtitleDelay)
@@ -320,6 +322,16 @@ fun PlayerScreen(session: PlayerSession) {
     }
     // A video paused in the background comes back paused; the controls show again.
     LifecycleResumeEffect(Unit) { controlsVisible = true; scheduleHide(); onPauseOrDispose { if (!PipState.active && !television) model.player.pause() } }
+    // Anime: once the tracks are known, the full subtitle track (or, with a dub, the signs-only one).
+    var pickedAnimeSubtitle by remember(session.id) { mutableStateOf(false) }
+    LaunchedEffect(session.id, model.subtitleTracks.size) {
+        if (pickedAnimeSubtitle || model.subtitleTracks.isEmpty() || !library.isAnimeTitle(session.target.item)) return@LaunchedEffect
+        if (ViewingPreferences.choice(session.target.item.id)?.subtitleLanguage != null) return@LaunchedEffect
+        pickedAnimeSubtitle = true
+        val tracks = model.subtitleTracks.filter { !it.isExternal }.map { community.reel.core.AnimeTracks.Track(it.id, it.language, it.name, it.isForced) }
+        val key = community.reel.core.AnimeTracks.subtitle(tracks, settings.preferredSubtitleLanguage, settings.animeAudio)
+        if (key != model.activeSubtitle) model.selectSubtitle(model.subtitleTracks.firstOrNull { it.id == key })
+    }
     // Openings, endings and recaps: the file's named chapters, then AniSkip for anime.
     var aniskip by remember(session.target.videoID) { mutableStateOf(emptyList<community.reel.core.SkipSegment>()) }
     val durationKnown = model.duration > 0
