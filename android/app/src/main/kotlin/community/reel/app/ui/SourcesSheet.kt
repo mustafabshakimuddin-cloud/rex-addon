@@ -146,7 +146,8 @@ fun SourcesSheet(target: PlaybackTarget) {
     var addon by remember { mutableStateOf<String?>(null) }
     var menu by remember { mutableStateOf(false) }
 
-    val query = settings.sourceQuery
+    // In Anime Mode, anime lists releases Real-Debrid hasn't cached yet too.
+    val query = community.reel.core.PlaybackCenter.sourceQuery(target, settings, stores.library)
     LaunchedEffect(target.videoID, query) { model.load(target, playback, query) }
 
     val ranked = remember(model.sources, settings.sourcePreferences, memory.records) { SourceRanker.rank(model.sources, memory, preferences = settings.sourcePreferences) }
@@ -212,7 +213,7 @@ fun SourcesSheet(target: PlaybackTarget) {
                             for (source in ranked.filter { it.isCached && memory.verification(it) == null }.take(5)) model.verify(source, playback, settings)
                         }
                     }
-                    MenuItem("Refresh", Icons.Rounded.Refresh) { menu = false; scope.launch { model.load(target, playback, settings.sourceQuery, refresh = true) } }
+                    MenuItem("Refresh", Icons.Rounded.Refresh) { menu = false; scope.launch { model.load(target, playback, query, refresh = true) } }
                 }
             }
         }
@@ -228,7 +229,7 @@ fun SourcesSheet(target: PlaybackTarget) {
                 }
             }
             model.error != null && model.sources.isEmpty() -> StateMessage("Couldn't load sources", model.error ?: "", actionTitle = "Retry") {
-                scope.launch { model.load(target, playback, settings.sourceQuery, refresh = true) }
+                scope.launch { model.load(target, playback, query, refresh = true) }
             }
             model.sources.isEmpty() -> StateMessage("No sources", "Nothing was found with your current filters and addons.", icon = Icons.Rounded.Inbox)
             else -> LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 40.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {

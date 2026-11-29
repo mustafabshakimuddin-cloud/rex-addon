@@ -57,6 +57,26 @@ class PlaybackCenter(val memory: SourceMemory, val downloads: DownloadStore) : O
     /** Whether the source picked from that list should start over rather than resume. */
     var chooseFromStart = false; private set
 
+    /** A release Real-Debrid is fetching before it can play: what the waiting screen shows. */
+    data class Fetching(
+        val target: PlaybackTarget,
+        val source: StreamSource,
+        val state: DebridFetch.State,
+        /** "Play when ready": the screen is gone, the fetch carries on, and an alert says when it's done. */
+        val hidden: Boolean = false,
+        /** Shown when a release stalled or failed and the next one is being tried. */
+        val notice: String? = null,
+    )
+
+    var fetching: Fetching? = null
+        set(value) { field = value; changed() }
+    private var fetchJob: Job? = null
+    private var currentFetch: DebridFetch? = null
+    /** Episodes being prepared ahead, by video id: at most two at once. */
+    private val preparing2 = mutableMapOf<String, Job>()
+    /** Told when a fetch the user stepped away from is ready (title, playable target). */
+    var onFetchReady: ((PlaybackTarget) -> Unit)? = null
+
     /** Fetches the first bytes of a likely pick, so Play starts at once. The player supplies it. */
     var prewarm: (suspend (String) -> Unit)? = null
     /** Opens a file and reads its real format. The player supplies it. */
@@ -73,6 +93,21 @@ class PlaybackCenter(val memory: SourceMemory, val downloads: DownloadStore) : O
 
     companion object {
         private const val MAX_ATTEMPTS = 3
+        private const val MAX_PREPARING = 2
+
+        /** Whether a release can be fetched through the debrid service's own API (Real-Debrid, for now). */
+        fun canFetch(source: StreamSource, settings: AppSettings): Boolean =
+            !source.isCached && source.infoHash != null && settings.debridService == DebridService.REALDEBRID && settings.debridKey.isNotBlank()
+
+        /**
+         * What a title's sources are searched with. In Anime Mode, anime lists releases that aren't
+         * cached yet too (with Real-Debrid, which Reel can drive itself), leaving out ones no one shares.
+         */
+        fun sourceQuery(target: PlaybackTarget, settings: AppSettings, library: Library): SourceQuery {
+            val query = settings.sourceQuery
+            val anime = library.animeOnly && library.isAnimeTitle(target.item) && settings.debridService == DebridService.REALDEBRID
+            return if (anime) query.copy(torrentio = query.torrentio.copy(cachedOnly = false), includesUncached = true) else query
+        }
         private val SOURCE_LIFETIME = Duration.ofMinutes(10)
         private val RESOLVED_LIFETIME = Duration.ofMinutes(30)
     }
@@ -241,16 +276,25 @@ class PlaybackCenter(val memory: SourceMemory, val downloads: DownloadStore) : O
         work?.cancel()
         setPreparing(target)
         errorMessage = null
-        val query = settings.sourceQuery
+        val query = sourceQuery(target, settings, library)
         val account = settings.torrentio.accountFingerprint
         val preferences = settings.sourcePreferences
+        val api = RealDebridTorrents(settings.debridKey)
+        val fetchable = { candidate: StreamSource -> canFetch(candidate, settings) }
         work = scope.launch {
             try {
                 val candidates = if (source != null) listOf(source) else {
                     val all = sources(target, query)
                     SourceRanker.rank(all, memory, preferGroup, preferences).ifEmpty { throw NoSourcesException(any = all.isNotEmpty()) }
                 }
-                open(target, candidates, startAt, account, if (source == null) MAX_ATTEMPTS else 1, keepAlternates = source == null)
+                val first = candidates.first()
+                if (fetchable(first)) {
+                    // Nothing instant: Real-Debrid fetches the best release first, with Reel's own waiting screen.
+                    setPreparing(null)
+                    fetch(target, candidates.filter(fetchable).take(if (source == null) MAX_ATTEMPTS else 1), startAt, api)
+                } else {
+                    open(target, candidates.filterNot(fetchable), startAt, account, if (source == null) MAX_ATTEMPTS else 1, keepAlternates = source == null)
+                }
             } catch (e: CancellationException) {
                 setPreparing(null)
                 throw e
@@ -258,6 +302,85 @@ class PlaybackCenter(val memory: SourceMemory, val downloads: DownloadStore) : O
                 setPreparing(null)
                 errorMessage = PlaybackErrors.describe(e)
                 AppLog.record("Play ${target.displayTitle}", e)
+            }
+        }
+    }
+
+    /**
+     * Fetches releases in turn until one is ready, then plays it. A release that stalls or fails is
+     * removed (if Reel added it) and the next is tried, saying so on the waiting screen.
+     */
+    private suspend fun fetch(target: PlaybackTarget, candidates: List<StreamSource>, startAt: Double?, api: DebridTorrents) {
+        var notice: String? = null
+        var lastError: Throwable? = null
+        for (candidate in candidates) {
+            val job = DebridFetch(api, candidate, episode = target.episode?.number)
+            currentFetch = job
+            fetching = Fetching(target, candidate, DebridFetch.State.Adding, hidden = fetching?.hidden == true, notice = notice)
+            try {
+                val url = job.run { state -> fetching = fetching?.copy(source = candidate, state = state) ?: Fetching(target, candidate, state) }
+                val hidden = fetching?.hidden == true
+                fetching = null
+                currentFetch = null
+                if (hidden) onFetchReady?.invoke(target)
+                else session = PlayerSession(target, url, candidate.copy(cached = true, url = url), startAt)
+                return
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (HTTP.isOffline(e)) { fetching = null; throw e }
+                memory.noteFailure(candidate, e.readable())
+                AppLog.record("Fetch ${candidate.releaseGroup ?: candidate.addon}", e)
+                notice = "%s Trying the next release.".format(e.readable())
+                lastError = e
+            }
+        }
+        fetching = null
+        currentFetch = null
+        throw lastError ?: NoSourcesException(any = true)
+    }
+
+    /** "Play when ready": the waiting screen goes, the fetch carries on. */
+    fun hideFetch() { fetching = fetching?.copy(hidden = true) }
+
+    /** Stops the fetch and removes the release, if Reel added it. */
+    fun cancelFetch() {
+        val job = currentFetch
+        work?.cancel()
+        fetching = null
+        currentFetch = null
+        if (job != null) scope.launch { job.forget() }
+    }
+
+    /** Leaves this release and opens the list to pick another. */
+    fun fetchAnother() {
+        val target = fetching?.target ?: return
+        cancelFetch()
+        chooseSource(target)
+    }
+
+    /**
+     * Anime Mode: halfway through an episode, has Real-Debrid fetch the next one's best release if
+     * nothing is cached, so Up Next plays at once. Quiet, and no more than two at a time.
+     */
+    fun prepareAhead(next: PlaybackTarget, settings: AppSettings, library: Library) {
+        if (!library.animeOnly || settings.debridService != DebridService.REALDEBRID || settings.debridKey.isBlank()) return
+        if (preparing2.containsKey(next.videoID) || preparing2.values.count { it.isActive } >= MAX_PREPARING) return
+        val query = sourceQuery(next, settings, library)
+        val api = RealDebridTorrents(settings.debridKey)
+        preparing2[next.videoID] = scope.launch {
+            try {
+                val all = sources(next, query)
+                if (all.any { it.isCached }) return@launch
+                val best = SourceRanker.rank(all, memory).firstOrNull { canFetch(it, settings) } ?: return@launch
+                DebridFetch(api, best, episode = next.episode?.number, interval = 15_000).run()
+                AppLog.record("Prepare", "${next.displayTitle} is ready on Real-Debrid")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                AppLog.record("Prepare ${next.displayTitle}", e)
+            } finally {
+                preparing2.remove(next.videoID)
             }
         }
     }

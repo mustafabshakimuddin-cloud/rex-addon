@@ -165,6 +165,7 @@ fun PlayerScreen(session: PlayerSession) {
     var scrubbing by remember { mutableStateOf<Double?>(null) }
     var hideJob by remember { mutableStateOf<Job?>(null) }
     var nextEpisode by remember { mutableStateOf<Episode?>(null) }
+    var preparedAhead by remember { mutableStateOf(false) }
     var reportedStart by remember { mutableStateOf(false) }
     var handledFailure by remember { mutableStateOf(false) }
     var reconnecting by remember { mutableStateOf(false) }
@@ -234,6 +235,12 @@ fun PlayerScreen(session: PlayerSession) {
             target.episode?.thumbnail ?: target.item.poster, session.localSubtitles,
             AudioShaper.Settings(settings.nightMode, settings.dialogueBoostDB, settings.liftQuietSources)) { position, duration ->
             if (!session.isCloud) library.record(target, position, duration, live = true)
+            // Anime Mode: halfway through, the next episode is fetched ahead if nothing is cached.
+            val upcoming = nextEpisode
+            if (!preparedAhead && upcoming != null && duration > 0 && position / duration >= 0.5) {
+                preparedAhead = true
+                playback.prepareAhead(PlaybackTarget(target.item, upcoming), settings, library)
+            }
         }
         scheduleHide()
         runCatching { focus.requestFocus() }

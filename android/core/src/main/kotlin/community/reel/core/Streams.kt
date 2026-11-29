@@ -339,6 +339,8 @@ data class SourceQuery(
     val addons: List<StreamAddon>,
     /** A second debrid service, searched alongside the first; it fills in what the first lacks. */
     val secondary: TorrentioConfig? = null,
+    /** Releases the debrid service hasn't cached are listed too (Anime Mode); those no one shares are left out. */
+    val includesUncached: Boolean = false,
 )
 
 class TimeoutError : IOException("The addon took too long to answer.")
@@ -374,6 +376,7 @@ object SourceFinder {
         if (lists.isEmpty()) results.firstNotNullOfOrNull { it.exceptionOrNull() }?.let { throw it }
         // Releases from adult-only trackers or named as hentai never reach the list, whatever the title.
         merge(lists).filter { passes(it, query.torrentio) && !ContentPolicy.isAdultRelease(it) }
+            .filter { !query.includesUncached || it.isCached || (it.seeders ?: 1) > 0 }
     }
 
     private suspend fun <T> runCatchingIO(work: suspend () -> T): Result<T> = try {

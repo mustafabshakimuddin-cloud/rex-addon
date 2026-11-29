@@ -174,6 +174,8 @@ fun RootOverlays() {
         }
     }
     playback.session?.let { session -> FullScreen(dark = true) { PlayerScreen(session) } }
+    // A release Real-Debrid is still fetching: Reel's own waiting screen, until "Play when ready".
+    playback.fetching?.takeIf { !it.hidden && playback.session == null }?.let { fetching -> FullScreen(dark = true) { FetchingScreen(fetching) } }
     LaunchedEffect(playback.session) { if (playback.session == null) playback.playerDismissed() }
 
     playback.errorMessage?.let { message ->

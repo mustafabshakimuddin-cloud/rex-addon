@@ -29,6 +29,10 @@ class AppStores {
         // Anime that reaches a list through Cinemeta gets AniList's labels, so the content rules can judge it.
         val labels = AnimeLabelLookup(Platform.scope) { learned -> Platform.scope.launch(Platform.main) { library.learnAnime(learned) } }
         library.onUnknownAnime = labels::request
+        // A release fetched while the waiting screen was away: say so; Play now finds it cached.
+        playback.onFetchReady = { target ->
+            alerts.post("Ready to play", "%s is on Real-Debrid now. Press Play.".format(target.displayTitle), AppAlert.Level.SUCCESS)
+        }
         // The profile in use is settled before Trakt syncs, so its account fills its library.
         if (!profiles.current.isDefault) switchProfile(profiles.current) else applyProfile(profiles.current)
         trakt.attach(library)

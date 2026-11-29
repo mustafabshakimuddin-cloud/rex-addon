@@ -174,6 +174,8 @@ object SourceRanker {
         return keys.sortedWith(
             compareBy<Key> { it.failed }
                 .thenByDescending { it.cached }
+                // A release the debrid service would fetch first finishes sooner with more people sharing it.
+                .thenByDescending { if (it.cached) 0 else (it.source.seeders ?: 0) }
                 .thenByDescending { it.sameGroup }
                 .thenBy { it.quality }
                 .thenByDescending { it.preference }
