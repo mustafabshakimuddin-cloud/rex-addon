@@ -996,7 +996,7 @@ single use), the code exchange, saves and signing out. The same cases are in
 it's cached, ahead of any other release. Up Next's preparation does the same. Before, only
 Torrentio's binge group (the same kind of release) was preferred.
 
-**Styled subtitles (beta, off by default on both platforms): Settings → Player.**
+**Styled subtitles (beta, on by default on both platforms since 2026-11-29): Settings → Player.**
 - **Apple:**
   - The engine is opened with `preserveASSMarkup`, and its raw event lines are rebuilt into a
     script with `ASSScriptBuilder`. `swift-ass-renderer` 1.3.3 draws it through libass, in a
@@ -1014,7 +1014,7 @@ Torrentio's binge group (the same kind of release) was preferred.
     Picture keep working.
   - It is built against Media3 1.8, and compiles and packages with Reel's 1.9.4. The APK gains
     libass, about 3 MB per ABI. 0.6.0-beta01 would need Media3 1.11.
-- **Why off by default:** neither side can be checked from CI.
+- **On by default** at the owner's request. Neither side can be checked from CI, so the switch stays for turning it off.
 - **To check on a device:**
   - positioning in fit and fill;
   - fonts on Apple TV (memory);

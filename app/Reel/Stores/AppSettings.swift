@@ -216,7 +216,7 @@ final class AppSettings {
         }
         homeHidden = hidden
         animeToTrakt = defaults.object(forKey: Keys.animeToTrakt) as? Bool ?? true
-        styledSubtitles = defaults.object(forKey: Keys.styledSubtitles) as? Bool ?? false
+        styledSubtitles = defaults.object(forKey: Keys.styledSubtitles) as? Bool ?? true
         animeAudio = AnimeAudio(rawValue: defaults.string(forKey: Keys.animeAudio) ?? "") ?? .sub
         let savedAnime = (defaults.stringArray(forKey: Keys.animeHomeOrder) ?? []).compactMap(AnimeHomeSection.init(rawValue:))
         animeHomeOrder = savedAnime + AnimeHomeSection.allCases.filter { !savedAnime.contains($0) }

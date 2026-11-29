@@ -214,7 +214,7 @@ class AppSettings : Observed() {
     var animeToTrakt by bool("anime.sendToTrakt", true)
 
     /** ASS/SSA subtitles drawn with their own styles, positions, signs and fonts (libass). Beta. */
-    var styledSubtitles by bool("player.styledSubtitles", false)
+    var styledSubtitles by bool("player.styledSubtitles", true)
 
     /** Anime with Japanese audio and subtitles, or an English dub: tracks and release ranking follow it. */
     var animeAudio: AnimeAudio
