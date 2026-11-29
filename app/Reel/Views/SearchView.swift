@@ -148,8 +148,14 @@ struct SearchView: View {
             guard !Task.isCancelled else { return }
             let filter = library.contentFilter
             let animeOnly = animeMode
-            async let m = asyncResult { animeOnly ? [] : try await Cinemeta.search(text, kind: .movie) }
-            async let s = asyncResult { animeOnly ? [] : try await Cinemeta.search(text, kind: .series) }
+            async let m = asyncResult { () async throws -> [MediaItem] in
+                if animeOnly { return [] }
+                return try await Cinemeta.search(text, kind: .movie)
+            }
+            async let s = asyncResult { () async throws -> [MediaItem] in
+                if animeOnly { return [] }
+                return try await Cinemeta.search(text, kind: .series)
+            }
             async let a = asyncResult { try await AniList.search(text, filter: filter).items }
             let (movieResult, seriesResult, animeResult) = await (m, s, a)
             guard !Task.isCancelled else { return }
