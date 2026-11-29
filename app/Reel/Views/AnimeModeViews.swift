@@ -315,17 +315,6 @@ struct AnimeLibraryShelves: View {
 
     var body: some View {
         let metrics = CardMetrics(sizeClass, scale: cardScale)
-        let groups: [Shelf]
-        if anilist.isConnected {
-            let shelves = anilist.shelves(library)
-            groups = [Shelf(title: "Watching", items: shelves.watching), Shelf(title: "Planning", items: shelves.planning),
-                      Shelf(title: "Paused", items: shelves.paused), Shelf(title: "Completed", items: shelves.completed),
-                      Shelf(title: "Dropped", items: shelves.dropped)]
-        } else {
-            let shelves = library.animeShelves()
-            groups = [Shelf(title: "Watching", items: shelves.watching), Shelf(title: "Planning", items: shelves.planning),
-                      Shelf(title: "Completed", items: shelves.completed)]
-        }
         VStack(alignment: .leading, spacing: 30) {
             ForEach(groups.filter { !$0.items.isEmpty }) { shelf in
                 ShelfRow(title: shelf.title, subtitle: String(format: "%lld titles".localized, shelf.items.count), items: shelf.items) { item in
@@ -335,6 +324,19 @@ struct AnimeLibraryShelves: View {
                 }
             }
         }
+    }
+
+    /// AniList's statuses once connected; otherwise what was watched here.
+    private var groups: [Shelf] {
+        if anilist.isConnected {
+            let shelves = anilist.shelves(library)
+            return [Shelf(title: "Watching", items: shelves.watching), Shelf(title: "Planning", items: shelves.planning),
+                    Shelf(title: "Paused", items: shelves.paused), Shelf(title: "Completed", items: shelves.completed),
+                    Shelf(title: "Dropped", items: shelves.dropped)]
+        }
+        let shelves = library.animeShelves()
+        return [Shelf(title: "Watching", items: shelves.watching), Shelf(title: "Planning", items: shelves.planning),
+                Shelf(title: "Completed", items: shelves.completed)]
     }
 
     private struct Shelf: Identifiable {
