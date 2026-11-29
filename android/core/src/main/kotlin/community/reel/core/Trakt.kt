@@ -102,6 +102,8 @@ object Trakt {
     enum class ScrobbleAction(val raw: String) { START("start"), PAUSE("pause"), STOP("stop") }
 
     suspend fun scrobble(action: ScrobbleAction, target: PlaybackTarget, progress: Double, credentials: Credentials, token: Token) {
+        // Trakt knows titles by IMDb id; anime without one isn't sent.
+        val target = target.imdbForm() ?: return
         val body = JsonObject(identity(target) + ("progress" to JsonPrimitive(progress.coerceIn(0.0, 100.0))))
         post("/scrobble/${action.raw}", body, credentials, token)
     }
@@ -129,6 +131,7 @@ object Trakt {
     }
 
     suspend fun setWatchlist(item: MediaItem, included: Boolean, credentials: Credentials, token: Token) {
+        val item = item.imdbItem() ?: return
         val key = if (item.kind == MediaKind.MOVIE) "movies" else "shows"
         val body = buildJsonObject { putJsonArray(key) { add(buildJsonObject { putJsonObject("ids") { put("imdb", item.id) } }) } }
         post(if (included) "/sync/watchlist" else "/sync/watchlist/remove", body, credentials, token)
@@ -188,7 +191,7 @@ object Trakt {
         val stamp = at.toString()
         val movies = mutableListOf<JsonObject>()
         val shows = linkedMapOf<String, java.util.TreeMap<Int, MutableList<JsonObject>>>()
-        for (target in targets) {
+        for (target in targets.mapNotNull { it.imdbForm() }) {
             val episode = target.episode
             if (episode != null) {
                 val entry = buildJsonObject { put("number", episode.number); if (watched) put("watched_at", stamp) }
@@ -216,6 +219,8 @@ object Trakt {
 
     /** Rates a film or series from 1 to 10; 0 removes the rating. */
     suspend fun rate(item: MediaItem, rating: Int, credentials: Credentials, token: Token) {
+        // An AniList entry is one season or cour; Trakt rates whole series, so only IMDb titles are rated.
+        if (!item.id.startsWith("tt")) return
         val key = if (item.kind == MediaKind.MOVIE) "movies" else "shows"
         val entry = buildJsonObject { putJsonObject("ids") { put("imdb", item.id) }; if (rating > 0) put("rating", rating) }
         post(if (rating > 0) "/sync/ratings" else "/sync/ratings/remove", buildJsonObject { putJsonArray(key) { add(entry) } }, credentials, token)

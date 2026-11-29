@@ -6,6 +6,9 @@ final class DetailModel {
     var detail: MediaDetail?
     var error: String?
     var season: Int = 1
+    /// The title is known to be hentai, or NSFW for a profile that blocks it: a link or a list
+    /// that reached it before its labels were known doesn't get to show it.
+    var isBlocked = false
 
     var isLoading = false
 
@@ -13,13 +16,25 @@ final class DetailModel {
         guard detail == nil || force, !isLoading else { return }
         isLoading = true
         defer { isLoading = false }
+        if !ContentPolicy.isShown(library.annotated(item), filter: library.contentFilter) {
+            isBlocked = true
+            return
+        }
         do {
             let loaded: MediaDetail
-            do {
-                loaded = try await Cinemeta.detail(item.kind, id: item.id)
-            } catch HTTPError.status(404, _) where item.name.isEmpty {
-                // A bare link doesn't say whether it is a film or a series: try the other.
-                loaded = try await Cinemeta.detail(item.kind == .movie ? .series : .movie, id: item.id)
+            if AnimeCatalog.anilistID(item) != nil {
+                loaded = try await AnimeCatalog.detail(item, filter: library.contentFilter)
+            } else {
+                do {
+                    loaded = try await Cinemeta.detail(item.kind, id: item.id)
+                } catch HTTPError.status(404, _) where item.name.isEmpty {
+                    // A bare link doesn't say whether it is a film or a series: try the other.
+                    loaded = try await Cinemeta.detail(item.kind == .movie ? .series : .movie, id: item.id)
+                }
+            }
+            guard ContentPolicy.isShown(library.annotated(loaded.item), filter: library.contentFilter) else {
+                isBlocked = true
+                return
             }
             detail = loaded
             error = nil
@@ -54,6 +69,17 @@ struct DetailView: View {
     private var wide: Bool { width >= 700 }
 
     var body: some View {
+        if model.isBlocked {
+            StateMessage(title: "This title isn't available in Reel",
+                         message: "It's hidden by this profile's content settings.", systemImage: "eye.slash")
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(Theme.Backdrop())
+        } else {
+            page
+        }
+    }
+
+    private var page: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 26) {
                 header
@@ -64,6 +90,7 @@ struct DetailView: View {
                         episodesSection(detail)
                     }
                     if let detail = model.detail, !detail.cast.isEmpty || !detail.directors.isEmpty { castSection(detail) }
+                    if let detail = model.detail, !detail.relations.isEmpty { relationsSection(detail) }
                     if let error = model.error, model.detail == nil {
                         StateMessage(title: "Couldn't load details", message: error, actionTitle: model.isLoading ? nil : "Retry") {
                             Task { await model.load(item, library: library, force: true) }
@@ -297,7 +324,7 @@ struct DetailView: View {
                 Button { library.markUnwatched(detail.episodes, of: shown) } label: { Label("Mark All as Unwatched", systemImage: "circle") }
             }
             AddToListMenu(item: shown)
-            if trakt.isConnected {
+            if trakt.isConnected, shown.id.hasPrefix("tt") {
                 Menu {
                     ForEach((1...10).reversed(), id: \.self) { value in
                         Button("\(value) – \(Self.ratingWord(value))") { trakt.rate(shown, rating: value) }
@@ -312,7 +339,10 @@ struct DetailView: View {
             #if os(tvOS)
             Button { showingLink = true } label: { Label("Open on Your Phone", systemImage: "qrcode") }
             #else
-            if let imdb = URL(string: "https://www.imdb.com/title/\(shown.id)/") {
+            if let anilist = shown.anime?.anilistID, let page = URL(string: "https://anilist.co/anime/\(anilist)") {
+                ShareLink(item: page, subject: Text(shown.name)) { Label("Share", systemImage: "square.and.arrow.up") }
+                Link(destination: page) { Label("Open on AniList", systemImage: "arrow.up.right.square") }
+            } else if let imdb = URL(string: "https://www.imdb.com/title/\(shown.id)/") {
                 ShareLink(item: imdb, subject: Text(shown.name)) { Label("Share", systemImage: "square.and.arrow.up") }
                 Link(destination: imdb) { Label("Open in IMDb", systemImage: "arrow.up.right.square") }
             }
@@ -391,6 +421,9 @@ struct DetailView: View {
                     .onTapGesture { withAnimation(.snappy) { expandedOverview.toggle() } }
                 #endif
             }
+            if let studios = model.detail?.studios, !studios.isEmpty {
+                Text("Studio: \(studios.joined(separator: ", "))").font(.footnote).foregroundStyle(Theme.secondaryText)
+            }
             if let directors = model.detail?.directors, !directors.isEmpty {
                 Text("Directed by \(directors.joined(separator: ", "))").font(.footnote).foregroundStyle(Theme.secondaryText)
             }
@@ -450,6 +483,31 @@ struct DetailView: View {
                     }
                 }
             }
+        }
+    }
+
+    /// Anime: the prequel, sequel and side stories, each labelled with how it relates.
+    private func relationsSection(_ detail: MediaDetail) -> some View {
+        let metrics = CardMetrics(sizeClass, scale: 1)
+        return VStack(alignment: .leading, spacing: 12) {
+            Text("Related").font(.title3.bold())
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(alignment: .top, spacing: DeviceStyle.isTV ? 40 : 14) {
+                    ForEach(library.shown(detail.relations.map(\.item), hidingWatched: false)) { related in
+                        NavigationLink(value: related) {
+                            VStack(alignment: .leading, spacing: 4) {
+                                PosterCard(item: related, width: metrics.poster, mark: library.mark(for: related, downloads: downloads))
+                                Text(detail.relations.first { $0.item.id == related.id }?.title ?? "")
+                                    .font(.caption).foregroundStyle(Theme.secondaryText).lineLimit(1)
+                                    .frame(width: metrics.poster, alignment: .leading)
+                            }
+                        }
+                        .cardButton()
+                        .contextMenu { TitleContextMenu(item: related) }
+                    }
+                }
+            }
+            .scrollClipDisabled()
         }
     }
 
@@ -585,13 +643,19 @@ struct MoreLikeThis: View {
         }
         .task(id: item.id + (item.genres.first ?? "")) {
             // Trakt's "related" knows what people actually watch next; the genre list is the fallback.
-            if trakt.credentials != nil, let related = try? await trakt.related(item), related.count >= 4 {
+            if trakt.credentials != nil, item.id.hasPrefix("tt"), let related = try? await trakt.related(item), related.count >= 4 {
                 items = related.filter { $0.id != item.id }
                 fromTrakt = true
                 return
             }
             fromTrakt = false
             guard let genre = item.genres.first else { return }
+            // An AniList title's genres are AniList's: its popular anime in the same genre.
+            if AnimeCatalog.anilistID(item) != nil {
+                let found = (try? await AniList.browse(library.contentFilter, genre: genre))?.items ?? []
+                items = Array(found.filter { $0.id != item.id }.prefix(16))
+                return
+            }
             let found = (try? await Cinemeta.catalog(item.kind, .popular, genre: genre)) ?? []
             // Titles sharing a second genre too come first.
             let others = item.genres.dropFirst()

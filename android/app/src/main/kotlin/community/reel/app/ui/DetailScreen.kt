@@ -93,6 +93,9 @@ import community.reel.core.MediaKind
 import community.reel.core.PlaybackProgress
 import community.reel.core.PlaybackTarget
 import community.reel.core.TMDB
+import community.reel.core.ContentPolicy
+import community.reel.core.AniList
+import community.reel.core.AnimeCatalog
 import community.reel.core.readable
 import kotlinx.coroutines.launch
 import java.time.Instant
@@ -107,17 +110,24 @@ class DetailModel {
     var error by mutableStateOf<String?>(null)
     var season by mutableIntStateOf(1)
     var isLoading by mutableStateOf(false)
+    /**
+     * The title is known to be hentai, or NSFW for a profile that blocks it: a link or a list that
+     * reached it before its labels were known doesn't get to show it.
+     */
+    var isBlocked by mutableStateOf(false)
 
     suspend fun load(item: MediaItem, library: Library, force: Boolean = false) {
         if ((detail != null && !force) || isLoading) return
+        if (!ContentPolicy.isShown(library.annotated(item), library.contentFilter)) { isBlocked = true; return }
         isLoading = true
         try {
-            val loaded = try {
+            val loaded = if (AnimeCatalog.anilistID(item) != null) AnimeCatalog.detail(item, library.contentFilter) else try {
                 Cinemeta.detail(item.kind, item.id)
             } catch (e: HttpStatusException) {
                 // A bare link doesn't say whether it is a film or a series: try the other.
                 if (e.code == 404 && item.name.isEmpty()) Cinemeta.detail(if (item.kind == MediaKind.MOVIE) MediaKind.SERIES else MediaKind.MOVIE, item.id) else throw e
             }
+            if (!ContentPolicy.isShown(library.annotated(loaded.item), library.contentFilter)) { isBlocked = true; return }
             detail = loaded
             error = null
             library.learnEpisodes(loaded)
@@ -162,6 +172,13 @@ fun DetailScreen(item: MediaItem) {
         target?.let { playback.prefetch(it, settings) }
     }
     DisposableEffect(item.id) { onDispose { primaryTarget?.let { playback.cancelPrefetch(it) } } }
+    if (model.isBlocked) {
+        Box(Modifier.fillMaxSize().statusBarsPadding()) {
+            StateMessage("This title isn't available in Reel", "It's hidden by this profile's content settings.")
+            RoundIconButton(Icons.AutoMirrored.Rounded.ArrowBack, "Back", Modifier.padding(12.dp)) { router.back() }
+        }
+        return
+    }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val width = maxWidth
@@ -196,6 +213,9 @@ fun DetailScreen(item: MediaItem) {
                             maxLines = if (expandedOverview) Int.MAX_VALUE else 4, overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.focusCard(RoundedCornerShape(8.dp), { expandedOverview = !expandedOverview }))
                     }
+                    model.detail?.studios?.takeIf { it.isNotEmpty() }?.let {
+                        Text("Studio: %s".tr(it.joinToString(", ")), style = MaterialTheme.typography.bodySmall, color = Theme.secondaryText)
+                    }
                     model.detail?.directors?.takeIf { it.isNotEmpty() }?.let {
                         Text("Directed by %s".tr(it.joinToString(", ")), style = MaterialTheme.typography.bodySmall, color = Theme.secondaryText)
                     }
@@ -203,6 +223,7 @@ fun DetailScreen(item: MediaItem) {
                 model.detail?.let { detail ->
                     if (shown.kind == MediaKind.SERIES && detail.episodes.isNotEmpty()) EpisodesSection(shown, detail, model, wide)
                     if (detail.cast.isNotEmpty() || detail.directors.isNotEmpty()) CastSection(detail)
+                    if (detail.relations.isNotEmpty()) RelationsSection(detail)
                 }
                 val error = model.error
                 if (error != null && model.detail == null) {
@@ -304,14 +325,15 @@ private fun MoreMenu(shown: MediaItem, detail: MediaDetail?) {
                 MenuItem("Mark All as Unwatched", Icons.Rounded.RadioButtonUnchecked) { library.markUnwatched(detail.episodes, shown); open = false }
             }
             MenuItem("Add to List", Icons.AutoMirrored.Rounded.PlaylistAdd) { lists = true; open = false }
-            if (trakt.isConnected) MenuItem("Rate on Trakt", Icons.Rounded.Star) { rating = true; open = false }
+            if (trakt.isConnected && shown.id.startsWith("tt")) MenuItem("Rate on Trakt", Icons.Rounded.Star) { rating = true; open = false }
             HorizontalDivider()
-            val imdb = "https://www.imdb.com/title/${shown.id}/"
+            val anilist = shown.anime?.anilistID
+            val page = if (anilist != null) "https://anilist.co/anime/$anilist" else "https://www.imdb.com/title/${shown.id}/"
             MenuItem("Share", Icons.Rounded.Share) {
-                context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_SUBJECT, shown.name).putExtra(Intent.EXTRA_TEXT, imdb), null))
+                context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_SUBJECT, shown.name).putExtra(Intent.EXTRA_TEXT, page), null))
                 open = false
             }
-            MenuItem("Open in IMDb", Icons.AutoMirrored.Rounded.OpenInNew) { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(imdb))); open = false }
+            MenuItem(if (anilist != null) "Open on AniList" else "Open in IMDb", Icons.AutoMirrored.Rounded.OpenInNew) { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(page))); open = false }
         }
         DropdownMenu(rating, { rating = false }) {
             for (value in 10 downTo 1) DropdownMenuItem({ Text("$value – ${ratingWords[value].tr()}") }, { trakt.rate(shown, value); rating = false })
@@ -481,12 +503,17 @@ fun MoreLikeThis(item: MediaItem) {
     var fromTrakt by remember(item.id) { mutableStateOf(false) }
     LaunchedEffect(item.id + (item.genres.firstOrNull() ?: "")) {
         // Trakt's "related" knows what people actually watch next; the genre list is the fallback.
-        if (stores.trakt.credentials != null) {
+        if (stores.trakt.credentials != null && item.id.startsWith("tt")) {
             val related = runCatching { stores.trakt.related(item) }.getOrNull()
             if (related != null && related.size >= 4) { items = related.filter { it.id != item.id }; fromTrakt = true; return@LaunchedEffect }
         }
         fromTrakt = false
         val genre = item.genres.firstOrNull() ?: return@LaunchedEffect
+        // An AniList title's genres are AniList's: its popular anime in the same genre.
+        if (AnimeCatalog.anilistID(item) != null) {
+            items = runCatching { AniList.browse(stores.library.contentFilter, genre = genre).items }.getOrNull().orEmpty().filter { it.id != item.id }.take(16)
+            return@LaunchedEffect
+        }
         val found = runCatching { Cinemeta.catalog(item.kind, Cinemeta.Catalog.POPULAR, genre) }.getOrNull() ?: emptyList()
         // Titles sharing a second genre too come first.
         val others = item.genres.drop(1)
@@ -494,6 +521,26 @@ fun MoreLikeThis(item: MediaItem) {
     }
     val genre = item.genres.firstOrNull()
     if (items.isEmpty() || genre == null) return
-    ShelfRow("More Like This", items, key = { it.id }, subtitle = if (fromTrakt) "Watched alongside it on Trakt" else "Popular in %s".tr(genre),
-        onSeeAll = { router.push(Route.Grid("$genre ${item.kind.title.tr()}", item.kind, Cinemeta.Catalog.POPULAR, genre)) }) { PosterLink(it, metrics.poster) }
+    val anime = AnimeCatalog.anilistID(item) != null
+    ShelfRow("More Like This", stores.library.shown(items, false), key = { it.id }, subtitle = if (fromTrakt) "Watched alongside it on Trakt" else "Popular in %s".tr(genre),
+        onSeeAll = if (anime) null else ({ router.push(Route.Grid("$genre ${item.kind.title.tr()}", item.kind, Cinemeta.Catalog.POPULAR, genre)) })) { PosterLink(it, metrics.poster) }
+}
+
+/** Anime: the prequel, sequel and side stories, each labelled with how it relates. */
+@Composable
+private fun RelationsSection(detail: MediaDetail) {
+    val metrics = CardMetrics.current()
+    val library = Env.stores.library.observe()
+    val shown = library.shown(detail.relations.map { it.item }, false).map { it.id }.toSet()
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("Related".tr(), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            items(detail.relations.filter { it.item.id in shown }, key = { it.item.id }) { relation ->
+                Column(Modifier.width(metrics.poster), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    PosterLink(relation.item, metrics.poster)
+                    Text(relation.title.tr(), style = MaterialTheme.typography.bodySmall, color = Theme.secondaryText, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+    }
 }

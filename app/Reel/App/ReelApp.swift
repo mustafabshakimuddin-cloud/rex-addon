@@ -93,11 +93,17 @@ final class AppStores {
     let profiles = ProfileStore()
     lazy var playback = PlaybackCenter(memory: memory, downloads: downloads)
     let downloadActivities = DownloadActivities()
+    /// AniList's labels for anime that reaches a list through Cinemeta, so the content rules can judge it.
+    private(set) var animeLabels: AnimeLabelLookup?
 
     init() {
         // The profile in use is settled before Trakt syncs, so its account fills its library.
         if !profiles.current.isDefault { switchProfile(to: profiles.current) } else { library.contentFilter = profiles.current.contentFilter }
         trakt.attach(library)
+        let library = library
+        let labels = AnimeLabelLookup { learned in library.learnAnime(learned) }
+        animeLabels = labels
+        library.onUnknownAnime = { [weak labels] ids in labels?.request(ids) }
         let alerts = alerts
         let settings = settings
         let activities = downloadActivities
@@ -141,6 +147,7 @@ final class AppStores {
             AppDelegate.pendingBackgroundCompletion = nil
         }
         Task { await trakt.sync() }
+        Task { await AnimeMappingStore.shared.prepare() }
         let library = library
         downloads.pruneWatched(olderThan: settings.deleteWatchedDownloadsAfterDays) { target in
             guard let entry = library.progress(for: target), entry.isFinished else { return nil }

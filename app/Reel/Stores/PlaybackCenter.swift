@@ -69,7 +69,8 @@ final class PlaybackCenter {
     /// list opens instantly after the title page has looked once.
     func sources(for target: PlaybackTarget, query: SourceQuery, refresh: Bool = false) async throws -> [StreamSource] {
         if !refresh, let cached = cachedSources(for: target, query: query) { return cached }
-        let found = try await SourceFinder.find(kind: target.item.kind, videoID: target.videoID, query: query)
+        let lookup = target.sourceLookup
+        let found = try await SourceFinder.find(kind: lookup.kind, videoID: lookup.videoID, query: query)
         sourceCache[target.videoID] = CachedSources(query: query, sources: found, at: Date())
         if sourceCache.count > 40, let oldest = sourceCache.min(by: { $0.value.at < $1.value.at })?.key {
             sourceCache[oldest] = nil

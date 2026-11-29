@@ -117,6 +117,51 @@ object AniList {
         return results
     }
 
+    /** Everything a title page needs beyond [item]: relations, studios, trailer, runtime. */
+    data class Detail(
+        val item: MediaItem,
+        val relations: List<AnimeRelation> = emptyList(),
+        val studios: List<String> = emptyList(),
+        val trailerYouTubeID: String? = null,
+        val durationMinutes: Int? = null,
+        val startDate: Instant? = null,
+    )
+
+    /**
+     * One title in full. Its relations are filtered like any list: a sequel known to be hentai, or
+     * NSFW for a profile that blocks it, isn't offered.
+     */
+    suspend fun detail(id: Int, filter: ContentFilter): Detail? {
+        val query = "query (\$id: Int) { Media(id: \$id, type: ANIME) { $MEDIA_FIELDS duration startDate { year month day } " +
+            "trailer { id site } studios(isMain: true) { nodes { name } } " +
+            "relations { edges { relationType node { type $MEDIA_FIELDS } } } } }"
+        val json = post(query, buildJsonObject { put("id", id) })
+        return detail(json["data", "Media"].obj() ?: return null, filter)
+    }
+
+    fun detail(media: JsonObject, filter: ContentFilter): Detail? {
+        val item = item(media) ?: return null
+        val relations = media["relations", "edges"].objects().mapNotNull { edge ->
+            val node = edge["node"].obj() ?: return@mapNotNull null
+            if (node["type"].string() != null && node["type"].string() != "ANIME") return@mapNotNull null
+            val related = item(node) ?: return@mapNotNull null
+            AnimeRelation(edge["relationType"].string() ?: "OTHER", related)
+        }.filter { ContentPolicy.isShown(it.item, filter) }
+        val trailer = media["trailer"].obj()?.takeIf { it["site"].string() == "youtube" }?.get("id").string()?.trim()?.takeIf { it.isNotEmpty() }
+        val start = media["startDate"].obj()?.let { date ->
+            val year = date["year"].int() ?: return@let null
+            runCatching { java.time.LocalDate.of(year, date["month"].int() ?: 1, date["day"].int() ?: 1).atStartOfDay(java.time.ZoneOffset.UTC).toInstant() }.getOrNull()
+        }
+        return Detail(
+            item = item,
+            relations = relations,
+            studios = media["studios", "nodes"].objects().mapNotNull { it["name"].string() },
+            trailerYouTubeID = trailer,
+            durationMinutes = media["duration"].int(),
+            startDate = start,
+        )
+    }
+
     /** Episodes airing between two moments, for the timetable and New Episodes. */
     suspend fun airing(from: Instant, to: Instant, filter: ContentFilter, page: Int = 1): Pair<List<Airing>, Boolean> {
         val query = "query (\$from: Int, \$to: Int, \$page: Int) { Page(page: \$page, perPage: 50) { pageInfo { hasNextPage } " +

@@ -239,7 +239,10 @@ fun PlayerScreen(session: PlayerSession) {
         runCatching { focus.requestFocus() }
         // The next episode, and its sources looked up now so the switch at the credits is quick.
         val current = target.episode ?: return@LaunchedEffect
-        val detail = runCatching { Cinemeta.detail(community.reel.core.MediaKind.SERIES, target.item.id) }.getOrNull() ?: return@LaunchedEffect
+        val detail = runCatching {
+            if (community.reel.core.AnimeCatalog.anilistID(target.item) != null) community.reel.core.AnimeCatalog.detail(target.item, library.contentFilter)
+            else Cinemeta.detail(community.reel.core.MediaKind.SERIES, target.item.id)
+        }.getOrNull() ?: return@LaunchedEffect
         library.learnEpisodes(detail)
         val ordered = detail.episodes.filter { it.season > 0 }.sortedWith(compareBy({ it.season }, { it.number }))
         val index = ordered.indexOfFirst { it.id == current.id }

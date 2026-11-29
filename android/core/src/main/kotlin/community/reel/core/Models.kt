@@ -71,6 +71,8 @@ data class Episode(
     val overview: String? = null,
     val thumbnail: String? = null,
     val released: Date? = null,
+    /** What Torrentio and the addons are asked for, when it isn't [id]: `kitsu:41982:1` for anime. */
+    val streamID: String? = null,
 ) {
     val code: String get() = String.format(java.util.Locale.ROOT, "S%02dE%02d", season, number)
     val hasAired: Boolean get() = released?.let { !it.isAfter(now()) } ?: true
@@ -85,6 +87,10 @@ data class MediaDetail(
     val directors: List<String> = emptyList(),
     val episodes: List<Episode> = emptyList(),
     val trailerYouTubeID: String? = null,
+    /** Anime: prequels, sequels, side stories, as AniList lists them. */
+    val relations: List<AnimeRelation> = emptyList(),
+    /** Anime: the studios that made it. */
+    val studios: List<String> = emptyList(),
 ) {
     /** Regular seasons first, specials (season 0) last. */
     val seasons: List<Int>
@@ -103,6 +109,38 @@ data class PlaybackTarget(val item: MediaItem, val episode: Episode? = null) {
     val videoID: String get() = episode?.id ?: item.id
     val id: String get() = videoID
     val displayTitle: String get() = episode?.let { "${item.name} · ${it.code}" } ?: item.name
+
+    /** What to ask Torrentio and the addons for: the episode's own stream id for anime, else [videoID]. */
+    val sourceLookup: StreamLookup
+        get() {
+            episode?.streamID?.let { return StreamLookup(MediaKind.SERIES, it) }
+            if (episode == null) item.anime?.let { anime -> AnimeStreams.lookup(anime, null)?.let { return it } }
+            return StreamLookup(item.kind, videoID)
+        }
+
+    /**
+     * The same title in IMDb terms, for Trakt, which knows nothing of AniList: the title's IMDb id,
+     * and for an episode the IMDb season and number its id carries (`tt…:3:13`). `null` when there
+     * is no IMDb id to send.
+     */
+    fun imdbForm(): PlaybackTarget? {
+        if (item.id.startsWith("tt")) return this
+        val imdb = item.anime?.imdbID ?: return null
+        val shown = item.copy(id = imdb)
+        val episode = episode ?: return if (item.kind == MediaKind.MOVIE) PlaybackTarget(shown) else null
+        val parts = episode.id.split(":")
+        if (parts.size != 3 || parts[0] != imdb) return null
+        val season = parts[1].toIntOrNull() ?: return null
+        val number = parts[2].toIntOrNull() ?: return null
+        return PlaybackTarget(shown, episode.copy(season = season, number = number))
+    }
+}
+
+/** An anime related to another: a prequel, a sequel, a side story… (AniList's `relationType`). */
+@Serializable
+data class AnimeRelation(val type: String, val item: MediaItem) {
+    val title: String
+        get() = type.lowercase().split('_').joinToString(" ") { it.replaceFirstChar(Char::uppercase) }
 }
 
 /** A title known only by its id, as links and notifications give it. */

@@ -102,6 +102,8 @@ enum Trakt {
 
     static func scrobble(_ action: ScrobbleAction, target: PlaybackTarget, progress: Double,
                          credentials: Credentials, token: Token) async throws {
+        // Trakt knows titles by IMDb id; anime without one isn't sent.
+        guard let target = target.imdbForm() else { return }
         var body = identity(target)
         body["progress"] = max(0, min(100, progress))
         _ = try await post("/scrobble/\(action.rawValue)", body: body, credentials: credentials, token: token)
@@ -124,6 +126,7 @@ enum Trakt {
     }
 
     static func setWatchlist(_ item: MediaItem, included: Bool, credentials: Credentials, token: Token) async throws {
+        guard let item = item.imdbItem() else { return }
         let key = item.kind == .movie ? "movies" : "shows"
         let body: [String: Any] = [key: [["ids": ["imdb": item.id]]]]
         _ = try await post(included ? "/sync/watchlist" : "/sync/watchlist/remove", body: body, credentials: credentials, token: token)
@@ -167,7 +170,7 @@ enum Trakt {
         let stamp = ISO8601DateFormatter.trakt.string(from: date)
         var movies: [[String: Any]] = []
         var shows: [String: [Int: [[String: Any]]]] = [:]
-        for target in targets {
+        for target in targets.compactMap({ $0.imdbForm() }) {
             if let episode = target.episode {
                 var entry: [String: Any] = ["number": episode.number]
                 if watched { entry["watched_at"] = stamp }
@@ -190,6 +193,8 @@ enum Trakt {
 
     /// Rates a film or series from 1 to 10; 0 removes the rating.
     static func rate(_ item: MediaItem, rating: Int, credentials: Credentials, token: Token) async throws {
+        // An AniList entry is one season or cour; Trakt rates whole series, so only IMDb titles are rated.
+        guard item.id.hasPrefix("tt") else { return }
         let key = item.kind == .movie ? "movies" : "shows"
         var entry: [String: Any] = ["ids": ["imdb": item.id]]
         if rating > 0 { entry["rating"] = rating }

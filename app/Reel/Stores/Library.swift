@@ -69,6 +69,10 @@ final class Library {
     @ObservationIgnored private var writer: SnapshotWriter
     /// What this profile hides: hentai always, NSFW anime unless allowed, and the kids rule.
     var contentFilter = ContentFilter()
+    /// AniList's labels for anime that came through Cinemeta, Trakt or an addon, by IMDb id.
+    private(set) var learnedAnime: [String: AnimeInfo] = [:]
+    /// Told about anime in a list whose labels aren't known yet (IMDb ids); set by the app.
+    @ObservationIgnored var onUnknownAnime: (([String]) -> Void)?
     /// Only family and animation titles in lists and rows: a kids profile.
     var kidsOnly: Bool {
         get { contentFilter.kidsOnly }
@@ -517,10 +521,27 @@ final class Library {
 }
 
 extension Library {
+    /// Labels arrived: lists showing those titles judge them again, in place.
+    func learnAnime(_ infos: [String: AnimeInfo]) {
+        guard !infos.isEmpty else { return }
+        learnedAnime.merge(infos) { $1 }
+    }
+
+    /// The title with what is known about it as anime.
+    func annotated(_ item: MediaItem) -> MediaItem {
+        guard item.anime?.labels == nil, let learned = learnedAnime[item.id] else { return item }
+        var item = item
+        item.anime = learned
+        return item
+    }
+
     /// The titles a list shows: all of them, or with films you've watched left out.
     func shown(_ items: [MediaItem], hidingWatched: Bool) -> [MediaItem] {
+        let annotated = items.map(annotated)
+        let unknown = annotated.filter { $0.anime?.labels == nil && $0.id.hasPrefix("tt") }.map(\.id)
+        if !unknown.isEmpty { onUnknownAnime?(unknown) }
         // Hentai never; NSFW anime unless this profile allows it; titles not yet known are shown.
-        var items = ContentPolicy.shown(items, filter: contentFilter)
+        var items = ContentPolicy.shown(annotated, filter: contentFilter)
         // A kids profile sees family and animation titles only.
         if kidsOnly { items = items.filter { $0.genres.contains("Family") || $0.genres.contains("Animation") } }
         guard hidingWatched else { return items }

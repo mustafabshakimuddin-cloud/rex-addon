@@ -66,3 +66,10 @@ data class RankedTag(
 
 /** The anime facts of a title, when it has any. */
 val MediaItem.animeKeys: List<String> get() = (anime?.keys ?: emptyList()) + listOf(id)
+
+/** The title under its IMDb id, for services that only know IMDb (Trakt); `null` when it has none. */
+fun MediaItem.imdbItem(): MediaItem? = when {
+    id.startsWith("tt") -> this
+    anime?.imdbID != null -> copy(id = anime.imdbID)
+    else -> null
+}

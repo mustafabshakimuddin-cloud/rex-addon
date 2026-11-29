@@ -109,6 +109,51 @@ enum AniList {
         return results
     }
 
+    /// Everything a title page needs beyond `item`: relations, studios, trailer, runtime.
+    struct Detail: Sendable {
+        var item: MediaItem
+        var relations: [AnimeRelation] = []
+        var studios: [String] = []
+        var trailerYouTubeID: String?
+        var durationMinutes: Int?
+        var startDate: Date?
+    }
+
+    /// One title in full. Its relations are filtered like any list: a sequel known to be hentai, or
+    /// NSFW for a profile that blocks it, isn't offered.
+    static func detail(id: Int, filter: ContentFilter) async throws -> Detail? {
+        let query = "query ($id: Int) { Media(id: $id, type: ANIME) { \(mediaFields) duration startDate { year month day } " +
+            "trailer { id site } studios(isMain: true) { nodes { name } } " +
+            "relations { edges { relationType node { type \(mediaFields) } } } } }"
+        let json = try await post(query, ["id": id])
+        guard let media = (json["data"] as? [String: Any])?["Media"] as? [String: Any] else { return nil }
+        return detail(media, filter: filter)
+    }
+
+    static func detail(_ media: [String: Any], filter: ContentFilter) -> Detail? {
+        guard let item = item(media) else { return nil }
+        let edges = ((media["relations"] as? [String: Any])?["edges"] as? [Any]) ?? []
+        let relations = edges.compactMap { raw -> AnimeRelation? in
+            guard let edge = raw as? [String: Any], let node = edge["node"] as? [String: Any] else { return nil }
+            if let type = node["type"] as? String, type != "ANIME" { return nil }
+            guard let related = self.item(node) else { return nil }
+            return AnimeRelation(type: (edge["relationType"] as? String) ?? "OTHER", item: related)
+        }.filter { ContentPolicy.isShown($0.item, filter: filter) }
+        let trailer = media["trailer"] as? [String: Any]
+        let trailerID = (trailer?["site"] as? String) == "youtube"
+            ? (trailer?["id"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) : nil
+        var start: Date?
+        if let date = media["startDate"] as? [String: Any], let year = JSONValue.int(date["year"]) {
+            var calendar = Calendar(identifier: .gregorian)
+            calendar.timeZone = TimeZone(identifier: "UTC")!
+            start = calendar.date(from: DateComponents(year: year, month: JSONValue.int(date["month"]) ?? 1, day: JSONValue.int(date["day"]) ?? 1))
+        }
+        let studios = (((media["studios"] as? [String: Any])?["nodes"] as? [Any]) ?? []).compactMap { ($0 as? [String: Any])?["name"] as? String }
+        return Detail(item: item, relations: relations, studios: studios,
+                      trailerYouTubeID: trailerID?.isEmpty == false ? trailerID : nil,
+                      durationMinutes: JSONValue.int(media["duration"]), startDate: start)
+    }
+
     /// Episodes airing between two moments, for the timetable and New Episodes. AniList can't filter
     /// this list by genre, so the app's own check is what keeps hentai out of it.
     static func airing(from: Date, to: Date, filter: ContentFilter, page: Int = 1) async throws -> (entries: [Airing], hasNext: Bool) {

@@ -491,8 +491,12 @@ struct PlayerView: View {
     // MARK: Next episode
 
     private func loadNextEpisode() async {
-        guard let current = session.target.episode,
-              let detail = try? await Cinemeta.detail(.series, id: session.target.item.id) else { return }
+        guard let current = session.target.episode else { return }
+        let item = session.target.item
+        let loaded: MediaDetail? = AnimeCatalog.anilistID(item) != nil
+            ? try? await AnimeCatalog.detail(item, filter: library.contentFilter)
+            : try? await Cinemeta.detail(.series, id: item.id)
+        guard let detail = loaded else { return }
         library.learnEpisodes(detail)
         let ordered = detail.episodes.filter { $0.season > 0 }.sorted { ($0.season, $0.number) < ($1.season, $1.number) }
         guard let index = ordered.firstIndex(where: { $0.id == current.id }), ordered.indices.contains(index + 1) else { return }

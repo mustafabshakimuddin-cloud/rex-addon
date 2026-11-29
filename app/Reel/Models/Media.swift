@@ -33,6 +33,8 @@ struct Episode: Identifiable, Hashable, Codable {
     var overview: String?
     var thumbnail: URL?
     var released: Date?
+    /// What Torrentio and the addons are asked for, when it isn't `id`: `kitsu:41982:1` for anime.
+    var streamID: String?
 
     var code: String { String(format: "S%02dE%02d", season, number) }
     var hasAired: Bool { released.map { $0 <= Date() } ?? true }
@@ -47,6 +49,10 @@ struct MediaDetail: Hashable {
     var directors: [String] = []
     var episodes: [Episode] = []
     var trailerYouTubeID: String?
+    /// Anime: prequels, sequels, side stories, as AniList lists them.
+    var relations: [AnimeRelation] = []
+    /// Anime: the studios that made it.
+    var studios: [String] = []
 
     /// Regular seasons first, specials (season 0) last.
     var seasons: [Int] {
@@ -70,6 +76,52 @@ struct PlaybackTarget: Hashable, Identifiable, Codable {
     var displayTitle: String {
         guard let episode else { return item.name }
         return "\(item.name) · \(episode.code)"
+    }
+
+    /// What to ask Torrentio and the addons for: the episode's own stream id for anime, else `videoID`.
+    var sourceLookup: StreamLookup {
+        if let id = episode?.streamID { return StreamLookup(kind: .series, videoID: id) }
+        if episode == nil, let anime = item.anime, let lookup = AnimeStreams.lookup(anime, episode: nil) { return lookup }
+        return StreamLookup(kind: item.kind, videoID: videoID)
+    }
+
+    /// The same title in IMDb terms, for Trakt, which knows nothing of AniList: the title's IMDb id,
+    /// and for an episode the IMDb season and number its id carries (`tt…:3:13`). `nil` when there
+    /// is no IMDb id to send.
+    func imdbForm() -> PlaybackTarget? {
+        if item.id.hasPrefix("tt") { return self }
+        guard let imdb = item.anime?.imdbID else { return nil }
+        let shown = item.withID(imdb)
+        guard var episode else { return item.kind == .movie ? PlaybackTarget(item: shown) : nil }
+        let parts = episode.id.split(separator: ":").map(String.init)
+        guard parts.count == 3, parts[0] == imdb, let season = Int(parts[1]), let number = Int(parts[2]) else { return nil }
+        episode = Episode(id: episode.id, season: season, number: number, title: episode.title, overview: episode.overview,
+                          thumbnail: episode.thumbnail, released: episode.released, streamID: episode.streamID)
+        return PlaybackTarget(item: shown, episode: episode)
+    }
+}
+
+/// An anime related to another: a prequel, a sequel, a side story… (AniList's `relationType`).
+struct AnimeRelation: Hashable, Codable, Sendable {
+    var type: String
+    var item: MediaItem
+
+    var title: String {
+        type.lowercased().split(separator: "_").map { $0.prefix(1).uppercased() + $0.dropFirst() }.joined(separator: " ")
+    }
+}
+
+extension MediaItem {
+    /// The same title under another id (its IMDb id, for Trakt).
+    func withID(_ id: String) -> MediaItem {
+        MediaItem(id: id, kind: kind, name: name, poster: poster, background: background, logo: logo, year: year,
+                  rating: rating, genres: genres, overview: overview, anime: anime)
+    }
+
+    /// The title under its IMDb id, for services that only know IMDb (Trakt); `nil` when it has none.
+    func imdbItem() -> MediaItem? {
+        if id.hasPrefix("tt") { return self }
+        return anime?.imdbID.map(withID)
     }
 }
 

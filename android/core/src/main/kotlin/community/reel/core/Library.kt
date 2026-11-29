@@ -489,10 +489,31 @@ class Library(private var file: File = JSONFile.file("library.json")) : Observed
         saveNow()
     }
 
+    /** AniList's labels for anime that came through Cinemeta, Trakt or an addon, by IMDb id. */
+    var learnedAnime: Map<String, AnimeInfo> = emptyMap()
+        private set
+
+    /** Told about anime in a list whose labels aren't known yet (IMDb ids); set by the app. */
+    var onUnknownAnime: ((List<String>) -> Unit)? = null
+
+    /** Labels arrived: lists showing those titles judge them again, in place. */
+    fun learnAnime(infos: Map<String, AnimeInfo>) {
+        if (infos.isEmpty()) return
+        learnedAnime = learnedAnime + infos
+        changed()
+    }
+
+    /** The title with what is known about it as anime. */
+    fun annotated(item: MediaItem): MediaItem =
+        if (item.anime?.labels == null) learnedAnime[item.id]?.let { item.copy(anime = it) } ?: item else item
+
     /** The titles a list shows: all of them, or with films you've watched left out. */
     fun shown(items: List<MediaItem>, hidingWatched: Boolean): List<MediaItem> {
+        val annotated = items.map(::annotated)
+        annotated.filter { it.anime?.labels == null && it.id.startsWith("tt") }.map { it.id }
+            .takeIf { it.isNotEmpty() }?.let { onUnknownAnime?.invoke(it) }
         // Hentai never; NSFW anime unless this profile allows it; titles not yet known are shown.
-        var shown = ContentPolicy.shown(items, contentFilter)
+        var shown = ContentPolicy.shown(annotated, contentFilter)
         // A kids profile sees family and animation titles only.
         if (kidsOnly) shown = shown.filter { "Family" in it.genres || "Animation" in it.genres }
         if (!hidingWatched) return shown

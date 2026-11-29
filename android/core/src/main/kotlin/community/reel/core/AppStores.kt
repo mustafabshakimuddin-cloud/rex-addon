@@ -26,6 +26,9 @@ class AppStores {
     init {
         // The shipped content blocklists, until a refresh replaces them.
         ContentBlocklist.bundled()?.let { ContentBlocklist.current = it }
+        // Anime that reaches a list through Cinemeta gets AniList's labels, so the content rules can judge it.
+        val labels = AnimeLabelLookup(Platform.scope) { learned -> Platform.scope.launch(Platform.main) { library.learnAnime(learned) } }
+        library.onUnknownAnime = labels::request
         // The profile in use is settled before Trakt syncs, so its account fills its library.
         if (!profiles.current.isDefault) switchProfile(profiles.current) else library.contentFilter = profiles.current.contentFilter
         trakt.attach(library)
@@ -70,6 +73,7 @@ class AppStores {
     /** Back in the foreground: sync, tidy downloads, and look at the debrid plan once a day. */
     fun becameActive() {
         Platform.scope.launch { trakt.sync() }
+        Platform.scope.launch { AnimeMappingStore.prepare() }
         downloads.pruneWatched(settings.deleteWatchedDownloadsAfterDays) { target ->
             library.progress(target)?.takeIf { it.isFinished }?.updatedAt
         }

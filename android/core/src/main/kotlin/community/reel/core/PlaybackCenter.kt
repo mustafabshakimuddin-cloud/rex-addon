@@ -85,7 +85,8 @@ class PlaybackCenter(val memory: SourceMemory, val downloads: DownloadStore) : O
     /** Every source for a title, from a ten-minute cache when the same search ran recently. */
     suspend fun sources(target: PlaybackTarget, query: SourceQuery, refresh: Boolean = false): List<StreamSource> {
         if (!refresh) cachedSources(target, query)?.let { return it }
-        val found = SourceFinder.find(target.item.kind, target.videoID, query)
+        val lookup = target.sourceLookup
+        val found = SourceFinder.find(lookup.kind, lookup.videoID, query)
         sourceCache[target.videoID] = CachedSources(query, found, now())
         if (sourceCache.size > 40) sourceCache.minByOrNull { it.value.at }?.key?.let { sourceCache.remove(it) }
         return found
