@@ -761,3 +761,36 @@ Linux. The SwiftUI screens are compiled by CI only.
   Phase 3 timetable.
 - **HayaseDB (Phase 2b, thin).** Optional, given its current data.
 - **The weekly refresh of the shipped blocklists.** The mapping dataset already refreshes weekly.
+
+---
+
+## 12. Phase 3 status (2026-11-29): Anime Mode
+
+**Anime Mode** is a per-profile switch in Settings → Content, also chosen in Setup ("What do you
+watch? Films and series / Anime / Both"). With it on:
+
+| Screen | What changes |
+|---|---|
+| Home | Its own sections, order and hidden set (Settings → Home Screen arranges them). The sections are: a carousel of AniList's trending titles, Continue Watching (anime), **Airing Today** (with times and countdowns), My List (anime), Trending Now, This Season, Next Season, Popular, Top Rated and Films. |
+| Explore | Anime only. A **Seasons** browser steps through seasons and years. In Grid, **format** chips: TV, Films, OVA, ONA, Specials. |
+| Search | AniList only, plus People. |
+| Calendar | A week's **airing timetable** by local day, for *My Anime* (in My List or being watched) or *Everything*, with each episode's time and a countdown. |
+| Library | **Watching / Planning / Completed** shelves above My List, worked out from local progress. Continue Watching and My List hold anime only. |
+
+**Other changes:**
+
+- **Kids profiles** see AniList anime only when AniList tags it *Kids*. Cinemeta titles keep the
+  existing Family / Animation rule.
+- **Setup's "Both"** turns on the two anime rows on the regular Home.
+
+**Tests:**
+
+- `android/core`: 94 tests, all passing.
+- Swift logic on Linux: 42 tests, all passing.
+- CI builds and tests the SwiftUI, and the Android app compiles here.
+
+**Left for later phases:**
+
+- **Tracker status.** Watching, Planning and Completed come from AniList itself once tracker sync
+  is in (Phase 4). Until then they come from what was watched on this device.
+- **Releases that aren't cached yet.** The waiting screen and Real-Debrid handling are Phase 3b.
