@@ -242,6 +242,8 @@ private fun SectionView(section: HomeSection, model: HomeModel, metrics: CardMet
             ShelfRow("My List", library.watchlist, key = { it.id }) { PosterLink(it, metrics.poster, menu = false) }
         }
         else -> {
+            // Anime rows load themselves from AniList.
+            section.animeQuery?.let { query -> AnimeShelf(section.title, query); return }
             val items = model.rows[section]?.let { library.shown(it, settings.hideWatched) } ?: emptyList()
             if (items.isEmpty()) return
             if (section.traktList != null) {

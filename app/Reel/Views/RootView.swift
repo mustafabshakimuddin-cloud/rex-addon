@@ -36,6 +36,8 @@ final class AppRouter {
     var calendarPath = NavigationPath()
     var searchPath = NavigationPath()
     var exploreKind: MediaKind = .movie
+    /// Explore shows anime from AniList rather than films or series.
+    var exploreAnime = false
     /// Raised when the current tab is chosen again: its screen scrolls back to the top.
     private(set) var scrollToTop: AppTab?
     /// Run once the Settings sheet has finished closing.

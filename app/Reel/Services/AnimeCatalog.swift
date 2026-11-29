@@ -172,3 +172,43 @@ final class AnimeLabelLookup {
         return entries.min { key($0) < key($1) }
     }
 }
+
+/// One AniList list to browse: a sort, and optionally a season, genre or format.
+struct AnimeQuery: Hashable, Sendable {
+    var sort: AniList.Sort = .popularity
+    var season: AniList.Season?
+    var year: Int?
+    var genre: String?
+    var format: String?
+
+    func page(_ filter: ContentFilter, page: Int = 1) async throws -> AniList.Page {
+        try await AniList.browse(filter, page: page, sort: sort, season: season, year: year, genre: genre, format: format)
+    }
+
+    /// AniList's genres a list may offer. Ecchi and Hentai are never browsable.
+    static let genres = ["Action", "Adventure", "Comedy", "Drama", "Fantasy", "Horror", "Mahou Shoujo", "Mecha", "Music",
+                         "Mystery", "Psychological", "Romance", "Sci-Fi", "Slice of Life", "Sports", "Supernatural", "Thriller"]
+
+    /// The season after the one a date falls in.
+    static func nextSeason(_ date: Date = Date()) -> (season: AniList.Season, year: Int) {
+        let now = AniList.Season.of(date)
+        let all = AniList.Season.allCases
+        let next = all[(all.firstIndex(of: now.season)! + 1) % 4]
+        return (next, next == .winter ? now.year + 1 : now.year)
+    }
+
+    /// Explore's anime shelves: the lists, then one per genre.
+    static func shelves(_ date: Date = Date()) -> [(title: String, query: AnimeQuery)] {
+        let now = AniList.Season.of(date)
+        let next = nextSeason(date)
+        func name(_ season: AniList.Season, _ year: Int) -> String { "\(season.rawValue.capitalized) \(year)" }
+        return [
+            ("Trending Now", AnimeQuery(sort: .trending)),
+            ("This Season · \(name(now.season, now.year))", AnimeQuery(sort: .popularity, season: now.season, year: now.year)),
+            ("Next Season · \(name(next.season, next.year))", AnimeQuery(sort: .popularity, season: next.season, year: next.year)),
+            ("Popular", AnimeQuery(sort: .popularity)),
+            ("Top Rated", AnimeQuery(sort: .score)),
+            ("Films", AnimeQuery(sort: .popularity, format: "MOVIE")),
+        ] + genres.map { ($0, AnimeQuery(sort: .popularity, genre: $0)) }
+    }
+}

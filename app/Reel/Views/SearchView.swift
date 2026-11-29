@@ -10,19 +10,36 @@ struct SearchView: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.cardScale) private var cardScale
     @State private var query = ""
-    @State private var movies: [MediaItem] = []
-    @State private var series: [MediaItem] = []
+    @State private var foundMovies: [MediaItem] = []
+    @State private var foundSeries: [MediaItem] = []
+    @State private var foundAnime: [MediaItem] = []
     @State private var isSearching = false
     @State private var searchError: String?
     @State private var attempt = 0
     @State private var scope: SearchScope = .all
 
     enum SearchScope: String, CaseIterable, Identifiable {
-        case all = "All", movies = "Movies", series = "Series", people = "People"
+        case all = "All", movies = "Movies", series = "Series", anime = "Anime", people = "People"
         var id: String { rawValue }
     }
 
     private var trimmed: String { query.trimmingCharacters(in: .whitespaces) }
+
+    // Filtered as they're shown, so a title whose labels arrive later leaves the results in place.
+    private var movies: [MediaItem] { scope == .anime ? [] : library.shown(foundMovies, hidingWatched: false) }
+    private var series: [MediaItem] { scope == .anime ? [] : library.shown(foundSeries, hidingWatched: false) }
+
+    /// AniList's matches. In All, an anime Cinemeta already found (same IMDb id) isn't listed twice.
+    private var anime: [MediaItem] {
+        guard scope == .all || scope == .anime else { return [] }
+        let shown = library.shown(foundAnime, hidingWatched: false)
+        guard scope == .all, let index = AnimeMappingStore.current else { return shown }
+        let cinemeta = Set((foundMovies + foundSeries).map(\.id))
+        return shown.filter { item in
+            guard let id = item.anime?.anilistID, let entry = index.anilist(id) else { return true }
+            return !entry.imdbIDs.contains(where: cinemeta.contains)
+        }
+    }
 
     /// An IMDb link or id pasted into the field: open that title directly.
     private var linkedTitle: MediaItem? {
@@ -71,9 +88,9 @@ struct SearchView: View {
                             attempt += 1
                         }
                         .padding(.top, 60)
-                    } else if isSearching && movies.isEmpty && series.isEmpty {
+                    } else if isSearching && movies.isEmpty && series.isEmpty && anime.isEmpty {
                         ProgressView().frame(maxWidth: .infinity).padding(.top, 60)
-                    } else if !isSearching && movies.isEmpty && series.isEmpty {
+                    } else if !isSearching && movies.isEmpty && series.isEmpty && anime.isEmpty {
                         StateMessage(title: "No results", message: "Nothing matches “\(query)”. Try People to search by cast or director.",
                                      systemImage: "magnifyingglass", actionTitle: "Search People") { scope = .people }
                             .padding(.top, 60)
@@ -92,6 +109,7 @@ struct SearchView: View {
                     }
                     if scope != .series, !movies.isEmpty { section("Movies", movies, metrics) }
                     if scope != .movies, !series.isEmpty { section("Series", series, metrics) }
+                    if !anime.isEmpty { section("Anime", anime, metrics) }
                 }
             }
             .padding(.vertical, 12)
@@ -114,19 +132,24 @@ struct SearchView: View {
         .task(id: "\(query)|\(attempt)") {
             let text = query
             searchError = nil
-            guard !text.trimmingCharacters(in: .whitespaces).isEmpty else { movies = []; series = []; isSearching = false; return }
+            guard !text.trimmingCharacters(in: .whitespaces).isEmpty else {
+                foundMovies = []; foundSeries = []; foundAnime = []; isSearching = false; return
+            }
             isSearching = true
             defer { isSearching = false }
             try? await Task.sleep(nanoseconds: 350_000_000)   // debounce typing
             guard !Task.isCancelled else { return }
+            let filter = library.contentFilter
             async let m = asyncResult { try await Cinemeta.search(text, kind: .movie) }
             async let s = asyncResult { try await Cinemeta.search(text, kind: .series) }
-            let (foundMovies, foundSeries) = await (m, s)
+            async let a = asyncResult { try await AniList.search(text, filter: filter).items }
+            let (movieResult, seriesResult, animeResult) = await (m, s, a)
             guard !Task.isCancelled else { return }
-            movies = library.shown((try? foundMovies.get()) ?? [], hidingWatched: false)
-            series = library.shown((try? foundSeries.get()) ?? [], hidingWatched: false)
-            // Both failing is an error worth showing; one failing still shows the other's titles.
-            if case let .failure(error) = foundMovies, case .failure = foundSeries {
+            foundMovies = (try? movieResult.get()) ?? []
+            foundSeries = (try? seriesResult.get()) ?? []
+            foundAnime = (try? animeResult.get()) ?? []
+            // Every source failing is an error worth showing; one failing still shows the others' titles.
+            if case let .failure(error) = movieResult, case .failure = seriesResult, case .failure = animeResult {
                 searchError = PlaybackError.describe(error)
             }
         }

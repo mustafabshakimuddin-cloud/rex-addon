@@ -143,15 +143,19 @@ fun ExploreScreen() {
         RoundIconButton(Icons.Rounded.Settings, "Settings") { router.openSettings() }
     }) {
         val kindPicker = @Composable {
-            SingleChoiceSegmentedButtonRow(Modifier.padding(horizontal = 20.dp).widthIn(max = 360.dp).fillMaxWidth()) {
+            SingleChoiceSegmentedButtonRow(Modifier.padding(horizontal = 20.dp).widthIn(max = 420.dp).fillMaxWidth()) {
                 MediaKind.entries.forEachIndexed { index, kind ->
-                    SegmentedButton(router.exploreKind == kind, { router.exploreKind = kind }, SegmentedButtonDefaults.itemShape(index, 2)) { Text(kind.title.tr()) }
+                    SegmentedButton(!router.exploreAnime && router.exploreKind == kind, { router.exploreKind = kind; router.exploreAnime = false },
+                        SegmentedButtonDefaults.itemShape(index, 3)) { Text(kind.title.tr()) }
                 }
+                SegmentedButton(router.exploreAnime, { router.exploreAnime = true }, SegmentedButtonDefaults.itemShape(2, 3)) { Text("Anime".tr()) }
             }
         }
-        when (layout) {
-            ExploreLayout.ROWS -> ExploreRows(router.exploreKind, kindPicker)
-            ExploreLayout.GRID -> ExploreGrid(router.exploreKind, kindPicker)
+        when {
+            router.exploreAnime && layout == ExploreLayout.ROWS -> AnimeExploreRows(kindPicker)
+            router.exploreAnime -> AnimeExploreGrid(kindPicker)
+            layout == ExploreLayout.ROWS -> ExploreRows(router.exploreKind, kindPicker)
+            else -> ExploreGrid(router.exploreKind, kindPicker)
         }
     }
 }

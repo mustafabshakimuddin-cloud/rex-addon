@@ -38,6 +38,7 @@ sealed interface Route {
     data class CloudFiles(val entry: community.reel.core.DebridCloud.Entry) : Route
     /** "See All" on a shelf: a grid of the whole catalogue. */
     data class Grid(val title: String, val kind: MediaKind, val catalog: community.reel.core.Cinemeta.Catalog, val genre: String?) : Route
+    data class AnimeGrid(val title: String, val query: community.reel.core.AnimeQuery) : Route
     data class AddonGrid(val addon: community.reel.core.StreamAddon, val catalog: community.reel.core.AddonCatalog) : Route
     data class Settings(val page: SettingsPage) : Route
 }
@@ -52,6 +53,8 @@ class AppRouter {
     val settingsStack = mutableStateListOf<Route>()
     var showingSetup by mutableStateOf(false)
     var exploreKind by mutableStateOf(MediaKind.MOVIE)
+    /** Explore shows anime from AniList rather than films or series. */
+    var exploreAnime by mutableStateOf(false)
     /** Raised when the current tab is chosen again: its screen scrolls back to the top. */
     var scrollToTop by mutableStateOf<AppTab?>(null)
     /** Words for Search to look up, from a shortcut; Search takes them when it appears. */

@@ -52,7 +52,20 @@ enum class HomeSection(val raw: String, val title: String) {
     TRENDING_MOVIES("trendingMovies", "Trending Movies"),
     TRENDING_SERIES("trendingSeries", "Trending Series"),
     RECOMMENDED_MOVIES("recommendedMovies", "Movies for You"),
-    RECOMMENDED_SERIES("recommendedSeries", "Series for You");
+    RECOMMENDED_SERIES("recommendedSeries", "Series for You"),
+    TRENDING_ANIME("trendingAnime", "Trending Anime"),
+    SEASON_ANIME("seasonAnime", "Anime This Season");
+
+    /** What an anime row lists, from AniList. */
+    val animeQuery: AnimeQuery?
+        get() = when (this) {
+            TRENDING_ANIME -> AnimeQuery(AniList.Sort.TRENDING)
+            SEASON_ANIME -> AniList.Season.of().let { (season, year) -> AnimeQuery(AniList.Sort.POPULARITY, season, year) }
+            else -> null
+        }
+
+    /** Sections that start hidden, for new and existing installs alike, until turned on. */
+    val offByDefault: Boolean get() = animeQuery != null
 
     /** What a Trakt row lists; these show once Trakt is connected. */
     val traktList: Pair<Trakt.Discovery, MediaKind>?
@@ -187,7 +200,14 @@ class AppSettings : Observed() {
         saved + HomeSection.entries.filter { it !in saved }
     }
         set(value) { field = value; defaults.putStrings("home.order", value.map { it.raw }); changed() }
-    var homeHidden: Set<HomeSection> = (defaults.strings("home.hidden") ?: emptyList()).mapNotNull(HomeSection::of).toSet()
+    var homeHidden: Set<HomeSection> = run {
+        val hidden = (defaults.strings("home.hidden") ?: emptyList()).mapNotNull(HomeSection::of).toSet()
+        // Sections this install hasn't met yet that start hidden (the anime rows) are hidden once, here.
+        val known = (defaults.strings("home.known") ?: emptyList()).toSet()
+        val fresh = HomeSection.entries.filter { it.offByDefault && it.raw !in known }
+        defaults.putStrings("home.known", HomeSection.entries.map { it.raw })
+        (hidden + fresh).also { if (fresh.isNotEmpty()) defaults.putStrings("home.hidden", it.map { section -> section.raw }) }
+    }
         set(value) { field = value; defaults.putStrings("home.hidden", value.map { it.raw }); changed() }
 
     /** Set once first-run setup has been finished or skipped; Settings can open it again. */
@@ -201,7 +221,7 @@ class AppSettings : Observed() {
 
     fun resetHomeLayout() {
         homeOrder = HomeSection.entries.toList()
-        homeHidden = emptySet()
+        homeHidden = HomeSection.entries.filter { it.offByDefault }.toSet()
     }
 
     fun rememberSearch(text: String) {

@@ -198,7 +198,10 @@ struct HomeView: View {
                 }
             }
         default:
-            if section.traktList != nil, let items = model.rows[section].map({ library.shown($0, hidingWatched: settings.hideWatched) }), !items.isEmpty {
+            if let query = section.animeQuery {
+                // Anime rows load themselves from AniList.
+                AnimeShelf(title: section.title, query: query)
+            } else if section.traktList != nil, let items = model.rows[section].map({ library.shown($0, hidingWatched: settings.hideWatched) }), !items.isEmpty {
                 ShelfRow(title: section.title, subtitle: "From Trakt", items: items) { item in
                     NavigationLink(value: item) { PosterCard(item: item, width: metrics.poster, mark: library.mark(for: item, downloads: downloads)) }
                         .cardButton()

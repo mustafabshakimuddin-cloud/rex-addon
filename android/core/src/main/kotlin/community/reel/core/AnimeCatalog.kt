@@ -167,3 +167,43 @@ class AnimeLabelLookup(
             ))
     }
 }
+
+/** One AniList list to browse: a sort, and optionally a season, genre or format. */
+data class AnimeQuery(
+    val sort: AniList.Sort = AniList.Sort.POPULARITY,
+    val season: AniList.Season? = null,
+    val year: Int? = null,
+    val genre: String? = null,
+    val format: String? = null,
+) {
+    suspend fun page(filter: ContentFilter, page: Int = 1): AniList.Page =
+        AniList.browse(filter, page, sort, season, year, genre, format)
+
+    companion object {
+        /** AniList's genres a list may offer. Ecchi and Hentai are never browsable. */
+        val genres = listOf("Action", "Adventure", "Comedy", "Drama", "Fantasy", "Horror", "Mahou Shoujo", "Mecha", "Music",
+            "Mystery", "Psychological", "Romance", "Sci-Fi", "Slice of Life", "Sports", "Supernatural", "Thriller")
+
+        /** The season after the one a date falls in. */
+        fun nextSeason(date: Instant = now()): Pair<AniList.Season, Int> {
+            val (season, year) = AniList.Season.of(date)
+            val next = AniList.Season.entries[(season.ordinal + 1) % 4]
+            return next to (if (next == AniList.Season.WINTER) year + 1 else year)
+        }
+
+        /** Explore's anime shelves: the lists, then one per genre. */
+        fun shelves(date: Instant = now()): List<Pair<String, AnimeQuery>> {
+            val (season, year) = AniList.Season.of(date)
+            val (next, nextYear) = nextSeason(date)
+            fun name(value: AniList.Season, year: Int) = value.name.lowercase().replaceFirstChar(Char::uppercase) + " $year"
+            return listOf(
+                "Trending Now" to AnimeQuery(AniList.Sort.TRENDING),
+                "This Season · ${name(season, year)}" to AnimeQuery(AniList.Sort.POPULARITY, season, year),
+                "Next Season · ${name(next, nextYear)}" to AnimeQuery(AniList.Sort.POPULARITY, next, nextYear),
+                "Popular" to AnimeQuery(AniList.Sort.POPULARITY),
+                "Top Rated" to AnimeQuery(AniList.Sort.SCORE),
+                "Films" to AnimeQuery(AniList.Sort.POPULARITY, format = "MOVIE"),
+            ) + genres.map { it to AnimeQuery(AniList.Sort.POPULARITY, genre = it) }
+        }
+    }
+}

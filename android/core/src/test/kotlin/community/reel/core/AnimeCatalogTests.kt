@@ -184,3 +184,29 @@ class AnimeCatalogTests {
         assertTrue(AnimeMappingStore.current!!.isAnime("tt1"))
     }
 }
+
+class AnimeHomeRowTests {
+    @Before fun setUp() { freshPlatform() }
+
+    @Test fun animeRowsStartHiddenForNewInstalls() {
+        val settings = AppSettings()
+        assertTrue(HomeSection.TRENDING_ANIME in settings.homeHidden)
+        assertTrue(HomeSection.SEASON_ANIME in settings.homeHidden)
+        assertTrue(HomeSection.TRENDING_ANIME !in settings.visibleHomeSections)
+    }
+
+    @Test fun animeRowsStartHiddenForExistingInstallsAndStayAsChosen() {
+        // An install from before the anime rows, with its own hidden section.
+        Platform.defaults.putStrings("home.hidden", listOf("comedy"))
+        val first = AppSettings()
+        assertEquals(setOf(HomeSection.COMEDY, HomeSection.TRENDING_ANIME, HomeSection.SEASON_ANIME), first.homeHidden)
+        // Turned on: stays on at the next launch.
+        first.homeHidden = first.homeHidden - HomeSection.TRENDING_ANIME
+        val second = AppSettings()
+        assertTrue(HomeSection.TRENDING_ANIME !in second.homeHidden)
+        assertTrue(HomeSection.SEASON_ANIME in second.homeHidden)
+        // Resetting the layout hides them again.
+        second.resetHomeLayout()
+        assertEquals(setOf(HomeSection.TRENDING_ANIME, HomeSection.SEASON_ANIME), second.homeHidden)
+    }
+}

@@ -75,19 +75,30 @@ struct ExploreView: View {
     @Environment(AppSettings.self) private var settings
     @AppStorage("explore.layout") private var layout: ExploreLayout = .rows
 
+    /// Movies, Series, or Anime (nil): what the type picker shows.
+    private var scope: Binding<MediaKind?> {
+        Binding(get: { router.exploreAnime ? nil : router.exploreKind },
+                set: { kind in
+                    if let kind { router.exploreKind = kind; router.exploreAnime = false } else { router.exploreAnime = true }
+                })
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
-                Picker("Type", selection: Bindable(router).exploreKind) {
-                    ForEach(MediaKind.allCases) { Text($0.title.localized).tag($0) }
+                Picker("Type", selection: scope) {
+                    ForEach(MediaKind.allCases) { Text($0.title.localized).tag(Optional($0)) }
+                    Text("Anime".localized).tag(MediaKind?.none)
                 }
                 .pickerStyle(.segmented)
-                .frame(maxWidth: 360)
+                .frame(maxWidth: 420)
                 .padding(.horizontal, 20)
 
-                switch layout {
-                case .rows: ExploreRows(kind: router.exploreKind)
-                case .grid: ExploreGrid(kind: router.exploreKind)
+                switch (router.exploreAnime, layout) {
+                case (true, .rows): AnimeExploreRows()
+                case (true, .grid): AnimeExploreGrid()
+                case (false, .rows): ExploreRows(kind: router.exploreKind)
+                case (false, .grid): ExploreGrid(kind: router.exploreKind)
                 }
             }
             .padding(.vertical, 12)

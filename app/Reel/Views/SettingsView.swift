@@ -7,13 +7,23 @@ struct SettingsView: View {
     @Environment(AlertCenter.self) private var alerts
     @Environment(AppRouter.self) private var router
     @Environment(ProfileStore.self) private var profiles
+    @Environment(Library.self) private var library
     @State private var confirmForget = false
+    @State private var confirmShowNSFW = false
     @State private var keyDraft = ""
     @State private var secondKeyDraft = ""
     @State private var secondTest: TestState = .idle
     @State private var testState: TestState = .idle
 
     enum TestState: Equatable { case idle, testing, ok(String), failed(String) }
+
+    /// This profile's NSFW setting, applied to every list at once.
+    private func setBlockNSFW(_ block: Bool) {
+        var profile = profiles.current
+        profile.blockNSFW = block
+        profiles.update(profile)
+        library.contentFilter = profiles.current.contentFilter
+    }
 
     var body: some View {
         Form {
@@ -263,6 +273,27 @@ struct SettingsView: View {
                 }
             } header: {
                 Text("Customise")
+            }
+
+            Section {
+                if profiles.current.isKids {
+                    LabeledContent("Block NSFW anime", value: "Always on".localized)
+                } else {
+                    Toggle("Block NSFW anime", isOn: Binding(
+                        get: { profiles.current.blockNSFW },
+                        set: { block in if block { setBlockNSFW(true) } else { confirmShowNSFW = true } }
+                    ))
+                }
+            } header: {
+                Text("Content")
+            } footer: {
+                Text("Hides anime known to be ecchi, or to show nudity or sexual content, for this profile. Hentai is never shown in Reel.")
+            }
+            .alert("Show ecchi and suggestive anime?", isPresented: $confirmShowNSFW) {
+                Button("Show") { setBlockNSFW(false) }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("Only if you're 18 or older. Hentai stays hidden either way.")
             }
 
             Section("About") {

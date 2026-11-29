@@ -52,6 +52,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import community.reel.core.AnimeMappingStore
+import community.reel.core.AniList
 import community.reel.core.Cinemeta
 import community.reel.core.MediaItem
 import community.reel.core.MediaKind
@@ -63,7 +65,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-enum class SearchScope(val title: String) { ALL("All"), MOVIES("Movies"), SERIES("Series"), PEOPLE("People") }
+enum class SearchScope(val title: String) { ALL("All"), MOVIES("Movies"), SERIES("Series"), ANIME("Anime"), PEOPLE("People") }
 
 /** A grid of posters inside a scrolling page. */
 @OptIn(ExperimentalLayoutApi::class)
@@ -82,8 +84,9 @@ fun SearchScreen() {
     val settings = stores.settings.observe()
     val library = stores.library.observe()
     var query by remember { mutableStateOf("") }
-    var movies by remember { mutableStateOf<List<MediaItem>>(emptyList()) }
-    var series by remember { mutableStateOf<List<MediaItem>>(emptyList()) }
+    var foundMovies by remember { mutableStateOf<List<MediaItem>>(emptyList()) }
+    var foundSeries by remember { mutableStateOf<List<MediaItem>>(emptyList()) }
+    var foundAnime by remember { mutableStateOf<List<MediaItem>>(emptyList()) }
     var searching by remember { mutableStateOf(false) }
     var searchError by remember { mutableStateOf<String?>(null) }
     var attempt by remember { mutableIntStateOf(0) }
@@ -95,19 +98,38 @@ fun SearchScreen() {
     LaunchedEffect(router.pendingSearch) { router.pendingSearch?.let { query = it; router.pendingSearch = null } }
     LaunchedEffect(query, attempt) {
         searchError = null
-        if (trimmed.isEmpty()) { movies = emptyList(); series = emptyList(); searching = false; return@LaunchedEffect }
+        if (trimmed.isEmpty()) { foundMovies = emptyList(); foundSeries = emptyList(); foundAnime = emptyList(); searching = false; return@LaunchedEffect }
         searching = true
         delay(350)  // debounce typing
-        val (m, s) = coroutineScope {
+        val filter = library.contentFilter
+        val (m, s, a) = coroutineScope {
             val m = async { runCatching { Cinemeta.search(trimmed, MediaKind.MOVIE) } }
             val s = async { runCatching { Cinemeta.search(trimmed, MediaKind.SERIES) } }
-            m.await() to s.await()
+            val a = async { runCatching { AniList.search(trimmed, filter).items } }
+            Triple(m.await(), s.await(), a.await())
         }
-        movies = library.shown(m.getOrNull() ?: emptyList(), false)
-        series = library.shown(s.getOrNull() ?: emptyList(), false)
-        // Both failing is an error worth showing; one failing still shows the other's titles.
-        if (m.isFailure && s.isFailure) searchError = PlaybackErrors.describe(m.exceptionOrNull()!!)
+        foundMovies = m.getOrNull() ?: emptyList()
+        foundSeries = s.getOrNull() ?: emptyList()
+        foundAnime = a.getOrNull() ?: emptyList()
+        // Every source failing is an error worth showing; one failing still shows the others' titles.
+        if (m.isFailure && s.isFailure && a.isFailure) searchError = PlaybackErrors.describe(m.exceptionOrNull()!!)
         searching = false
+    }
+    // Filtered as they're shown, so a title whose labels arrive later leaves the results in place.
+    val movies = if (scope == SearchScope.ANIME) emptyList() else library.shown(foundMovies, false)
+    val series = if (scope == SearchScope.ANIME) emptyList() else library.shown(foundSeries, false)
+    // AniList's matches. In All, an anime Cinemeta already found (same IMDb id) isn't listed twice.
+    val anime = when (scope) {
+        SearchScope.ANIME -> library.shown(foundAnime, false)
+        SearchScope.ALL -> {
+            val cinemeta = (foundMovies + foundSeries).map { it.id }.toSet()
+            val index = AnimeMappingStore.current
+            library.shown(foundAnime, false).filter { item ->
+                val entry = item.anime?.anilistID?.let { index?.anilist(it) } ?: return@filter true
+                entry.imdbIDs.none { it in cinemeta }
+            }
+        }
+        else -> emptyList()
     }
 
     val metrics = CardMetrics.current()
@@ -147,8 +169,8 @@ fun SearchScreen() {
                 searchError != null && !searching -> item {
                     StateMessage("Couldn't search", searchError ?: "", icon = Icons.Rounded.WifiOff, actionTitle = "Retry") { attempt += 1 }
                 }
-                searching && movies.isEmpty() && series.isEmpty() -> item { Box(Modifier.fillMaxWidth().padding(top = 60.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Theme.accent) } }
-                !searching && movies.isEmpty() && series.isEmpty() -> item {
+                searching && movies.isEmpty() && series.isEmpty() && anime.isEmpty() -> item { Box(Modifier.fillMaxWidth().padding(top = 60.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Theme.accent) } }
+                !searching && movies.isEmpty() && series.isEmpty() && anime.isEmpty() -> item {
                     StateMessage("No results", "Nothing matches “%s”. Try People to search by cast or director.".tr(query), icon = Icons.Rounded.Search,
                         actionTitle = "Search People") { scope = SearchScope.PEOPLE }
                 }
@@ -163,6 +185,7 @@ fun SearchScreen() {
             }
             if (scope != SearchScope.SERIES && movies.isNotEmpty()) item { ResultSection("Movies", movies) }
             if (scope != SearchScope.MOVIES && series.isNotEmpty()) item { ResultSection("Series", series) }
+            if (anime.isNotEmpty()) item { ResultSection("Anime", anime) }
         }
     }
 }

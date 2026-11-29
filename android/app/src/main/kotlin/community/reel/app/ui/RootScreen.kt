@@ -222,6 +222,7 @@ fun RouteScreen(route: Route) {
             is Route.CloudFiles -> CloudFilesScreen(route.entry)
             is Route.Grid -> CatalogGridScreen(route)
             is Route.AddonGrid -> AddonCatalogGridScreen(route)
+            is Route.AnimeGrid -> AnimeGridScreen(route)
             is Route.Settings -> SettingsPageScreen(route.page)
         }
     }

@@ -196,7 +196,16 @@ final class AppSettings {
         // Sections added in later versions join the end of a saved order.
         let saved = (defaults.stringArray(forKey: Keys.homeOrder) ?? []).compactMap(HomeSection.init(rawValue:))
         homeOrder = saved + HomeSection.allCases.filter { !saved.contains($0) }
-        homeHidden = Set((defaults.stringArray(forKey: Keys.homeHidden) ?? []).compactMap(HomeSection.init(rawValue:)))
+        var hidden = Set((defaults.stringArray(forKey: Keys.homeHidden) ?? []).compactMap(HomeSection.init(rawValue:)))
+        // Sections this install hasn't met yet that start hidden (the anime rows) are hidden once, here.
+        let known = Set(defaults.stringArray(forKey: Keys.homeKnown) ?? [])
+        let fresh = HomeSection.allCases.filter { $0.offByDefault && !known.contains($0.rawValue) }
+        defaults.set(HomeSection.allCases.map(\.rawValue), forKey: Keys.homeKnown)
+        if !fresh.isEmpty {
+            hidden.formUnion(fresh)
+            defaults.set(hidden.map(\.rawValue), forKey: Keys.homeHidden)
+        }
+        homeHidden = hidden
         recentSearches = defaults.stringArray(forKey: Keys.recentSearches) ?? []
         // Someone who already set the app up before setup existed shouldn't be walked through it.
         let configured = DebridService(rawValue: defaults.string(forKey: Keys.service) ?? "").map { $0 != .none } ?? false
@@ -208,7 +217,7 @@ final class AppSettings {
 
     func resetHomeLayout() {
         homeOrder = HomeSection.allCases
-        homeHidden = []
+        homeHidden = Set(HomeSection.allCases.filter(\.offByDefault))
     }
 
     func rememberSearch(_ text: String) {
@@ -300,6 +309,7 @@ final class AppSettings {
         static let heroAutoAdvance = "appearance.heroAutoAdvance"
         static let homeOrder = "home.order"
         static let homeHidden = "home.hidden"
+        static let homeKnown = "home.known"
         static let setupFinished = "setup.finished"
         static let recentSearches = "search.recent"
         static let autoSkipIntro = "player.autoSkipIntro"
@@ -369,6 +379,7 @@ enum HomeSection: String, CaseIterable, Identifiable, Codable {
     case popularMovies, popularSeries, newMovies, topMovies, topSeries, newSeries
     case sciFi, animation, crimeSeries, comedy
     case trendingMovies, trendingSeries, recommendedMovies, recommendedSeries
+    case trendingAnime, seasonAnime
 
     var id: String { rawValue }
 
@@ -393,6 +404,8 @@ enum HomeSection: String, CaseIterable, Identifiable, Codable {
         case .trendingSeries: return "Trending Series"
         case .recommendedMovies: return "Movies for You"
         case .recommendedSeries: return "Series for You"
+        case .trendingAnime: return "Trending Anime"
+        case .seasonAnime: return "Anime This Season"
         }
     }
 
@@ -403,11 +416,26 @@ enum HomeSection: String, CaseIterable, Identifiable, Codable {
         case .continueWatching: return "play.circle"
         case .newEpisodes: return "calendar.badge.clock"
         case .myList: return "bookmark"
-        case .trendingMovies, .trendingSeries: return "flame"
+        case .trendingMovies, .trendingSeries, .trendingAnime: return "flame"
+        case .seasonAnime: return "sparkles.tv"
         case .recommendedMovies, .recommendedSeries: return "hand.thumbsup"
         default: return catalogue?.0 == .series ? "tv" : "film"
         }
     }
+
+    /// What an anime row lists, from AniList.
+    var animeQuery: AnimeQuery? {
+        switch self {
+        case .trendingAnime: return AnimeQuery(sort: .trending)
+        case .seasonAnime:
+            let now = AniList.Season.of()
+            return AnimeQuery(sort: .popularity, season: now.season, year: now.year)
+        default: return nil
+        }
+    }
+
+    /// Sections that start hidden, for new and existing installs alike, until turned on.
+    var offByDefault: Bool { animeQuery != nil }
 
     /// What a Trakt row lists; these show once Trakt is connected.
     var traktList: (Trakt.Discovery, MediaKind)? {

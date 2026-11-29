@@ -112,6 +112,7 @@ fun SettingsScreen() {
     var test by remember { mutableStateOf<TestState>(TestState.Idle) }
     var secondTest by remember { mutableStateOf<TestState>(TestState.Idle) }
     var confirmForget by remember { mutableStateOf(false) }
+    var confirmShowNSFW by remember { mutableStateOf(false) }
     LaunchedEffect(settings.debridService) { test = TestState.Idle }
     fun scheduleEpisodes() {
         if (settings.notifyNewEpisodes) scope.launch {
@@ -282,6 +283,13 @@ fun SettingsScreen() {
                 FormRow("Back Up and Restore", icon = Icons.Rounded.Backup, chevron = true, onClick = { router.push(Route.Settings(SettingsPage.BACKUP)) })
             }
 
+            FormSection("Content", "Hides anime known to be ecchi, or to show nudity or sexual content, for this profile. Hentai is never shown in Reel.") {
+                if (profiles.current.isKids) FormRow("Block NSFW anime", value = "Always on".tr())
+                else ToggleRow("Block NSFW anime", profiles.current.blockNSFW) { block ->
+                    if (block) stores.updateProfile(profiles.current.copy(blockNSFW = true)) else confirmShowNSFW = true
+                }
+            }
+
             FormSection("About") {
                 FormRow("Version", value = AppConfig.version)
                 Text("Catalogue by Cinemeta. Sources by Torrentio and the addons you add. Subtitles by OpenSubtitles. Sync by Trakt. Playback by Media3 (Apache 2.0) and FFmpeg (LGPL). %s hosts no content.".tr(AppConfig.NAME),
@@ -292,6 +300,10 @@ fun SettingsScreen() {
     if (confirmForget) AlertDialog(onDismissRequest = { confirmForget = false }, title = { Text("Forget which sources played well and which failed?".tr()) },
         confirmButton = { TextButton({ stores.memory.forgetAll(); confirmForget = false }) { Text("Forget".tr(), color = Theme.problem) } },
         dismissButton = { TextButton({ confirmForget = false }) { Text("Cancel".tr()) } })
+    if (confirmShowNSFW) AlertDialog(onDismissRequest = { confirmShowNSFW = false }, title = { Text("Show ecchi and suggestive anime?".tr()) },
+        text = { Text("Only if you're 18 or older. Hentai stays hidden either way.".tr()) },
+        confirmButton = { TextButton({ stores.updateProfile(stores.profiles.current.copy(blockNSFW = false)); confirmShowNSFW = false }) { Text("Show".tr()) } },
+        dismissButton = { TextButton({ confirmShowNSFW = false }) { Text("Cancel".tr()) } })
 }
 
 private fun pickRulesSummary(settings: community.reel.core.AppSettings): String {
