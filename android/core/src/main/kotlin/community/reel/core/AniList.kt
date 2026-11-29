@@ -1,0 +1,246 @@
+package community.reel.core
+
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import okhttp3.Request
+import java.io.IOException
+import java.time.Instant
+
+/**
+ * AniList's GraphQL API, read-only here: trending, seasons, search, titles, the airing schedule
+ * and content labels for titles found elsewhere. No key needed to read. Sign-in and list sync
+ * come with tracker sync (plan Phase 4).
+ */
+object AniList {
+    @Volatile var endpoint = "https://graphql.anilist.co"
+    /** The registered client (redirect `reel://anilist`). The implicit grant needs no secret. */
+    const val CLIENT_ID = 58438
+
+    val limiter = RateLimiter()
+
+    enum class Season { WINTER, SPRING, SUMMER, FALL;
+        companion object {
+            /** The anime season a date falls in: Jan–Mar winter, Apr–Jun spring, and so on. */
+            fun of(date: Instant = now()): Pair<Season, Int> {
+                val utc = date.atZone(java.time.ZoneOffset.UTC)
+                return entries[(utc.monthValue - 1) / 3] to utc.year
+            }
+        }
+    }
+
+    enum class Sort(val value: String) { TRENDING("TRENDING_DESC"), POPULARITY("POPULARITY_DESC"), SCORE("SCORE_DESC"), NEWEST("START_DATE_DESC") }
+
+    /** One page of titles, and whether there's another. */
+    data class Page(val items: List<MediaItem>, val hasNext: Boolean)
+
+    /** An episode on the airing schedule. */
+    data class Airing(val item: MediaItem, val episode: Int, val airingAt: Instant)
+
+    /** The fields every query asks for: what lists, title pages and [ContentPolicy] need. */
+    const val MEDIA_FIELDS = "id idMal format status season seasonYear episodes isAdult genres " +
+        "title { romaji english native } coverImage { extraLarge color } bannerImage description(asHtml: false) " +
+        "averageScore startDate { year } nextAiringEpisode { episode airingAt } tags { name rank category isAdult }"
+
+    /**
+     * What AniList is asked to leave out, as a first line: hentai always; with NSFW blocked, adult
+     * titles and ecchi too. Every result is checked again in the app ([ContentPolicy]).
+     */
+    fun contentVariables(filter: ContentFilter): JsonObject = buildJsonObject {
+        put("genreNotIn", buildJsonArray {
+            add(kotlinx.serialization.json.JsonPrimitive("Hentai"))
+            if (filter.blocksNSFW) add(kotlinx.serialization.json.JsonPrimitive("Ecchi"))
+        })
+        if (filter.blocksNSFW) put("isAdult", false)
+    }
+
+    private const val CONTENT_PARAMS = "\$genreNotIn: [String], \$isAdult: Boolean"
+    private const val CONTENT_ARGS = "genre_not_in: \$genreNotIn, isAdult: \$isAdult"
+
+    suspend fun trending(filter: ContentFilter, page: Int = 1): Page =
+        browse(filter, page, sort = Sort.TRENDING)
+
+    suspend fun seasonal(season: Season, year: Int, filter: ContentFilter, page: Int = 1, sort: Sort = Sort.POPULARITY): Page =
+        browse(filter, page, sort, season, year)
+
+    /** A page of a list: by season, genre or format, in an order. */
+    suspend fun browse(
+        filter: ContentFilter, page: Int = 1, sort: Sort = Sort.POPULARITY,
+        season: Season? = null, year: Int? = null, genre: String? = null, format: String? = null,
+    ): Page {
+        val query = "query (\$page: Int, \$sort: [MediaSort], \$season: MediaSeason, \$year: Int, \$genre: String, \$format: MediaFormat, $CONTENT_PARAMS) { " +
+            "Page(page: \$page, perPage: 50) { pageInfo { hasNextPage } media(type: ANIME, sort: \$sort, season: \$season, seasonYear: \$year, " +
+            "genre: \$genre, format: \$format, $CONTENT_ARGS) { $MEDIA_FIELDS } } }"
+        val variables = buildJsonObject {
+            put("page", page)
+            put("sort", buildJsonArray { add(kotlinx.serialization.json.JsonPrimitive(sort.value)) })
+            season?.let { put("season", it.name) }
+            year?.let { put("year", it) }
+            genre?.let { put("genre", it) }
+            format?.let { put("format", it) }
+            contentVariables(filter).forEach { (key, value) -> put(key, value) }
+        }
+        return page(post(query, variables), filter)
+    }
+
+    /** Matches romaji, English, native and synonym titles. */
+    suspend fun search(text: String, filter: ContentFilter, page: Int = 1): Page {
+        val trimmed = text.trim()
+        if (trimmed.isEmpty()) return Page(emptyList(), false)
+        val query = "query (\$search: String, \$page: Int, $CONTENT_PARAMS) { Page(page: \$page, perPage: 50) { pageInfo { hasNextPage } " +
+            "media(type: ANIME, search: \$search, sort: SEARCH_MATCH, $CONTENT_ARGS) { $MEDIA_FIELDS } } }"
+        val variables = buildJsonObject {
+            put("search", trimmed)
+            put("page", page)
+            contentVariables(filter).forEach { (key, value) -> put(key, value) }
+        }
+        return page(post(query, variables), filter)
+    }
+
+    /**
+     * Titles by AniList id, up to 50 at once: content labels for anime found through Cinemeta, Trakt
+     * or an addon. Not filtered: the caller needs the labels of blocked titles to hide them.
+     */
+    suspend fun media(ids: List<Int>): List<MediaItem> {
+        if (ids.isEmpty()) return emptyList()
+        val results = mutableListOf<MediaItem>()
+        for (chunk in ids.distinct().chunked(50)) {
+            val query = "query (\$ids: [Int]) { Page(perPage: 50) { media(id_in: \$ids, type: ANIME) { $MEDIA_FIELDS } } }"
+            val variables = buildJsonObject { put("ids", buildJsonArray { chunk.forEach { add(kotlinx.serialization.json.JsonPrimitive(it)) } }) }
+            results += post(query, variables)["data", "Page", "media"].objects().mapNotNull(::item)
+        }
+        return results
+    }
+
+    /** Episodes airing between two moments, for the timetable and New Episodes. */
+    suspend fun airing(from: Instant, to: Instant, filter: ContentFilter, page: Int = 1): Pair<List<Airing>, Boolean> {
+        val query = "query (\$from: Int, \$to: Int, \$page: Int) { Page(page: \$page, perPage: 50) { pageInfo { hasNextPage } " +
+            "airingSchedules(airingAt_greater: \$from, airingAt_lesser: \$to, sort: TIME) { episode airingAt media { $MEDIA_FIELDS } } } }"
+        val variables = buildJsonObject {
+            put("from", from.epochSecond)
+            put("to", to.epochSecond)
+            put("page", page)
+        }
+        val json = post(query, variables)
+        val entries = json["data", "Page", "airingSchedules"].objects().mapNotNull { entry ->
+            val item = item(entry["media"].obj() ?: return@mapNotNull null) ?: return@mapNotNull null
+            val episode = entry["episode"].int() ?: return@mapNotNull null
+            val at = entry["airingAt"].long() ?: return@mapNotNull null
+            Airing(item, episode, Instant.ofEpochSecond(at))
+        }.filter { ContentPolicy.isShown(it.item, filter) }
+        return entries to (json["data", "Page", "pageInfo", "hasNextPage"].bool() ?: false)
+    }
+
+    private fun page(json: JsonElement, filter: ContentFilter): Page {
+        val items = json["data", "Page", "media"].objects().mapNotNull(::item)
+        return Page(ContentPolicy.shown(items, filter), json["data", "Page", "pageInfo", "hasNextPage"].bool() ?: false)
+    }
+
+    /** A title as the app shows it, from AniList's fields. Its id is `anilist:N` until mapped. */
+    fun item(json: JsonObject): MediaItem? {
+        val id = json["id"].int() ?: return null
+        val romaji = json["title", "romaji"].string()
+        val english = json["title", "english"].string()
+        val native = json["title", "native"].string()
+        val name = english?.takeIf { it.isNotBlank() } ?: romaji?.takeIf { it.isNotBlank() } ?: native ?: return null
+        val format = json["format"].string()
+        val genres = json["genres"].strings()
+        val tags = json["tags"].objects().mapNotNull { tag ->
+            val tagName = tag["name"].string() ?: return@mapNotNull null
+            RankedTag(tagName, tag["rank"].int() ?: 0, tag["category"].string(), tag["isAdult"].bool() ?: false)
+        }
+        val next = json["nextAiringEpisode"].obj()
+        val score = json["averageScore"].int()
+        val year = json["seasonYear"].int() ?: json["startDate", "year"].int()
+        return MediaItem(
+            id = "anilist:$id",
+            kind = if (format == "MOVIE") MediaKind.MOVIE else MediaKind.SERIES,
+            name = name,
+            poster = json["coverImage", "extraLarge"].string(),
+            background = json["bannerImage"].string(),
+            year = year?.toString(),
+            // AniList scores out of 100; the app shows ratings out of 10.
+            rating = score?.let { String.format(java.util.Locale.ROOT, "%.1f", it / 10.0) },
+            genres = genres,
+            overview = json["description"].string()?.let(::plainText),
+            anime = AnimeInfo(
+                anilistID = id,
+                malID = json["idMal"].int(),
+                format = format,
+                status = json["status"].string(),
+                season = json["season"].string(),
+                seasonYear = json["seasonYear"].int(),
+                episodes = json["episodes"].int(),
+                titleRomaji = romaji, titleEnglish = english, titleNative = native,
+                nextEpisode = next?.get("episode").int(),
+                nextEpisodeAt = next?.get("airingAt").long()?.let(Instant::ofEpochSecond),
+                labels = ContentLabels(anilistGenres = genres, anilistTags = tags, anilistAdult = json["isAdult"].bool()),
+            ),
+        )
+    }
+
+    /** AniList descriptions carry a little HTML even when asked for none. */
+    fun plainText(html: String): String = html
+        .replace(Regex("(?i)<br\\s*/?>"), "\n")
+        .replace(Regex("<[^>]+>"), "")
+        .replace("&amp;", "&").replace("&quot;", "\"").replace("&#039;", "'").replace("&lt;", "<").replace("&gt;", ">")
+        .replace(Regex("\n{3,}"), "\n\n")
+        .trim()
+
+    /** One GraphQL request through the limiter; a 429 waits as long as AniList says, once. */
+    suspend fun post(query: String, variables: JsonObject): JsonElement {
+        val body = buildJsonObject {
+            put("query", query)
+            put("variables", variables)
+        }.toString()
+        var attempt = 0
+        while (true) {
+            limiter.awaitTurn()
+            val request = Request.Builder().url(HTTP.parse(endpoint)).post(jsonBody(body)).header("Accept", "application/json").build()
+            val answer = HTTP.send(request)
+            limiter.record(answer.status, answer.headers["X-RateLimit-Remaining"]?.toIntOrNull(),
+                answer.headers["X-RateLimit-Reset"]?.toLongOrNull(), answer.headers["Retry-After"]?.toLongOrNull())
+            if (answer.status == 429 && attempt == 0) { attempt += 1; continue }
+            if (!answer.ok) throw HttpStatusException(answer.status, endpoint)
+            val json = parseJson(answer.body) ?: throw IOException("AniList's answer couldn't be read.")
+            json["errors"].objects().firstOrNull()?.let { error ->
+                if (json["data"] == null || json["data"] is kotlinx.serialization.json.JsonNull) throw IOException("AniList: ${error["message"].string() ?: "error"}")
+            }
+            return json
+        }
+    }
+
+    /**
+     * Keeps requests inside AniList's limit, read from its own headers rather than hard-coded: the
+     * limit was 90 a minute and is 30 today. When none are left, or after a 429, requests wait for
+     * the reset.
+     */
+    class RateLimiter(private val clock: () -> Instant = { now() }, private val sleep: suspend (Long) -> Unit = { delay(it) }) {
+        private val mutex = Mutex()
+        @Volatile var remaining: Int? = null; private set
+        @Volatile var resumeAt: Instant? = null; private set
+
+        suspend fun awaitTurn() = mutex.withLock {
+            val until = resumeAt ?: return@withLock
+            val wait = until.toEpochMilli() - clock().toEpochMilli()
+            if (wait > 0) sleep(wait)
+            resumeAt = null
+        }
+
+        /** What a response said: its status, and the limit headers when present. */
+        fun record(status: Int, remaining: Int?, resetEpochSeconds: Long?, retryAfterSeconds: Long?) {
+            if (remaining != null) this.remaining = remaining
+            val reset = resetEpochSeconds?.let(Instant::ofEpochSecond)
+            resumeAt = when {
+                status == 429 -> retryAfterSeconds?.let { clock().plusSeconds(it) } ?: reset ?: clock().plusSeconds(60)
+                remaining != null && remaining <= 0 -> reset ?: clock().plusSeconds(60)
+                else -> null
+            }
+        }
+    }
+}
