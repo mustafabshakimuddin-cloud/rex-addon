@@ -129,6 +129,8 @@ final class AppSettings {
     var homeOrder: [HomeSection] { didSet { defaults.set(homeOrder.map(\.rawValue), forKey: Keys.homeOrder) } }
     var homeHidden: Set<HomeSection> { didSet { defaults.set(homeHidden.map(\.rawValue), forKey: Keys.homeHidden) } }
     /// Anime Mode's Home: its own order and hidden sections.
+    /// Anime is also sent to Trakt (scrobbles, watched marks, My List); off leaves anime to AniList.
+    var animeToTrakt: Bool { didSet { defaults.set(animeToTrakt, forKey: Keys.animeToTrakt) } }
     var animeHomeOrder: [AnimeHomeSection] { didSet { defaults.set(animeHomeOrder.map(\.rawValue), forKey: Keys.animeHomeOrder) } }
     var animeHomeHidden: Set<AnimeHomeSection> { didSet { defaults.set(animeHomeHidden.map(\.rawValue), forKey: Keys.animeHomeHidden) } }
 
@@ -209,6 +211,7 @@ final class AppSettings {
             defaults.set(hidden.map(\.rawValue), forKey: Keys.homeHidden)
         }
         homeHidden = hidden
+        animeToTrakt = defaults.object(forKey: Keys.animeToTrakt) as? Bool ?? true
         let savedAnime = (defaults.stringArray(forKey: Keys.animeHomeOrder) ?? []).compactMap(AnimeHomeSection.init(rawValue:))
         animeHomeOrder = savedAnime + AnimeHomeSection.allCases.filter { !savedAnime.contains($0) }
         animeHomeHidden = Set((defaults.stringArray(forKey: Keys.animeHomeHidden) ?? []).compactMap(AnimeHomeSection.init(rawValue:)))
@@ -324,6 +327,7 @@ final class AppSettings {
         static let homeHidden = "home.hidden"
         static let homeKnown = "home.known"
         static let animeHomeOrder = "anime.home.order"
+        static let animeToTrakt = "anime.sendToTrakt"
         static let animeHomeHidden = "anime.home.hidden"
         static let setupFinished = "setup.finished"
         static let recentSearches = "search.recent"

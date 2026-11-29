@@ -82,7 +82,7 @@ fun StatusScreen() {
     val scope = rememberCoroutineScope()
     var log by remember { mutableStateOf(AppLog.entries) }
     var showLog by remember { mutableStateOf(false) }
-    suspend fun run() = health.run(stores.settings, stores.trakt, stores.downloads, stores.memory)
+    suspend fun run() = health.run(stores.settings, stores.trakt, stores.downloads, stores.memory, stores.anilist)
     LaunchedEffect(Unit) { alerts.markSeen(); run() }
     val openUrl = { url: String -> context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
     // Worst first, so what needs doing is at the top.

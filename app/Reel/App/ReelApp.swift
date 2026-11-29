@@ -86,6 +86,7 @@ final class AppStores {
     let memory = SourceMemory()
     let downloads = DownloadStore()
     let trakt = TraktStore()
+    let anilist = AniListStore()
     let router = AppRouter()
     let alerts = AlertCenter()
     let upcoming = UpcomingStore()
@@ -100,7 +101,21 @@ final class AppStores {
         // The profile in use is settled before Trakt syncs, so its account fills its library.
         if !profiles.current.isDefault { switchProfile(to: profiles.current) } else { applyProfile(profiles.current) }
         trakt.attach(library)
+        anilist.attach(library)
         let library = library
+        // Anime can go to AniList only, leaving Trakt to films and series (Settings → Sync and Services).
+        let settingsForTrakt = settings
+        let traktWatched = library.onWatchedChange
+        let traktListed = library.onWatchlistChange
+        library.onWatchedChange = { [weak library] targets, watched in
+            guard let library else { return }
+            let sent = settingsForTrakt.animeToTrakt ? targets : targets.filter { !library.isAnimeTitle($0.item) }
+            if !sent.isEmpty { traktWatched?(sent, watched) }
+        }
+        library.onWatchlistChange = { [weak library] item, included in
+            guard let library else { return }
+            if settingsForTrakt.animeToTrakt || !library.isAnimeTitle(item) { traktListed?(item, included) }
+        }
         let labels = AnimeLabelLookup { learned in library.learnAnime(learned) }
         animeLabels = labels
         library.onUnknownAnime = { [weak labels] ids in labels?.request(ids) }
@@ -147,6 +162,7 @@ final class AppStores {
         applyProfile(profile)
         lists.load(from: profile.file("lists"))
         trakt.switchProfile(profile)
+        anilist.switchProfile(profile)
         router.homePath = NavigationPath()
         router.libraryPath = NavigationPath()
     }
@@ -159,6 +175,8 @@ final class AppStores {
         }
         Task { await trakt.sync() }
         Task { await AnimeMappingStore.shared.prepare() }
+        let anilist = anilist
+        Task { await anilist.sync() }
         let library = library
         downloads.pruneWatched(olderThan: settings.deleteWatchedDownloadsAfterDays) { target in
             guard let entry = library.progress(for: target), entry.isFinished else { return nil }
@@ -202,6 +220,16 @@ final class AppStores {
     /// Spotlight or Handoff result.
     func open(_ url: URL) {
         if resume(url) { return }
+        // AniList's sign-in, when it comes back through the system rather than the sign-in sheet.
+        if url.host == "anilist" {
+            let anilist = anilist, alerts = alerts
+            Task {
+                do { try await anilist.connect(redirect: url.absoluteString) } catch {
+                    alerts.post("AniList didn't connect", message: error.localizedDescription, level: .problem)
+                }
+            }
+            return
+        }
         guard let (id, kind) = Self.title(in: url) else { return }
         router.open(MediaItem.placeholder(id: id, kind: kind))
     }
@@ -251,6 +279,7 @@ struct ReelApp: App {
     @State private var memory: SourceMemory
     @State private var downloads: DownloadStore
     @State private var trakt: TraktStore
+    @State private var anilist: AniListStore
     @State private var alerts: AlertCenter
     @State private var upcoming: UpcomingStore
     @State private var lists: ListsStore
@@ -272,6 +301,7 @@ struct ReelApp: App {
         _memory = State(wrappedValue: stores.memory)
         _downloads = State(wrappedValue: stores.downloads)
         _trakt = State(wrappedValue: stores.trakt)
+        _anilist = State(wrappedValue: stores.anilist)
         _alerts = State(wrappedValue: stores.alerts)
         _upcoming = State(wrappedValue: stores.upcoming)
         _lists = State(wrappedValue: stores.lists)
@@ -339,6 +369,7 @@ struct ReelApp: App {
             .environment(memory)
             .environment(downloads)
             .environment(trakt)
+            .environment(anilist)
             .environment(alerts)
             .environment(upcoming)
             .environment(lists)

@@ -1103,6 +1103,93 @@
         }
       }
     },
+    "Android TV can't open AniList's sign-in page yet. Connect on a phone or tablet; each device keeps its own sign-in.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Android TV kann die Anmeldeseite von AniList noch nicht öffnen. Verbinde dich auf einem Smartphone oder Tablet; jedes Gerät behält seine eigene Anmeldung."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Android TV aún no puede abrir la página de inicio de sesión de AniList. Conéctate en un teléfono o tablet; cada dispositivo guarda su propio inicio de sesión."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Android TV ne peut pas encore ouvrir la page de connexion d'AniList. Connecte-toi sur un téléphone ou une tablette ; chaque appareil garde sa propre connexion."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Android TV 暂时无法打开 AniList 的登录页面。请在手机或平板上连接；每台设备各自保留登录。"
+          }
+        }
+      }
+    },
+    "AniList connected": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AniList verbunden"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AniList conectado"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AniList connecté"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已连接 AniList"
+          }
+        }
+      }
+    },
+    "AniList didn't connect": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AniList wurde nicht verbunden"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AniList no se conectó"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AniList ne s'est pas connecté"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AniList 未能连接"
+          }
+        }
+      }
+    },
     "AniList lists no episodes for the next seven days.": {
       "extractionState": "manual",
       "localizations": {
@@ -1447,6 +1534,35 @@
           "stringUnit": {
             "state": "translated",
             "value": "外观"
+          }
+        }
+      }
+    },
+    "Apple TV can't open AniList's sign-in page yet. Connect on iPhone, iPad or Mac; each device keeps its own sign-in.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple TV kann die Anmeldeseite von AniList noch nicht öffnen. Verbinde dich auf iPhone, iPad oder Mac; jedes Gerät behält seine eigene Anmeldung."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple TV aún no puede abrir la página de inicio de sesión de AniList. Conéctate en el iPhone, iPad o Mac; cada dispositivo guarda su propio inicio de sesión."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L'Apple TV ne peut pas encore ouvrir la page de connexion d'AniList. Connecte-toi sur iPhone, iPad ou Mac ; chaque appareil garde sa propre connexion."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple TV 暂时无法打开 AniList 的登录页面。请在 iPhone、iPad 或 Mac 上连接；每台设备各自保留登录。"
           }
         }
       }
@@ -2781,6 +2897,35 @@
           "stringUnit": {
             "state": "translated",
             "value": "连接"
+          }
+        }
+      }
+    },
+    "Connect AniList": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AniList verbinden"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conectar AniList"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connecter AniList"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "连接 AniList"
           }
         }
       }
@@ -4202,6 +4347,35 @@
           "stringUnit": {
             "state": "translated",
             "value": "投影"
+          }
+        }
+      }
+    },
+    "Dropped": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abgebrochen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abandonado"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abandonné"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已弃坑"
           }
         }
       }
@@ -9049,6 +9223,35 @@
         }
       }
     },
+    "Off, anime you watch is recorded on AniList only, and Trakt keeps to films and series.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aus: Angeschaute Anime werden nur auf AniList erfasst, und Trakt bleibt bei Filmen und Serien."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desactivado, el anime que ves solo se registra en AniList y Trakt se limita a películas y series."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Désactivé, les anime que tu regardes sont enregistrés sur AniList uniquement, et Trakt s'en tient aux films et séries."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关闭后，你看的动漫只记录到 AniList，Trakt 只记录电影和剧集。"
+          }
+        }
+      }
+    },
     "Offline": {
       "extractionState": "manual",
       "localizations": {
@@ -9683,6 +9886,35 @@
           "stringUnit": {
             "state": "translated",
             "value": "全部暂停"
+          }
+        }
+      }
+    },
+    "Paused": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pausiert"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En pausa"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En pause"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已暂停"
           }
         }
       }
@@ -11369,6 +11601,35 @@
         }
       }
     },
+    "Remove Score": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wertung entfernen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quitar puntuación"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Retirer la note"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移除评分"
+          }
+        }
+      }
+    },
     "Remove from History": {
       "extractionState": "manual",
       "localizations": {
@@ -12123,6 +12384,35 @@
         }
       }
     },
+    "Score on AniList": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auf AniList bewerten"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Puntuar en AniList"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noter sur AniList"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 AniList 上评分"
+          }
+        }
+      }
+    },
     "Search": {
       "extractionState": "manual",
       "localizations": {
@@ -12438,6 +12728,35 @@
           "stringUnit": {
             "state": "translated",
             "value": "做种数"
+          }
+        }
+      }
+    },
+    "Send anime to Trakt too": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anime auch an Trakt senden"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enviar el anime también a Trakt"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Envoyer aussi les anime à Trakt"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "动漫也发送到 Trakt"
           }
         }
       }
@@ -13105,6 +13424,93 @@
           "stringUnit": {
             "state": "translated",
             "value": "外传"
+          }
+        }
+      }
+    },
+    "Sign in on AniList's own page; %@ never sees your password. The sign-in lasts a year and is kept encrypted on this device, for this profile only.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Melde dich auf der Seite von AniList an; %@ sieht dein Passwort nie. Die Anmeldung gilt ein Jahr und wird verschlüsselt auf diesem Gerät gespeichert, nur für dieses Profil."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inicia sesión en la propia página de AniList; %@ nunca ve tu contraseña. El inicio de sesión dura un año y se guarda cifrado en este dispositivo, solo para este perfil."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connecte-toi sur la page d'AniList ; %@ ne voit jamais ton mot de passe. La connexion dure un an et est gardée chiffrée sur cet appareil, pour ce profil uniquement."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 AniList 自己的页面登录；%@ 永远看不到你的密码。登录有效期一年，加密保存在此设备上，仅限此个人资料。"
+          }
+        }
+      }
+    },
+    "Sign in on AniList's own page; %@ never sees your password. The sign-in lasts a year and is kept in this device's Keychain, for this profile only.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Melde dich auf der Seite von AniList an; %@ sieht dein Passwort nie. Die Anmeldung gilt ein Jahr und liegt im Schlüsselbund dieses Geräts, nur für dieses Profil."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inicia sesión en la propia página de AniList; %@ nunca ve tu contraseña. El inicio de sesión dura un año y se guarda en el llavero de este dispositivo, solo para este perfil."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connecte-toi sur la page d'AniList ; %@ ne voit jamais ton mot de passe. La connexion dure un an et est gardée dans le trousseau de cet appareil, pour ce profil uniquement."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 AniList 自己的页面登录；%@ 永远看不到你的密码。登录有效期一年，保存在此设备的钥匙串中，仅限此个人资料。"
+          }
+        }
+      }
+    },
+    "Sign-in ends %@. Connect again to keep syncing.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Anmeldung endet am %@. Verbinde dich erneut, um weiter zu synchronisieren."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El inicio de sesión termina el %@. Vuelve a conectar para seguir sincronizando."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La connexion prend fin le %@. Reconnecte-toi pour continuer la synchronisation."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "登录将于 %@ 失效。请重新连接以继续同步。"
           }
         }
       }
@@ -14907,6 +15313,64 @@
         }
       }
     },
+    "Titles on your list": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Titel auf deiner Liste"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Títulos en tu lista"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Titres sur ta liste"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你列表中的作品"
+          }
+        }
+      }
+    },
+    "Titles you're watching or have paused join My List. Episodes you finish here move your AniList progress forward, never back; the last episode of a finished show marks it Completed.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Titel, die du schaust oder pausiert hast, kommen in Meine Liste. Hier beendete Folgen bringen deinen AniList-Fortschritt voran, nie zurück; die letzte Folge einer abgeschlossenen Serie markiert sie als Abgeschlossen."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los títulos que estás viendo o has pausado se añaden a Mi lista. Los episodios que terminas aquí hacen avanzar tu progreso en AniList, nunca retroceder; el último episodio de una serie finalizada la marca como Completada."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les titres que tu regardes ou as mis en pause rejoignent Ma liste. Les épisodes terminés ici font avancer ta progression AniList, jamais reculer ; le dernier épisode d'une série terminée la marque comme Terminée."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你正在看或已暂停的作品会加入我的片单。在这里看完的集数只会让你的 AniList 进度前进，不会后退；看完已完结作品的最后一集会将其标为已看完。"
+          }
+        }
+      }
+    },
     "Titles, cast and directors": {
       "extractionState": "manual",
       "localizations": {
@@ -15139,31 +15603,31 @@
         }
       }
     },
-    "Trakt keeps your watchlist, resume points and watched episodes in step with other apps and devices, and records what you watch here.": {
+    "Trakt keeps your watchlist, resume points and watched episodes in step with other apps and devices, and records what you watch here. AniList does the same for anime.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Trakt hält deine Merkliste, Fortsetzungspunkte und gesehenen Folgen mit anderen Apps und Geräten synchron und erfasst, was du hier schaust."
+            "value": "Trakt hält deine Merkliste, Fortsetzungspunkte und gesehenen Folgen mit anderen Apps und Geräten synchron und erfasst, was du hier schaust. AniList macht dasselbe für Anime."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Trakt mantiene tu lista, puntos de reanudación y episodios vistos sincronizados con otras apps y dispositivos, y registra lo que ves aquí."
+            "value": "Trakt mantiene tu lista, puntos de reanudación y episodios vistos sincronizados con otras apps y dispositivos, y registra lo que ves aquí. AniList hace lo mismo con el anime."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Trakt synchronise votre liste, vos reprises et vos épisodes vus avec d’autres apps et appareils, et enregistre ce que vous regardez ici."
+            "value": "Trakt synchronise votre liste, vos reprises et vos épisodes vus avec d’autres apps et appareils, et enregistre ce que vous regardez ici. AniList fait de même pour les anime."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Trakt 会让你的待看列表、播放进度和已看剧集与其他应用和设备保持同步，并记录你在这里观看的内容。"
+            "value": "Trakt 会让你的待看列表、播放进度和已看剧集与其他应用和设备保持同步，并记录你在这里观看的内容。AniList 也会对动漫做同样的事。"
           }
         }
       }
@@ -15748,6 +16212,35 @@
         }
       }
     },
+    "Waiting to send": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wartet auf Senden"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pendiente de enviar"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En attente d'envoi"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "等待发送"
+          }
+        }
+      }
+    },
     "War": {
       "extractionState": "manual",
       "localizations": {
@@ -16179,6 +16672,35 @@
           "stringUnit": {
             "state": "translated",
             "value": "这里的你都看过了。"
+          }
+        }
+      }
+    },
+    "Your AniList score: %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deine AniList-Wertung: %lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tu puntuación en AniList: %lld"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ta note AniList : %lld"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你的 AniList 评分：%lld"
           }
         }
       }

@@ -1,8 +1,7 @@
 import Foundation
 
 /// AniList's GraphQL API, read-only here: trending, seasons, search, titles, the airing schedule
-/// and content labels for titles found elsewhere. No key needed to read. Sign-in and list sync come
-/// with tracker sync (plan Phase 4).
+/// and content labels for titles found elsewhere, needing no key; and, signed in, an account's list.
 enum AniList {
     nonisolated(unsafe) static var endpoint = URL(string: "https://graphql.anilist.co")!
     /// The registered client (redirect `reel://anilist`). The implicit grant needs no secret.
@@ -239,7 +238,7 @@ enum AniList {
     }
 
     /// One GraphQL request through the limiter; a 429 waits as long as AniList says, once.
-    static func post(_ query: String, _ variables: [String: Any]) async throws -> [String: Any] {
+    static func post(_ query: String, _ variables: [String: Any], token: String? = nil) async throws -> [String: Any] {
         let body = try JSONSerialization.data(withJSONObject: ["query": query, "variables": variables])
         var attempt = 0
         while true {
@@ -250,6 +249,7 @@ enum AniList {
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             request.setValue("application/json", forHTTPHeaderField: "Accept")
             request.setValue(HTTP.userAgent, forHTTPHeaderField: "User-Agent")
+            if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
             let (data, response) = try await HTTP.session.data(for: request)
             let http = response as? HTTPURLResponse
             let status = http?.statusCode ?? 0
@@ -258,6 +258,9 @@ enum AniList {
                                  reset: header("X-RateLimit-Reset").flatMap { TimeInterval($0) }.map { Date(timeIntervalSince1970: $0) },
                                  retryAfter: header("Retry-After").flatMap { TimeInterval($0) })
             if status == 429, attempt == 0 { attempt += 1; continue }
+            if status == 401 || (status == 400 && token != nil && String(decoding: data, as: UTF8.self).contains("Invalid token")) {
+                throw SignedOut()
+            }
             guard (200..<300).contains(status) else { throw HTTPError.status(status, endpoint) }
             guard let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
                 throw Failure(message: "the answer couldn't be read")
@@ -268,6 +271,106 @@ enum AniList {
             }
             return json
         }
+    }
+
+    // MARK: Accounts
+
+    /// AniList refused the token: signed out, or it expired.
+    struct SignedOut: LocalizedError {
+        var errorDescription: String? { "AniList signed this app out. Connect again in Settings." }
+    }
+
+    /// A signed-in account's token. The implicit grant gives one valid for a year, with no refresh.
+    struct Token: Codable, Equatable, Sendable {
+        var accessToken: String
+        var expiresAt: Date
+
+        func expiresWithin(days: Int, at date: Date = Date()) -> Bool {
+            expiresAt < date.addingTimeInterval(TimeInterval(days) * 86_400)
+        }
+    }
+
+    /// Where sign-in starts: AniList's page, which comes back to `reel://anilist#access_token=…`.
+    static var authorizeURL: URL {
+        URL(string: "https://anilist.co/api/v2/oauth/authorize?client_id=\(clientID)&response_type=token")!
+    }
+    static let redirectScheme = "reel"
+    static let redirect = "reel://anilist"
+
+    /// The token in the address AniList sent back, or `nil` when it carries none.
+    static func token(_ redirect: String, at date: Date = Date()) -> Token? {
+        var fragment = redirect.components(separatedBy: "#").dropFirst().joined(separator: "#")
+        if fragment.isEmpty { fragment = redirect.components(separatedBy: "?").dropFirst().joined(separator: "?") }
+        var values: [String: String] = [:]
+        for part in fragment.components(separatedBy: "&") {
+            let pieces = part.split(separator: "=", maxSplits: 1).map(String.init)
+            guard pieces.count == 2 else { continue }
+            values[pieces[0]] = (pieces[1].replacingOccurrences(of: "+", with: " ").removingPercentEncoding) ?? pieces[1]
+        }
+        guard let access = values["access_token"], !access.trimmingCharacters(in: .whitespaces).isEmpty else { return nil }
+        let seconds = values["expires_in"].flatMap(TimeInterval.init) ?? 31_536_000
+        return Token(accessToken: access, expiresAt: date.addingTimeInterval(seconds))
+    }
+
+    struct Viewer: Codable, Equatable, Sendable {
+        var id: Int
+        var name: String
+        var avatar: URL?
+    }
+
+    static func viewer(token: String) async throws -> Viewer {
+        let json = try await post("query { Viewer { id name avatar { medium } } }", [:], token: token)
+        guard let viewer = (json["data"] as? [String: Any])?["Viewer"] as? [String: Any] else {
+            throw Failure(message: "it didn't say who signed in")
+        }
+        return Viewer(id: JSONValue.int(viewer["id"]) ?? 0, name: (viewer["name"] as? String) ?? "",
+                      avatar: ((viewer["avatar"] as? [String: Any])?["medium"] as? String).flatMap(URL.init(string:)))
+    }
+
+    /// One title on someone's AniList list.
+    struct ListEntry: Codable, Equatable, Sendable {
+        var mediaID: Int
+        /// CURRENT, PLANNING, COMPLETED, DROPPED, PAUSED, REPEATING.
+        var status: String
+        var progress: Int = 0
+        /// 0–100, whatever scale the account shows scores in.
+        var score: Int = 0
+        var item: MediaItem
+    }
+
+    /// Every anime on an account's list.
+    static func list(token: String, userID: Int) async throws -> [ListEntry] {
+        let query = "query ($user: Int) { MediaListCollection(userId: $user, type: ANIME) { lists { entries { mediaId status progress " +
+            "score(format: POINT_100) media { \(mediaFields) } } } } }"
+        return entries(try await post(query, ["user": userID], token: token))
+    }
+
+    static func entries(_ json: [String: Any]) -> [ListEntry] {
+        let lists = (((json["data"] as? [String: Any])?["MediaListCollection"] as? [String: Any])?["lists"] as? [Any]) ?? []
+        var seen = Set<Int>()
+        var found: [ListEntry] = []
+        for list in lists {
+            for raw in ((list as? [String: Any])?["entries"] as? [Any]) ?? [] {
+                guard let entry = raw as? [String: Any], let id = JSONValue.int(entry["mediaId"]),
+                      let media = entry["media"] as? [String: Any], let item = item(media), seen.insert(id).inserted else { continue }
+                found.append(ListEntry(mediaID: id, status: (entry["status"] as? String) ?? "PLANNING",
+                                       progress: JSONValue.int(entry["progress"]) ?? 0,
+                                       score: (entry["score"] as? Double).map { Int($0) } ?? JSONValue.int(entry["score"]) ?? 0,
+                                       item: item))
+            }
+        }
+        return found
+    }
+
+    /// Saves a title's place on the list; only the fields given change.
+    static func save(token: String, mediaID: Int, status: String? = nil, progress: Int? = nil, score: Int? = nil) async throws {
+        let query = "mutation ($id: Int, $status: MediaListStatus, $progress: Int, $score: Int) { " +
+            "SaveMediaListEntry(mediaId: $id, status: $status, progress: $progress, scoreRaw: $score) { id status progress } }"
+        var variables: [String: Any] = ["id": mediaID]
+        if let status { variables["status"] = status }
+        if let progress { variables["progress"] = progress }
+        if let score { variables["score"] = score }
+        _ = try await post(query, variables, token: token)
     }
 
     /// Keeps requests inside AniList's limit, read from its own headers rather than hard-coded: the

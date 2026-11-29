@@ -837,3 +837,48 @@ These steps apply in **Anime Mode**, with **Real-Debrid**, on both platforms:
   iOS/Android notification after leaving the app is still to do.
 - **Timings on a real account.** The poll interval and the stall limit should be checked against
   real Real-Debrid fetches.
+
+## 14. Phase 4 status (2026-11-29): AniList sync
+
+**Done, on both platforms:**
+
+- **Sign-in** goes through AniList's own page, using the registered client (ID 58438, redirect
+  `reel://anilist`) and the implicit grant. No client secret is used or stored.
+  - iPhone, iPad and Mac use the system sign-in sheet.
+  - Android opens the browser and receives the redirect through the existing `reel://` filter.
+  - Apple TV and Android TV say sign-in isn't available there yet.
+  - The token lasts a year and is stored per profile, in the Keychain or encrypted storage. It
+    never goes into backups.
+- **Sync** runs at launch, on return to the foreground, and from *Sync Now*:
+  - Anything queued is sent first, then the whole anime list is read and cached on disk.
+  - Titles marked Watching, Rewatching or Paused join My List quietly, so the Calendar and the
+    timetable follow them. This is not echoed back to AniList or to Trakt.
+- **What's sent back:**
+  - **Episodes finished**, whether played to the end or marked watched, move progress forward
+    and never back. The last episode of a finished show sets *Completed*. Rewatching stays
+    Rewatching. Films are set to Completed.
+  - **Cinemeta episodes reach AniList through the mapping.** For example, *Attack on Titan*
+    S03E13 becomes episode 1 of *Season 3 Part 2*.
+  - **Adding to My List** adds the title as Planning, unless it's already on the AniList list.
+  - **Scores:** the title page's "…" menu has *Score on AniList* (1–10, sent as 10–100).
+- **Offline queue.** Changes made while offline wait on disk, and two changes to one title are
+  merged. A change AniList refuses outright is dropped and logged. A rejected token signs the app
+  out and says so.
+- **Settings → Sync and Services → AniList** shows:
+  - The account, last sync, list size, the number of changes waiting, and errors.
+  - A warning 14 days before the sign-in ends.
+  - A **Send anime to Trakt too** switch (on by default). Off, scrobbles, watched marks and My
+    List changes for anime go to AniList only.
+- **Anime Mode's Library** uses AniList's own shelves once connected: Watching, Planning,
+  Paused, Completed, Dropped. These follow the content rules.
+- **Status** gets an AniList check once connected. It shows errors, the sign-in's end date and
+  the last sync.
+
+**Tests:** Android has 116 tests, 12 of them new. They cover token parsing, connecting and
+importing, forward-only progress, completion, mapped Cinemeta episodes, Planning, the offline
+queue surviving a restart, sign-out on a refused token, scores, shelves, per-profile accounts
+and reading the list. The same cases are in `ReelTests/AniListStoreTests.swift` and run in iOS
+CI. The Linux harness (48 tests) covers the client changes.
+
+**Not done yet:** MyAnimeList (it needs a MAL API client ID registered for Reel) and Kitsu. TV
+sign-in would need AniList's PIN redirect registered on the client.

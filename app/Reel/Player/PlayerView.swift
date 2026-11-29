@@ -486,6 +486,8 @@ struct PlayerView: View {
     private func scrobble(_ action: Trakt.ScrobbleAction) {
         guard !session.isCloud, !sentStop else { return }
         if action == .stop { sentStop = true }
+        // Anime can go to AniList only (Settings → Sync and Services).
+        if !settings.animeToTrakt, library.isAnimeTitle(session.target.item) { return }
         trakt.scrobble(action, target: session.target, position: model.currentTime, duration: model.duration)
     }
 

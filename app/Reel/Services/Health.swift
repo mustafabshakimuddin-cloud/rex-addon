@@ -121,7 +121,7 @@ final class HealthModel {
         return lines.joined(separator: "\n")
     }
 
-    func run(settings: AppSettings, trakt: TraktStore, downloads: DownloadStore, memory: SourceMemory) async {
+    func run(settings: AppSettings, trakt: TraktStore, anilist: AniListStore? = nil, downloads: DownloadStore, memory: SourceMemory) async {
         guard !isRunning else { return }
         isRunning = true
         defer { isRunning = false; ranAt = Date() }
@@ -130,6 +130,8 @@ final class HealthModel {
         var instant: [HealthCheck] = [streamingCheck(settings), rulesCheck(settings), historyCheck(memory), traktCheck(trakt)]
         // Offline copies are an extra; their checks only appear once there are some.
         if !downloads.items.isEmpty { instant += [downloadsCheck(downloads), storageCheck(downloads)] }
+        // AniList is checked once connected; nobody is asked to connect it.
+        if let anilist, anilist.isConnected { instant.append(anilistCheck(anilist)) }
         if !settings.setupFinished {
             instant.insert(HealthCheck(id: "setup", title: "Setup", systemImage: "wand.and.stars", level: .notSet,
                                        detail: "Setup was not finished.", advice: "Run setup to choose how titles play.",
@@ -263,6 +265,21 @@ final class HealthModel {
                            detail: "Didn't answer: \(Redact.text(failure))",
                            advice: "Turn it off under Stremio Addons, or install it again from its configure page.",
                            fix: .settings(.addons), fixTitle: "Addons")
+    }
+
+    private func anilistCheck(_ anilist: AniListStore) -> HealthCheck {
+        let symbol = "arrow.triangle.2.circlepath"
+        if let error = anilist.syncError {
+            return HealthCheck(id: "anilist", title: "AniList", systemImage: symbol, level: .warning, detail: error,
+                               advice: "Sync again, or connect AniList again if the sign-in ended.", fix: .settings(.anilist), fixTitle: "AniList")
+        }
+        if let token = anilist.token, token.expiresWithin(days: 14) {
+            return HealthCheck(id: "anilist", title: "AniList", systemImage: symbol, level: .warning,
+                               detail: "The sign-in ends \(token.expiresAt.formatted(date: .abbreviated, time: .omitted)).",
+                               advice: "AniList sign-ins last a year. Connect again to keep syncing.", fix: .settings(.anilist), fixTitle: "AniList")
+        }
+        let when = anilist.lastSync.map { "Last synced \($0.formatted(date: .omitted, time: .shortened))." } ?? "Connected."
+        return HealthCheck(id: "anilist", title: "AniList", systemImage: symbol, level: .ok, detail: when)
     }
 
     private func traktCheck(_ trakt: TraktStore) -> HealthCheck {

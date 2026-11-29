@@ -22,6 +22,8 @@ import community.reel.app.ui.Route
 import community.reel.app.ui.ScreenshotTour
 import community.reel.app.ui.Strings
 import community.reel.app.ui.observe
+import community.reel.core.readable
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private val router = AppRouter()
@@ -63,6 +65,21 @@ class MainActivity : ComponentActivity() {
         handle(intent)
     }
 
+    /** AniList's sign-in coming back from the browser: connect, and show where it landed. */
+    private fun finishAniList(link: String) {
+        val stores = ReelApplication.instance.stores
+        community.reel.core.Platform.scope.launch {
+            try {
+                stores.anilist.connect(link)
+                stores.alerts.post("AniList connected", stores.anilist.viewer?.name, community.reel.core.AppAlert.Level.SUCCESS)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                stores.alerts.post("AniList didn't connect", e.readable(), community.reel.core.AppAlert.Level.PROBLEM)
+            }
+        }
+    }
+
     /** `reel://title/tt…`, `reel://resume/<video id>`, IMDb links and text shared from other apps. */
     private fun handle(intent: Intent?) {
         val stores = ReelApplication.instance.stores
@@ -72,6 +89,7 @@ class MainActivity : ComponentActivity() {
             else -> null
         } ?: return
         if (link == "reel://downloads") { router.openLibrary(Route.Downloads); return }
+        if (link.startsWith(community.reel.core.AniList.REDIRECT)) { finishAniList(link); return }
         if (link == "reel://continue") {
             // The shortcut: resume the newest entry of Continue Watching.
             stores.library.continueWatching.firstOrNull()?.let { stores.playback.play(it.target, stores.settings, stores.library, automatic = true) }

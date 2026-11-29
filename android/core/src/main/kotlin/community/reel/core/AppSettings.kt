@@ -210,6 +210,9 @@ class AppSettings : Observed() {
     }
         set(value) { field = value; defaults.putStrings("home.hidden", value.map { it.raw }); changed() }
 
+    /** Anime is also sent to Trakt (scrobbles, watched marks, My List); off leaves anime to AniList. */
+    var animeToTrakt by bool("anime.sendToTrakt", true)
+
     /** Anime Mode's Home: its own order and hidden sections. Sections added later join the end. */
     var animeHomeOrder: List<AnimeHomeSection> = run {
         val saved = (defaults.strings("anime.home.order") ?: emptyList()).mapNotNull(AnimeHomeSection::of)

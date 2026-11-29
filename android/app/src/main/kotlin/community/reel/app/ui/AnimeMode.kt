@@ -282,14 +282,25 @@ fun SeasonBrowserScreen() {
 
 fun seasonName(season: AniList.Season): String = season.name.lowercase().replaceFirstChar(Char::uppercase)
 
-/** Library in Anime Mode: Watching, Planning and Completed, from what you've watched here. */
+/**
+ * Library in Anime Mode: Watching, Planning and Completed, from what you've watched here; with
+ * AniList connected, its own statuses, Paused and Dropped too.
+ */
 @Composable
 fun AnimeLibraryShelves() {
     val library = Env.stores.library.observe()
+    val anilist = Env.stores.anilist.observe()
     val metrics = CardMetrics.current()
-    val shelves = library.animeShelves()
+    val groups = if (anilist.isConnected) {
+        val shelves = anilist.shelves(library)
+        listOf("Watching" to shelves.watching, "Planning" to shelves.planning, "Paused" to shelves.paused,
+            "Completed" to shelves.completed, "Dropped" to shelves.dropped)
+    } else {
+        val shelves = library.animeShelves()
+        listOf("Watching" to shelves.watching, "Planning" to shelves.planning, "Completed" to shelves.completed)
+    }
     Column(verticalArrangement = Arrangement.spacedBy(30.dp)) {
-        for ((title, items) in listOf("Watching" to shelves.watching, "Planning" to shelves.planning, "Completed" to shelves.completed)) {
+        for ((title, items) in groups) {
             if (items.isEmpty()) continue
             ShelfRow(title, items, key = { it.id }, subtitle = "%d titles".tr(items.size)) { PosterLink(it, metrics.poster) }
         }

@@ -12,6 +12,7 @@ class AppStores {
     val memory = SourceMemory()
     val downloads = DownloadStore()
     val trakt = TraktStore()
+    val anilist = AniListStore()
     val alerts = AlertCenter()
     val upcoming = UpcomingStore()
     val lists = ListsStore()
@@ -36,6 +37,17 @@ class AppStores {
         // The profile in use is settled before Trakt syncs, so its account fills its library.
         if (!profiles.current.isDefault) switchProfile(profiles.current) else applyProfile(profiles.current)
         trakt.attach(library)
+        anilist.attach(library)
+        // Anime can go to AniList only, leaving Trakt to films and series (Settings → Sync and Services).
+        val traktWatched = library.onWatchedChange
+        val traktListed = library.onWatchlistChange
+        library.onWatchedChange = { targets, watched ->
+            val sent = if (settings.animeToTrakt) targets else targets.filterNot { library.isAnimeTitle(it.item) }
+            if (sent.isNotEmpty()) traktWatched?.invoke(sent, watched)
+        }
+        library.onWatchlistChange = { item, included ->
+            if (settings.animeToTrakt || !library.isAnimeTitle(item)) traktListed?.invoke(item, included)
+        }
         downloads.onEvent = { event ->
             when (event) {
                 is DownloadStore.Event.Finished -> {
@@ -66,6 +78,7 @@ class AppStores {
         applyProfile(profile)
         lists.load(profile.file("lists"))
         trakt.switchProfile(profile)
+        anilist.switchProfile(profile)
     }
 
     /** Saves a profile's changes; the one in use applies its content settings at once. */
@@ -84,6 +97,7 @@ class AppStores {
     fun becameActive() {
         Platform.scope.launch { trakt.sync() }
         Platform.scope.launch { AnimeMappingStore.prepare() }
+        Platform.scope.launch { anilist.sync() }
         downloads.pruneWatched(settings.deleteWatchedDownloadsAfterDays) { target ->
             library.progress(target)?.takeIf { it.isFinished }?.updatedAt
         }

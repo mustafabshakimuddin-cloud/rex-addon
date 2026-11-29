@@ -64,6 +64,10 @@ final class Library {
     @ObservationIgnored var onWatchlistChange: ((MediaItem, Bool) -> Void)?
     /// Told when titles are marked watched (true) or unwatched (false) by hand.
     @ObservationIgnored var onWatchedChange: (([PlaybackTarget], Bool) -> Void)?
+    /// A second pair of listeners, for anime trackers (AniList): told about list changes, about
+    /// marks made by hand, and about episodes finished by playing them.
+    @ObservationIgnored var trackerWatchlistChange: ((MediaItem, Bool) -> Void)?
+    @ObservationIgnored var trackerWatched: (([PlaybackTarget], Bool) -> Void)?
 
     @ObservationIgnored private var fileURL: URL
     @ObservationIgnored private var writer: SnapshotWriter
@@ -127,9 +131,11 @@ final class Library {
         if let index = watchlist.firstIndex(where: { $0.id == item.id }) {
             watchlist.remove(at: index)
             onWatchlistChange?(item, false)
+            trackerWatchlistChange?(item, false)
         } else {
             watchlist.insert(item, at: 0)
             onWatchlistChange?(item, true)
+            trackerWatchlistChange?(item, true)
         }
         scheduleSave()
     }
@@ -242,7 +248,10 @@ final class Library {
         progress[target.videoID] = PlaybackProgress(item: target.item, episode: target.episode, position: position, duration: duration, updatedAt: Date())
         trimOverflow()
         let entry = progress[target.videoID]
-        if entry?.isFinished == true, !wasFinished { refreshUpNext(seriesID: target.item.id, item: target.item) }
+        if entry?.isFinished == true, !wasFinished {
+            refreshUpNext(seriesID: target.item.id, item: target.item)
+            trackerWatched?([target], true)
+        }
         if !live { changeCount &+= 1 }
         // While playing, positions arrive every 10 s; the file only needs the last of a burst.
         // The player and the app's background transition both call saveNow() on the way out.
@@ -293,6 +302,7 @@ final class Library {
         externalWatched = rawExternalWatched.subtracting(unwatchedOverrides.keys)
         refreshUpNext(seriesID: target.item.id, item: target.item)
         onWatchedChange?([target], true)
+        trackerWatched?([target], true)
         scheduleSave()
     }
 
@@ -315,6 +325,7 @@ final class Library {
         externalWatched = rawExternalWatched.subtracting(unwatchedOverrides.keys)
         refreshUpNext(seriesID: item.id, item: item)
         onWatchedChange?(aired.map { PlaybackTarget(item: item, episode: $0) }, true)
+        trackerWatched?(aired.map { PlaybackTarget(item: item, episode: $0) }, true)
         scheduleSave()
     }
 
@@ -335,6 +346,7 @@ final class Library {
             if let item = targets.first(where: { $0.item.id == seriesID })?.item { refreshUpNext(seriesID: seriesID, item: item) }
         }
         onWatchedChange?(targets, false)
+        trackerWatched?(targets, false)
         scheduleSave()
     }
 
@@ -476,6 +488,16 @@ final class Library {
         Saved(version: Self.fileVersion, watchlist: watchlist, progress: progress, externalWatched: rawExternalWatched,
               unwatchedOverrides: unwatchedOverrides, traktWatchlist: traktWatchlist, upNext: upNext,
               dismissedUpNext: dismissedUpNext)
+    }
+
+    /// Titles from an anime tracker that join My List quietly: no listener hears about them.
+    func importAnime(_ items: [MediaItem]) {
+        let known = Set(watchlist.map(\.id))
+        var seen = Set<String>()
+        let fresh = items.filter { !known.contains($0.id) && seen.insert($0.id).inserted }
+        guard !fresh.isEmpty else { return }
+        watchlist.insert(contentsOf: fresh, at: 0)
+        scheduleSave(after: 1)
     }
 
     private func trimOverflow() {

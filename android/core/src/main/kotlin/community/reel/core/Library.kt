@@ -60,6 +60,12 @@ class Library(private var file: File = JSONFile.file("library.json")) : Observed
     var onWatchlistChange: ((MediaItem, Boolean) -> Unit)? = null
     /** Told when titles are marked watched (true) or unwatched (false) by hand. */
     var onWatchedChange: ((List<PlaybackTarget>, Boolean) -> Unit)? = null
+    /**
+     * A second pair of listeners, for anime trackers (AniList): told about list changes, about
+     * marks made by hand, and about episodes finished by playing them.
+     */
+    var trackerWatchlistChange: ((MediaItem, Boolean) -> Unit)? = null
+    var trackerWatched: ((List<PlaybackTarget>, Boolean) -> Unit)? = null
 
     private var writer = SnapshotWriter(file)
     /** Only family and animation titles in lists and rows: a kids profile. */
@@ -122,9 +128,11 @@ class Library(private var file: File = JSONFile.file("library.json")) : Observed
         if (index >= 0) {
             watchlist = watchlist.toMutableList().apply { removeAt(index) }
             onWatchlistChange?.invoke(item, false)
+            trackerWatchlistChange?.invoke(item, false)
         } else {
             watchlist = listOf(item) + watchlist
             onWatchlistChange?.invoke(item, true)
+            trackerWatchlistChange?.invoke(item, true)
         }
         publish()
         scheduleSave()
@@ -234,7 +242,10 @@ class Library(private var file: File = JSONFile.file("library.json")) : Observed
         progressMap = progressMap + (target.videoID to PlaybackProgress(target.item, target.episode, position, duration, now()))
         trimOverflow()
         touch()
-        if (progressMap[target.videoID]?.isFinished == true && !wasFinished) refreshUpNext(target.item.id, target.item)
+        if (progressMap[target.videoID]?.isFinished == true && !wasFinished) {
+            refreshUpNext(target.item.id, target.item)
+            trackerWatched?.invoke(listOf(target), true)
+        }
         if (!live) changed()
         // While playing, positions arrive every 10 s; the file only needs the last of a burst.
         scheduleSave(5.0)
@@ -284,6 +295,7 @@ class Library(private var file: File = JSONFile.file("library.json")) : Observed
         touch()
         refreshUpNext(target.item.id, target.item)
         onWatchedChange?.invoke(listOf(target), true)
+        trackerWatched?.invoke(listOf(target), true)
         publish()
         scheduleSave()
     }
@@ -307,6 +319,7 @@ class Library(private var file: File = JSONFile.file("library.json")) : Observed
         touch()
         refreshUpNext(item.id, item)
         onWatchedChange?.invoke(aired.map { PlaybackTarget(item, it) }, true)
+        trackerWatched?.invoke(aired.map { PlaybackTarget(item, it) }, true)
         publish()
         scheduleSave()
     }
@@ -330,6 +343,7 @@ class Library(private var file: File = JSONFile.file("library.json")) : Observed
             targets.firstOrNull { it.item.id == seriesID }?.item?.let { refreshUpNext(seriesID, it) }
         }
         onWatchedChange?.invoke(targets, false)
+        trackerWatched?.invoke(targets, false)
         publish()
         scheduleSave()
     }
@@ -572,5 +586,15 @@ class Library(private var file: File = JSONFile.file("library.json")) : Observed
         if (item.anime.status != "FINISHED") return false
         val finished = entries.filter { it.episode != null && it.isFinished }.mapNotNull { it.episode?.number }.toSet()
         return total > 0 && finished.size >= total
+    }
+
+    /** Titles from an anime tracker that join My List quietly: no listener hears about them. */
+    fun importAnime(items: List<MediaItem>) {
+        val known = watchlist.map { it.id }.toSet()
+        val fresh = items.filter { it.id !in known }
+        if (fresh.isEmpty()) return
+        watchlist = fresh + watchlist
+        publish()
+        scheduleSave(1.0)
     }
 }

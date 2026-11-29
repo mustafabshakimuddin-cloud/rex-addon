@@ -7,6 +7,7 @@ struct StatusView: View {
     @State private var log: [AppLog.Entry] = AppLog.entries
     @Environment(AppSettings.self) private var settings
     @Environment(TraktStore.self) private var trakt
+    @Environment(AniListStore.self) private var anilist
     @Environment(DownloadStore.self) private var downloads
     @Environment(SourceMemory.self) private var memory
     @Environment(AlertCenter.self) private var alerts
@@ -92,7 +93,7 @@ struct StatusView: View {
     }
 
     private func run() async {
-        await health.run(settings: settings, trakt: trakt, downloads: downloads, memory: memory)
+        await health.run(settings: settings, trakt: trakt, anilist: anilist, downloads: downloads, memory: memory)
     }
 
     /// Worst first, so what needs doing is at the top.

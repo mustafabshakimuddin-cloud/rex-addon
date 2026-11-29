@@ -63,6 +63,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import community.reel.core.AccentChoice
+import community.reel.core.AniList
 import community.reel.core.AppConfig
 import community.reel.core.Addons
 import community.reel.core.Backup
@@ -285,6 +286,59 @@ fun TraktSettingsScreen() {
                     FormRow("Create a Trakt API App", icon = Icons.AutoMirrored.Rounded.OpenInNew, titleColor = Theme.accent, onClick = { open(context, "https://trakt.tv/oauth/applications/new") })
                 }
             }
+        }
+    }
+}
+
+/**
+ * Connects an AniList account: AniList's own sign-in page in the browser, which comes back to
+ * `reel://anilist` with a token valid for a year (MainActivity finishes it).
+ */
+@Composable
+fun AniListSettingsScreen() {
+    val context = LocalContext.current
+    val anilist = Env.stores.anilist.observe()
+    val settings = Env.stores.settings.observe()
+    val scope = rememberCoroutineScope()
+    val television = remember { community.reel.app.ReelApplication.instance.isTelevision }
+    FormPage("AniList") {
+        if (anilist.isConnected) {
+            FormSection(footer = "Titles you're watching or have paused join My List. Episodes you finish here move your AniList progress forward, never back; the last episode of a finished show marks it Completed.") {
+                FormRow("Account", value = anilist.viewer?.name ?: "—")
+                anilist.lastSync?.let { FormDivider(); FormRow("Last sync", value = shortTime(it)) }
+                FormDivider()
+                FormRow("Titles on your list", value = anilist.entries.size.toString())
+                if (anilist.pending.isNotEmpty()) { FormDivider(); FormRow("Waiting to send", value = anilist.pending.size.toString()) }
+                anilist.token?.takeIf { it.expiresWithin(14) }?.let { token ->
+                    FormDivider()
+                    Row(Modifier.padding(16.dp)) {
+                        Icon(Icons.Rounded.Warning, null, tint = Theme.warning); Spacer(Modifier.width(6.dp))
+                        Text("Sign-in ends %s. Connect again to keep syncing.".tr(mediumDate(token.expiresAt)), color = Theme.warning, fontSize = 13.sp)
+                    }
+                }
+                anilist.syncError?.let { FormDivider(); Row(Modifier.padding(16.dp)) { Icon(Icons.Rounded.Warning, null, tint = Theme.warning); Spacer(Modifier.width(6.dp)); Text(it, color = Theme.warning, fontSize = 13.sp) } }
+                FormDivider()
+                FormRow("Sync Now", titleColor = Theme.accent, onClick = if (anilist.isSyncing) null else ({ scope.launch { anilist.sync() } })) {
+                    if (anilist.isSyncing) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = Theme.accent)
+                }
+                FormDivider()
+                FormRow("Disconnect", titleColor = Theme.problem, onClick = { anilist.disconnect() })
+            }
+        } else {
+            FormSection(footer = "Sign in on AniList's own page; %s never sees your password. The sign-in lasts a year and is kept encrypted on this device, for this profile only.".tr(AppConfig.NAME)) {
+                if (television) {
+                    Text("Android TV can't open AniList's sign-in page yet. Connect on a phone or tablet; each device keeps its own sign-in.".tr(),
+                        Modifier.padding(16.dp), color = Theme.secondaryText)
+                } else {
+                    FormRow("Connect AniList", icon = Icons.AutoMirrored.Rounded.OpenInNew, titleColor = Theme.accent, onClick = {
+                        runCatching { open(context, AniList.authorizeURL) }
+                    })
+                }
+                anilist.syncError?.let { FormDivider(); Row(Modifier.padding(16.dp)) { Icon(Icons.Rounded.Warning, null, tint = Theme.warning); Spacer(Modifier.width(6.dp)); Text(it, color = Theme.warning, fontSize = 13.sp) } }
+            }
+        }
+        FormSection(footer = "Off, anime you watch is recorded on AniList only, and Trakt keeps to films and series.") {
+            ToggleRow("Send anime to Trakt too", settings.animeToTrakt) { settings.animeToTrakt = it }
         }
     }
 }

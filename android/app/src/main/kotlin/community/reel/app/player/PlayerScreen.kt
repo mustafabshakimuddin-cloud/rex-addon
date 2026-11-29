@@ -191,6 +191,8 @@ fun PlayerScreen(session: PlayerSession) {
     fun scrobble(action: Trakt.ScrobbleAction) {
         if (session.isCloud || sentStop) return
         if (action == Trakt.ScrobbleAction.STOP) sentStop = true
+        // Anime can go to AniList only (Settings → Sync and Services).
+        if (!settings.animeToTrakt && library.isAnimeTitle(session.target.item)) return
         trakt.scrobble(action, session.target, model.time.currentTime, model.duration)
     }
 

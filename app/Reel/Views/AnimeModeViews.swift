@@ -305,17 +305,27 @@ struct SeasonBrowserView: View {
     }
 }
 
-/// Library in Anime Mode: Watching, Planning and Completed, from what you've watched here.
+/// Library in Anime Mode: Watching, Planning and Completed, from what you've watched here; with
+/// AniList connected, its own statuses, Paused and Dropped too.
 struct AnimeLibraryShelves: View {
     @Environment(Library.self) private var library
+    @Environment(AniListStore.self) private var anilist
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.cardScale) private var cardScale
 
     var body: some View {
         let metrics = CardMetrics(sizeClass, scale: cardScale)
-        let shelves = library.animeShelves()
-        let groups = [Shelf(title: "Watching", items: shelves.watching), Shelf(title: "Planning", items: shelves.planning),
+        let groups: [Shelf]
+        if anilist.isConnected {
+            let shelves = anilist.shelves(library)
+            groups = [Shelf(title: "Watching", items: shelves.watching), Shelf(title: "Planning", items: shelves.planning),
+                      Shelf(title: "Paused", items: shelves.paused), Shelf(title: "Completed", items: shelves.completed),
+                      Shelf(title: "Dropped", items: shelves.dropped)]
+        } else {
+            let shelves = library.animeShelves()
+            groups = [Shelf(title: "Watching", items: shelves.watching), Shelf(title: "Planning", items: shelves.planning),
                       Shelf(title: "Completed", items: shelves.completed)]
+        }
         VStack(alignment: .leading, spacing: 30) {
             ForEach(groups.filter { !$0.items.isEmpty }) { shelf in
                 ShelfRow(title: shelf.title, subtitle: String(format: "%lld titles".localized, shelf.items.count), items: shelf.items) { item in

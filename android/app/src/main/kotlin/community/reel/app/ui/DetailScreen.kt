@@ -50,6 +50,7 @@ import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.StarOutline
 import androidx.compose.material.icons.rounded.UnfoldMore
 import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material3.Button
@@ -311,6 +312,8 @@ private fun MoreMenu(shown: MediaItem, detail: MediaDetail?) {
     val trakt = stores.trakt
     var open by remember { mutableStateOf(false) }
     var rating by remember { mutableStateOf(false) }
+    var scoring by remember { mutableStateOf(false) }
+    val anilistAccount = stores.anilist.observe()
     var lists by remember { mutableStateOf(false) }
     Box {
         RoundIconButton(Icons.Rounded.MoreHoriz, "More") { open = true }
@@ -326,6 +329,10 @@ private fun MoreMenu(shown: MediaItem, detail: MediaDetail?) {
             }
             MenuItem("Add to List", Icons.AutoMirrored.Rounded.PlaylistAdd) { lists = true; open = false }
             if (trakt.isConnected && shown.id.startsWith("tt")) MenuItem("Rate on Trakt", Icons.Rounded.Star) { rating = true; open = false }
+            if (anilistAccount.isConnected && anilistAccount.anilistID(shown) != null) {
+                val score = anilistAccount.entry(shown)?.score ?: 0
+                MenuItem(if (score > 0) "Your AniList score: %d".tr(score / 10) else "Score on AniList", Icons.Rounded.StarOutline) { scoring = true; open = false }
+            }
             HorizontalDivider()
             val anilist = shown.anime?.anilistID
             val page = if (anilist != null) "https://anilist.co/anime/$anilist" else "https://www.imdb.com/title/${shown.id}/"
@@ -339,6 +346,13 @@ private fun MoreMenu(shown: MediaItem, detail: MediaDetail?) {
             for (value in 10 downTo 1) DropdownMenuItem({ Text("$value – ${ratingWords[value].tr()}") }, { trakt.rate(shown, value); rating = false })
             HorizontalDivider()
             DropdownMenuItem({ Text("Remove Rating".tr(), color = Theme.problem) }, { trakt.rate(shown, 0); rating = false })
+        }
+        DropdownMenu(scoring, { scoring = false }) {
+            val current = anilistAccount.entry(shown)?.score ?: 0
+            for (value in 10 downTo 1) DropdownMenuItem({ Text("$value") }, { anilistAccount.rate(shown, value); scoring = false },
+                trailingIcon = if (current == value * 10) ({ Icon(Icons.Rounded.Check, null) }) else null)
+            HorizontalDivider()
+            DropdownMenuItem({ Text("Remove Score".tr(), color = Theme.problem) }, { anilistAccount.rate(shown, 0); scoring = false })
         }
     }
     if (lists) AddToListDialog(shown) { lists = false }
