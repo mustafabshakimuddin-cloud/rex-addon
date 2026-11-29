@@ -11,7 +11,7 @@ enum MediaKind: String, Codable, Hashable, CaseIterable, Identifiable {
 
 /// A title as shown in lists: what a Cinemeta catalogue entry provides.
 struct MediaItem: Identifiable, Hashable, Codable {
-    let id: String          // IMDb id, e.g. tt0111161
+    let id: String          // IMDb id, e.g. tt0111161; `anilist:21` for anime with no IMDb id
     let kind: MediaKind
     var name: String
     var poster: URL?
@@ -21,6 +21,8 @@ struct MediaItem: Identifiable, Hashable, Codable {
     var rating: String?
     var genres: [String] = []
     var overview: String?
+    /// Set for anime: its catalogue ids, format, season and content labels.
+    var anime: AnimeInfo?
 }
 
 struct Episode: Identifiable, Hashable, Codable {
@@ -99,7 +101,7 @@ extension KeyedDecodingContainer {
 
 extension MediaItem {
     private enum CodingKeys: String, CodingKey {
-        case id, kind, name, poster, background, logo, year, rating, genres, overview
+        case id, kind, name, poster, background, logo, year, rating, genres, overview, anime
     }
 
     /// Saved titles from any version: fields added later may be missing from older files.
@@ -115,5 +117,6 @@ extension MediaItem {
         rating = try? c.decodeIfPresent(String.self, forKey: .rating)
         genres = ((try? c.decodeIfPresent([String].self, forKey: .genres)) ?? nil) ?? []
         overview = try? c.decodeIfPresent(String.self, forKey: .overview)
+        anime = (try? c.decodeIfPresent(AnimeInfo.self, forKey: .anime)) ?? nil
     }
 }

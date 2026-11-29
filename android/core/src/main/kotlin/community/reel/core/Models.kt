@@ -48,7 +48,7 @@ object Clock {
 /** A title as shown in lists: what a Cinemeta catalogue entry provides. */
 @Serializable
 data class MediaItem(
-    val id: String,          // IMDb id, e.g. tt0111161
+    val id: String,          // IMDb id, e.g. tt0111161; `anilist:21` for anime with no IMDb id
     val kind: MediaKind,
     val name: String = id,
     val poster: String? = null,
@@ -58,6 +58,8 @@ data class MediaItem(
     val rating: String? = null,
     val genres: List<String> = emptyList(),
     val overview: String? = null,
+    /** Set for anime: its catalogue ids, format, season and content labels. */
+    val anime: AnimeInfo? = null,
 )
 
 @Serializable

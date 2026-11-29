@@ -67,8 +67,13 @@ final class Library {
 
     @ObservationIgnored private var fileURL: URL
     @ObservationIgnored private var writer: SnapshotWriter
+    /// What this profile hides: hentai always, NSFW anime unless allowed, and the kids rule.
+    var contentFilter = ContentFilter()
     /// Only family and animation titles in lists and rows: a kids profile.
-    var kidsOnly = false
+    var kidsOnly: Bool {
+        get { contentFilter.kidsOnly }
+        set { contentFilter.kidsOnly = newValue }
+    }
     @ObservationIgnored private var cache = Cache()
 
     private struct Cache {
@@ -514,7 +519,8 @@ final class Library {
 extension Library {
     /// The titles a list shows: all of them, or with films you've watched left out.
     func shown(_ items: [MediaItem], hidingWatched: Bool) -> [MediaItem] {
-        var items = items
+        // Hentai never; NSFW anime unless this profile allows it; titles not yet known are shown.
+        var items = ContentPolicy.shown(items, filter: contentFilter)
         // A kids profile sees family and animation titles only.
         if kidsOnly { items = items.filter { $0.genres.contains("Family") || $0.genres.contains("Animation") } }
         guard hidingWatched else { return items }

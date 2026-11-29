@@ -146,6 +146,22 @@ struct ProfileTests {
         #expect(library.shown(items, hidingWatched: false).map(\.id) == ["tt1"])
     }
 
+    @Test func listsFollowTheProfilesContentSettings() {
+        let library = Library(fileURL: FileManager.default.temporaryDirectory.appendingPathComponent("c-\(UUID().uuidString).json"))
+        func anime(_ id: Int, _ labels: ContentLabels?) -> MediaItem {
+            MediaItem(id: "anilist:\(id)", kind: .series, name: "A\(id)", anime: AnimeInfo(anilistID: id, labels: labels))
+        }
+        let items = [anime(10, ContentLabels(anilistGenres: ["Hentai"])), anime(11, ContentLabels(anilistGenres: ["Ecchi"])),
+                     anime(12, nil), anime(13, ContentLabels(anilistGenres: ["Drama"]))]
+        let saved = ContentBlocklist.current
+        ContentBlocklist.current = ContentBlocklist()
+        defer { ContentBlocklist.current = saved }
+        library.contentFilter = ContentFilter(blockNSFW: true)
+        #expect(library.shown(items, hidingWatched: false).map(\.id) == ["anilist:12", "anilist:13"])
+        library.contentFilter = ContentFilter(blockNSFW: false)
+        #expect(library.shown(items, hidingWatched: false).map(\.id) == ["anilist:11", "anilist:12", "anilist:13"])
+    }
+
     @Test func switchingLoadsAnotherLibrary() {
         let first = FileManager.default.temporaryDirectory.appendingPathComponent("a-\(UUID().uuidString).json")
         let second = FileManager.default.temporaryDirectory.appendingPathComponent("b-\(UUID().uuidString).json")

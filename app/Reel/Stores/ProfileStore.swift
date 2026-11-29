@@ -10,6 +10,31 @@ struct Profile: Codable, Identifiable, Hashable {
     var symbol: String
     /// Shows only family and animation titles in lists, rows and search.
     var isKids = false
+    /// Hides anime known to be ecchi, nude or sexual (Settings → Content). On by default, and
+    /// always on for a kids profile. Hentai has no setting: it is never shown.
+    var blockNSFW = true
+
+    init(id: String, name: String, symbol: String, isKids: Bool = false, blockNSFW: Bool = true) {
+        self.id = id
+        self.name = name
+        self.symbol = symbol
+        self.isKids = isKids
+        self.blockNSFW = blockNSFW
+    }
+
+    private enum CodingKeys: String, CodingKey { case id, name, symbol, isKids, blockNSFW }
+
+    /// Profiles saved before a field existed get its default.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        name = (try? c.decodeIfPresent(String.self, forKey: .name)) ?? nil ?? ""
+        symbol = (try? c.decodeIfPresent(String.self, forKey: .symbol)) ?? nil ?? Self.symbols[0]
+        isKids = (try? c.decodeIfPresent(Bool.self, forKey: .isKids)) ?? nil ?? false
+        blockNSFW = (try? c.decodeIfPresent(Bool.self, forKey: .blockNSFW)) ?? nil ?? true
+    }
+
+    var contentFilter: ContentFilter { ContentFilter(kidsOnly: isKids, blockNSFW: blockNSFW || isKids) }
 
     static let defaultID = "default"
     static let symbols = ["person.fill", "star.fill", "heart.fill", "moon.fill", "flame.fill", "leaf.fill", "pawprint.fill", "gamecontroller.fill"]

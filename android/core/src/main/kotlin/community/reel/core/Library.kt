@@ -63,8 +63,13 @@ class Library(private var file: File = JSONFile.file("library.json")) : Observed
 
     private var writer = SnapshotWriter(file)
     /** Only family and animation titles in lists and rows: a kids profile. */
-    var kidsOnly = false
+    /** What this profile hides: hentai always, NSFW anime unless allowed, and the kids rule. */
+    var contentFilter = ContentFilter()
         set(value) { field = value; publish() }
+
+    var kidsOnly: Boolean
+        get() = contentFilter.kidsOnly
+        set(value) { contentFilter = contentFilter.copy(kidsOnly = value) }
 
     private data class Cache(
         val revision: Long = -1,
@@ -486,7 +491,8 @@ class Library(private var file: File = JSONFile.file("library.json")) : Observed
 
     /** The titles a list shows: all of them, or with films you've watched left out. */
     fun shown(items: List<MediaItem>, hidingWatched: Boolean): List<MediaItem> {
-        var shown = items
+        // Hentai never; NSFW anime unless this profile allows it; titles not yet known are shown.
+        var shown = ContentPolicy.shown(items, contentFilter)
         // A kids profile sees family and animation titles only.
         if (kidsOnly) shown = shown.filter { "Family" in it.genres || "Animation" in it.genres }
         if (!hidingWatched) return shown

@@ -3,6 +3,7 @@ import SwiftUI
 /// Who is watching: switch, add, rename and remove profiles.
 struct ProfilesView: View {
     @Environment(ProfileStore.self) private var profiles
+    @Environment(Library.self) private var library
     @State private var editing: Profile?
     @State private var adding = false
     @State private var confirmDelete: Profile?
@@ -47,7 +48,13 @@ struct ProfilesView: View {
         .background(Theme.Backdrop())
         .navigationTitle("Profiles")
         .sheet(item: $editing) { profile in
-            NavigationStack { ProfileEditor(profile: profile) { profiles.update($0) } }
+            NavigationStack {
+                ProfileEditor(profile: profile) { edited in
+                    profiles.update(edited)
+                    // The profile in use applies its content settings at once.
+                    if edited.id == profiles.current.id { library.contentFilter = profiles.current.contentFilter }
+                }
+            }
         }
         .sheet(isPresented: $adding) {
             NavigationStack {

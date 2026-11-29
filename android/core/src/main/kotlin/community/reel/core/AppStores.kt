@@ -25,7 +25,7 @@ class AppStores {
 
     init {
         // The profile in use is settled before Trakt syncs, so its account fills its library.
-        if (!profiles.current.isDefault) switchProfile(profiles.current)
+        if (!profiles.current.isDefault) switchProfile(profiles.current) else library.contentFilter = profiles.current.contentFilter
         trakt.attach(library)
         downloads.onEvent = { event ->
             when (event) {
@@ -54,9 +54,15 @@ class AppStores {
         playback.cancel()
         profiles.select(profile)
         library.load(profile.file("library"))
-        library.kidsOnly = profile.isKids
+        library.contentFilter = profile.contentFilter
         lists.load(profile.file("lists"))
         trakt.switchProfile(profile)
+    }
+
+    /** Saves a profile's changes; the one in use applies its content settings at once. */
+    fun updateProfile(profile: Profile) {
+        profiles.update(profile)
+        if (profiles.current.id == profile.id) library.contentFilter = profiles.current.contentFilter
     }
 
     /** Back in the foreground: sync, tidy downloads, and look at the debrid plan once a day. */

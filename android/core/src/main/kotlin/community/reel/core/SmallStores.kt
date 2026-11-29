@@ -100,7 +100,14 @@ data class Profile(
     val symbol: String,
     /** Shows only family and animation titles in lists, rows and search. */
     val isKids: Boolean = false,
+    /**
+     * Hides anime known to be ecchi, nude or sexual (Settings → Content). On by default, and
+     * always on for a kids profile. Hentai has no setting: it is never shown.
+     */
+    val blockNSFW: Boolean = true,
 ) {
+    val contentFilter: ContentFilter get() = ContentFilter(kidsOnly = isKids, blockNSFW = blockNSFW || isKids)
+
     val isDefault: Boolean get() = id == DEFAULT_ID
 
     /** The default profile keeps the names from before profiles existed, so nothing moves. */

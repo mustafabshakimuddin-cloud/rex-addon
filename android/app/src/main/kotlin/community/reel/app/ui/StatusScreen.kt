@@ -217,7 +217,7 @@ fun ProfilesScreen() {
         }
     }
     editing?.let { profile -> ProfileEditor(profile, { editing = null }) { edited ->
-        if (edited.id.isEmpty()) profiles.add(edited.name, edited.symbol, edited.isKids) else profiles.update(edited)
+        if (edited.id.isEmpty()) profiles.add(edited.name, edited.symbol, edited.isKids) else stores.updateProfile(edited)
         editing = null
     } }
     confirmDelete?.let { profile ->

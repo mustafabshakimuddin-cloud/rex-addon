@@ -96,7 +96,7 @@ final class AppStores {
 
     init() {
         // The profile in use is settled before Trakt syncs, so its account fills its library.
-        if !profiles.current.isDefault { switchProfile(to: profiles.current) }
+        if !profiles.current.isDefault { switchProfile(to: profiles.current) } else { library.contentFilter = profiles.current.contentFilter }
         trakt.attach(library)
         let alerts = alerts
         let settings = settings
@@ -127,7 +127,7 @@ final class AppStores {
         playback.cancel()
         profiles.select(profile)
         library.load(from: profile.file("library"))
-        library.kidsOnly = profile.isKids
+        library.contentFilter = profile.contentFilter
         lists.load(from: profile.file("lists"))
         trakt.switchProfile(profile)
         router.homePath = NavigationPath()
