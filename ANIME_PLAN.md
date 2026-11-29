@@ -717,3 +717,47 @@ Source search on both platforms now drops releases from adult-only trackers or n
   - background label lookups for Cinemeta anime.
 
   They are wired as their screens are built (§2.4).
+
+---
+
+## 11. Phase 2 status (2026-11-29): anime alongside films and series
+
+Built on both platforms. The Android app module compiles here (Android SDK installed in the
+container), and `android/core` has 86 passing tests. The Swift logic has 38 tests passing on
+Linux. The SwiftUI screens are compiled by CI only.
+
+**What a person sees, with Anime Mode not built yet (Phase 3):**
+
+- **Explore → Anime**, a third segment next to Movies and Series.
+  - *Rows* shows AniList shelves: Trending Now, This Season, Next Season, Popular, Top Rated,
+    Films, then one per genre, each with See All.
+  - *Grid* shows one list at a time, with list and genre chips.
+  - Ecchi and Hentai are never offered as genres.
+- **Search** has an **Anime** scope. *All* lists AniList's matches as an *Anime* section,
+  leaving out anything Cinemeta already found under the same IMDb id.
+- **Home** has **Trending Anime** and **Anime This Season** rows. Both start hidden, for new and
+  existing installs alike; turn them on in Settings → Home Screen.
+- **Anime title pages** (AniList titles):
+  - studio, episodes from ani.zip (titles in the device's language where it has them, stills,
+    air dates), and **Related** (prequel, sequel, side stories, filtered like any list);
+  - More Like This from AniList, Share / Open on AniList.
+  - Play and Sources ask Torrentio for `kitsu:ID:EP`.
+  - Progress is saved under the IMDb episode when one exists, so the Cinemeta page agrees.
+- **Settings → Content → Block NSFW anime**, per profile, on by default.
+  - Turning it off asks for confirmation of age.
+  - Kids profiles show "Always on".
+  - The footer says hentai is never shown.
+- **Blocked titles:**
+  - Cinemeta anime gets AniList's labels in the background, and is removed from lists in place
+    once it's known to be blocked.
+  - A link to a blocked title opens "This title isn't available in Reel".
+- **Trakt** receives anime as its IMDb title and episode when there is one, and nothing
+  otherwise. Ratings are only sent for IMDb titles.
+- **Translations** for the new text in German, Spanish, French and Simplified Chinese.
+
+**Not in Phase 2:**
+
+- **A "Just aired" anime row on Home.** Episode cards from the airing schedule belong with the
+  Phase 3 timetable.
+- **HayaseDB (Phase 2b, thin).** Optional, given its current data.
+- **The weekly refresh of the shipped blocklists.** The mapping dataset already refreshes weekly.
