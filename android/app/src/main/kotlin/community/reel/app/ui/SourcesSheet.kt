@@ -171,9 +171,11 @@ fun SourcesSheet(target: PlaybackTarget) {
     }
     val isFiltering = quality != "All" || addon != null || required.isNotEmpty() || text.isNotEmpty()
     val rankIndex = ranked.withIndex().associate { it.value.id to it.index }
+    // A bare torrent plays through a debrid account, so it can be picked like a link.
+    fun playable(source: StreamSource) = community.reel.core.PlaybackCenter.canPlay(source, settings)
     fun cachedFirst(list: List<StreamSource>) = list.filter { it.isCached } + list.filter { !it.isCached }
     fun sorted(list: List<StreamSource>) = when (order) {
-        SourceOrder.BEST -> list.filter { it.isPlayable }.sortedBy { rankIndex[it.id] ?: Int.MAX_VALUE } + list.filter { !it.isPlayable }
+        SourceOrder.BEST -> list.filter { playable(it) }.sortedBy { rankIndex[it.id] ?: Int.MAX_VALUE } + list.filter { !playable(it) }
         SourceOrder.LARGEST -> cachedFirst(list.sortedByDescending { it.sizeBytes })
         SourceOrder.SMALLEST -> cachedFirst(list.sortedBy { if (it.sizeBytes == 0.0) Double.MAX_VALUE else it.sizeBytes })
         SourceOrder.SEEDERS -> cachedFirst(list.sortedByDescending { it.seeders ?: 0 })
@@ -308,11 +310,12 @@ private fun SourceButton(source: StreamSource, target: PlaybackTarget, model: So
     val settings = stores.settings
     val scope = rememberCoroutineScope()
     var menu by remember { mutableStateOf(false) }
+    val playable = community.reel.core.PlaybackCenter.canPlay(source, settings)
     Box {
         Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Theme.surface)
-            .let { if (source.isPlayable) it.focusCard(RoundedCornerShape(16.dp), { pick(source) }, { menu = true }) else it }.padding(12.dp)) {
+            .let { if (playable) it.focusCard(RoundedCornerShape(16.dp), { pick(source) }, { menu = true }) else it }.padding(12.dp)) {
             SourceRow(source, if (memory.failedBefore(source)) false else if (memory.playedWell(source)) true else null, memory.verification(source),
-                model.verifying[source.fileKey] == true, model.verifyErrors[source.fileKey])
+                model.verifying[source.fileKey] == true, model.verifyErrors[source.fileKey], playable)
         }
         DropdownMenu(menu, { menu = false }) {
             MenuItem("Play", Icons.Rounded.PlayArrow) { menu = false; pick(source) }
@@ -342,8 +345,9 @@ private fun SourceButton(source: StreamSource, target: PlaybackTarget, model: So
 }
 
 @Composable
-fun SourceRow(source: StreamSource, playedWell: Boolean?, verification: SourceVerification?, verifying: Boolean, verifyError: String?) {
-    Column(Modifier.fillMaxWidth().alpha(if (source.isPlayable) 1f else 0.5f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+fun SourceRow(source: StreamSource, playedWell: Boolean?, verification: SourceVerification?, verifying: Boolean, verifyError: String?,
+              playable: Boolean = source.isPlayable) {
+    Column(Modifier.fillMaxWidth().alpha(if (playable) 1f else 0.5f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             QualityBadge(source.quality)
             // Once the file has been checked, its real format replaces the release name's claims.

@@ -79,6 +79,11 @@ final class PlaybackCenter {
         source.infoHash != nil && (source.isBareTorrent || !source.isCached) && !accounts(for: source, settings: settings).isEmpty
     }
 
+    /// Whether a release can be picked at all: it has a link, or a debrid account can turn its torrent into one.
+    static func canPlay(_ source: StreamSource, settings: AppSettings) -> Bool {
+        source.isPlayable || canFetch(source, settings: settings)
+    }
+
     /// The accounts to try for a release, in order: those that said they have it, then the others
     /// that can fetch, in your order.
     static func accounts(for source: StreamSource, settings: AppSettings) -> [DebridLink] {

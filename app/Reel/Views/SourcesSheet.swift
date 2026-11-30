@@ -136,8 +136,10 @@ struct SourcesSheet: View {
     private func sorted(_ sources: [StreamSource], rankIndex: [String: Int]) -> [StreamSource] {
         switch order {
         case .best:
-            return sources.filter(\.isPlayable).sorted { (rankIndex[$0.id] ?? .max) < (rankIndex[$1.id] ?? .max) }
-                + sources.filter { !$0.isPlayable }
+            // A bare torrent plays through a debrid account, so it can be picked like a link.
+            let playable = { (source: StreamSource) in PlaybackCenter.canPlay(source, settings: settings) }
+            return sources.filter(playable).sorted { (rankIndex[$0.id] ?? .max) < (rankIndex[$1.id] ?? .max) }
+                + sources.filter { !playable($0) }
         case .largest: return cachedFirst(sources.sorted { $0.sizeBytes > $1.sizeBytes })
         case .smallest: return cachedFirst(sources.sorted { ($0.sizeBytes == 0 ? .infinity : $0.sizeBytes) < ($1.sizeBytes == 0 ? .infinity : $1.sizeBytes) })
         case .seeders: return cachedFirst(sources.sorted { ($0.seeders ?? 0) > ($1.seeders ?? 0) })
@@ -329,11 +331,12 @@ struct SourcesSheet: View {
                 history: memory.failedBefore(source) ? .failed : (memory.playedWell(source) ? .good : nil),
                 verification: memory.verification(for: source),
                 verifying: model.verifying.contains(source.fileKey),
-                verifyError: model.verifyErrors[source.fileKey]
+                verifyError: model.verifyErrors[source.fileKey],
+                playable: PlaybackCenter.canPlay(source, settings: settings)
             )
         }
         .cardButton()
-        .disabled(!source.isPlayable)
+        .disabled(!PlaybackCenter.canPlay(source, settings: settings))
         #if !os(tvOS)
         .swipeActions(edge: .trailing) {
             if source.isCached {
@@ -392,6 +395,8 @@ struct SourceRow: View {
     var verification: SourceVerification?
     var verifying = false
     var verifyError: String?
+    /// Whether it can be picked; a bare torrent can when a debrid account can fetch it.
+    var playable: Bool?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -433,7 +438,7 @@ struct SourceRow: View {
         }
         .padding(.vertical, 4)
         .contentShape(Rectangle())
-        .opacity(source.isPlayable ? 1 : 0.5)
+        .opacity((playable ?? source.isPlayable) ? 1 : 0.5)
     }
 
     /// Once the file has been checked, its real format replaces the release name's claims.

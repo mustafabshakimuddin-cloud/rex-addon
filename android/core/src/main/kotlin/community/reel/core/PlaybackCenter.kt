@@ -105,6 +105,9 @@ class PlaybackCenter(val memory: SourceMemory, val downloads: DownloadStore) : O
         fun canFetch(source: StreamSource, settings: AppSettings): Boolean =
             source.infoHash != null && (source.isBareTorrent || !source.isCached) && accountsFor(source, settings).isNotEmpty()
 
+        /** Whether a release can be picked at all: it has a link, or a debrid account can turn its torrent into one. */
+        fun canPlay(source: StreamSource, settings: AppSettings): Boolean = source.isPlayable || canFetch(source, settings)
+
         /**
          * The accounts to try for a release, in order: those that said they have it, then the
          * others that can fetch, in your order.
