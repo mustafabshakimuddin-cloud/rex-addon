@@ -258,7 +258,7 @@ final class AppSettings {
         animeHomeHidden = Set((defaults.stringArray(forKey: Keys.animeHomeHidden) ?? []).compactMap(AnimeHomeSection.init(rawValue:)))
         recentSearches = defaults.stringArray(forKey: Keys.recentSearches) ?? []
         // Someone who already set the app up before setup existed shouldn't be walked through it.
-        let configured = !debridAccounts.isEmpty
+        let configured = !(defaults.stringArray(forKey: Keys.accounts) ?? []).isEmpty
         setupFinished = defaults.object(forKey: Keys.setupFinished) as? Bool ?? (configured || !savedAddons.isEmpty)
     }
 
