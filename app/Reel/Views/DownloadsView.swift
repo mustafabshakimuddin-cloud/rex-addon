@@ -185,7 +185,7 @@ struct DownloadRow: View {
                     }
                 }
             VStack(alignment: .leading, spacing: 5) {
-                Text(item.target.displayTitle).font(.subheadline.weight(.semibold)).lineLimit(1)
+                Text(item.target.displayTitle).font(.subheadline.weight(.semibold)).lineLimit(2)
                 HStack(spacing: 6) {
                     QualityBadge(quality: item.source.quality)
                     Text(status).font(.caption).foregroundStyle(statusColor).lineLimit(1).monospacedDigit()
@@ -276,7 +276,7 @@ private struct DebridQueueRow: View {
         } label: {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(item.target.displayTitle).font(.subheadline.weight(.semibold)).lineLimit(1)
+                    Text(item.target.displayTitle).font(.subheadline.weight(.semibold)).lineLimit(2)
                     Text(item.source.release).font(.caption).foregroundStyle(Theme.secondaryText).lineLimit(1)
                     switch item.status {
                     case .waiting:

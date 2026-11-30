@@ -79,7 +79,7 @@ struct PosterCard: View {
                 .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(.white.opacity(0.08)))
                 .shadow(color: .black.opacity(0.35), radius: 8, y: 4)
             if showTitle {
-                Text(item.name).font(.footnote.weight(.semibold)).lineLimit(1)
+                Text(item.name).font(.footnote.weight(.semibold)).lineLimit(2, reservesSpace: true)
                 Text(item.year ?? " ").font(.caption2).foregroundStyle(Theme.secondaryText).lineLimit(1)
             }
         }
@@ -160,7 +160,7 @@ struct BannerCard: View {
                     Text(eyebrow.uppercased()).font(.caption2.weight(.heavy)).foregroundStyle(Theme.accent).lineLimit(1)
                 }
                 if let title {
-                    Text(title).font(.headline).lineLimit(1)
+                    Text(title).font(.headline).lineLimit(2)
                 } else {
                     TitleLogo(item: item, maxHeight: 44)
                         .frame(maxWidth: width * 0.6, alignment: .leading)
@@ -314,7 +314,7 @@ struct ContinueCard: View {
             .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(.white.opacity(0.08)))
             VStack(alignment: .leading, spacing: 2) {
-                Text(entry.item.name).font(.subheadline.weight(.semibold)).lineLimit(1)
+                Text(entry.item.name).font(.subheadline.weight(.semibold)).lineLimit(2, reservesSpace: true)
                 if let episode = entry.episode {
                     Text("\(episode.code) · \(episode.title)").font(.caption).foregroundStyle(Theme.secondaryText).lineLimit(1)
                 }

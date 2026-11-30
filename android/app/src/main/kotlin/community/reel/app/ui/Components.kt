@@ -136,7 +136,7 @@ fun PosterCard(item: MediaItem, width: Dp, modifier: Modifier = Modifier, showTi
         }
         if (showTitle) {
             Spacer(Modifier.height(6.dp))
-            Text(item.name, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(item.name, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(item.year ?: " ", fontSize = 11.sp, color = Theme.secondaryText, maxLines = 1)
         }
     }
@@ -170,7 +170,7 @@ fun BannerCard(item: MediaItem, width: Dp, modifier: Modifier = Modifier, image:
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.3f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.85f))))
         Column(Modifier.align(Alignment.BottomStart).padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             eyebrow?.let { Text(it.uppercase(), fontSize = 11.sp, fontWeight = FontWeight.Black, color = Theme.accent, maxLines = 1) }
-            if (title != null) Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (title != null) Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
             else TitleLogo(item, 44.dp, Modifier.widthIn(max = width * 0.6f))
             subtitle?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.8f), maxLines = 2) }
             fraction?.let { LinearProgressIndicator(progress = { it.toFloat() }, Modifier.fillMaxWidth(), color = Theme.accent) }
@@ -266,7 +266,7 @@ fun ContinueCard(entry: PlaybackProgress, width: Dp, modifier: Modifier = Modifi
             if (!entry.isUpNext) ProgressBar(entry.fraction, Modifier.align(Alignment.BottomCenter).padding(horizontal = 10.dp, vertical = 6.dp))
         }
         Spacer(Modifier.height(8.dp))
-        Text(entry.item.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(entry.item.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
         entry.episode?.let { Text("${it.code} · ${it.title}", style = MaterialTheme.typography.bodySmall, color = Theme.secondaryText, maxLines = 1, overflow = TextOverflow.Ellipsis) }
     }
 }

@@ -611,7 +611,7 @@ struct PlayerView: View {
             .accessibilityLabel("Close player")
 
             VStack(alignment: .leading, spacing: 3) {
-                Text(session.target.item.name).font(.headline).lineLimit(1)
+                Text(session.target.item.name).font(.headline).lineLimit(2)
                 if let episode = session.target.episode {
                     Text("\(episode.code) · \(episode.title)").font(.subheadline).foregroundStyle(.white.opacity(0.75)).lineLimit(1)
                 }

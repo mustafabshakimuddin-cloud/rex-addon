@@ -165,7 +165,7 @@ struct CalendarView: View {
                     .frame(width: 44, height: 66)
                     .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(entry.item.name).font(.subheadline.weight(.semibold)).lineLimit(1)
+                    Text(entry.item.name).font(.subheadline.weight(.semibold)).lineLimit(2)
                     Text("\(entry.episode.code) · \(entry.episode.title)").font(.caption).foregroundStyle(Theme.secondaryText).lineLimit(1)
                 }
                 Spacer(minLength: 6)

@@ -492,7 +492,7 @@ private fun HistoryRow(entry: PlaybackProgress) {
             }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text(entry.item.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(entry.item.name, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 entry.episode?.let { Text("${it.code} · ${it.title}", style = MaterialTheme.typography.bodySmall, color = Theme.secondaryText, maxLines = 1) }
                 Text(status, fontSize = 11.sp, color = if (entry.isFinished) Theme.cached else Theme.secondaryText)
             }

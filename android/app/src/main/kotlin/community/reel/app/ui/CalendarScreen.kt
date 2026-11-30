@@ -201,7 +201,7 @@ private fun EpisodeLine(entry: CalendarEpisode) {
             RemoteImage(entry.item.poster, Modifier.width(44.dp).height(66.dp).clip(RoundedCornerShape(8.dp)))
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text(entry.item.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(entry.item.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text("${entry.episode.code} · ${entry.episode.title}", style = MaterialTheme.typography.bodySmall, color = Theme.secondaryText, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             if (watched) Icon(Icons.Rounded.CheckCircle, "Watched".tr(), tint = Theme.cached)

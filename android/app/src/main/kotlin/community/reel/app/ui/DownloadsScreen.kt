@@ -211,7 +211,7 @@ private fun DownloadRow(item: DownloadItem) {
             }
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Text(item.target.displayTitle, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(item.target.displayTitle, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     QualityBadge(item.source.quality); Spacer(Modifier.width(6.dp))
                     Text(status, fontSize = 12.sp, color = if (item.state is DownloadItem.State.Failed) Theme.problem else Theme.secondaryText, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -349,7 +349,7 @@ private fun DebridQueueRow(item: community.reel.core.DebridQueue.Item) {
                 else menu = true
             }, { menu = true }).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(item.target.displayTitle, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(item.target.displayTitle, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(item.source.release, style = MaterialTheme.typography.bodySmall, color = Theme.secondaryText, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 when (status) {
                     community.reel.core.DebridQueue.Status.WAITING -> Text("Waiting".tr(), style = MaterialTheme.typography.bodySmall, color = Theme.secondaryText)

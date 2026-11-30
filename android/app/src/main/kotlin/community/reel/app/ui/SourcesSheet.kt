@@ -188,7 +188,7 @@ fun SourcesSheet(target: PlaybackTarget) {
 
     Column(Modifier.fillMaxWidth().fillMaxHeight(0.92f)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(target.displayTitle, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Text(target.displayTitle, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             Box {
                 RoundIconButton(Icons.Rounded.FilterList, "Sort and filter") { menu = true }
                 DropdownMenu(menu, { menu = false }) {

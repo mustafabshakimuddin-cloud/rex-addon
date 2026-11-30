@@ -94,7 +94,7 @@ struct HistoryView: View {
                         }
                     }
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(entry.item.name).font(.subheadline.weight(.semibold)).lineLimit(1)
+                    Text(entry.item.name).font(.subheadline.weight(.semibold)).lineLimit(2)
                     if let episode = entry.episode {
                         Text("\(episode.code) · \(episode.title)").font(.caption).foregroundStyle(Theme.secondaryText).lineLimit(1)
                     }
