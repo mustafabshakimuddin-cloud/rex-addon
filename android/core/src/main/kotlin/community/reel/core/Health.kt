@@ -276,7 +276,7 @@ class HealthModel : Observed() {
         suspend fun reach(address: String): String? = try {
             withTimeout(15_000) {
                 val request = Request.Builder().url(HTTP.parse(address)).cacheControl(CacheControl.FORCE_NETWORK).build()
-                val status = HTTP.client.newCall(request).await().use { it.code }
+                val status = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { HTTP.client.newCall(request).await().use { it.code } }
                 if (status in 200..399) null else "HTTP $status"
             }
         } catch (e: kotlinx.coroutines.TimeoutCancellationException) {

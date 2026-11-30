@@ -162,7 +162,8 @@ object Torrentio {
         val url = source.url ?: throw ResolveException(ResolveError.NotCached)
         if (!source.needsResolve) return url
         val request = Request.Builder().url(HTTP.parse(url)).header("User-Agent", HTTP.userAgent).build()
-        HTTP.noRedirects.newCall(request).await().use { response ->
+        val response = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { HTTP.noRedirects.newCall(request).await() }
+        response.use { response ->
             val location = response.header("Location")
             if (location != null) {
                 val target = runCatching { java.net.URI(url).resolve(location).toString() }.getOrNull() ?: location

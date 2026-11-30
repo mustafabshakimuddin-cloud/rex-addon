@@ -1,6 +1,8 @@
 package community.reel.core
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.serialization.json.JsonElement
@@ -64,9 +66,13 @@ object HTTP {
         while (true) {
             try {
                 val request = Request.Builder().url(parse(url)).build()
-                return client.newCall(request).await().use { response ->
-                    if (!response.isSuccessful) throw HttpStatusException(response.code, url)
-                    response.body.string()
+                // The body is read off the main thread: a large one (a catalogue page) needs more
+                // reads from the network, which Android refuses on the main thread.
+                return withContext(Dispatchers.IO) {
+                    client.newCall(request).await().use { response ->
+                        if (!response.isSuccessful) throw HttpStatusException(response.code, url)
+                        response.body.string()
+                    }
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -145,8 +151,10 @@ data class HttpAnswer(val status: Int, val body: String, val headers: okhttp3.He
     val ok: Boolean get() = status in 200..299
 }
 
-suspend fun HTTP.send(request: Request, client: OkHttpClient = this.client): HttpAnswer =
+suspend fun HTTP.send(request: Request, client: OkHttpClient = this.client): HttpAnswer = withContext(Dispatchers.IO) {
+    // Off the main thread, where Android refuses network reads (see getText).
     client.newCall(request).await().use { HttpAnswer(it.code, it.body.string(), it.headers) }
+}
 
 private val jsonMedia = "application/json; charset=utf-8".toMediaTypeOrNullCompat()
 
