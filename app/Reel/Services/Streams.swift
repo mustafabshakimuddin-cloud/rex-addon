@@ -1,6 +1,6 @@
 import Foundation
 
-/// One playable release from Torrentio or another Stremio addon, with the facts its free-text
+/// One release from a Stremio addon (Torrentio, Comet, MediaFusion…), with the facts its free-text
 /// fields carry pulled apart.
 struct StreamSource: Identifiable, Hashable, Codable {
     let id: String
@@ -21,9 +21,19 @@ struct StreamSource: Identifiable, Hashable, Codable {
     var infoHash: String?
     var fileIndex: Int?
     var bingeGroup: String?
+    /// Debrid services that told Reel they have this release ready (TorBox and Premiumize answer).
+    /// Optional so sources saved before it existed still read.
+    var readyOn: [DebridService]? = nil
+    /// A bare torrent whose cache Reel can't ask about (Real-Debrid and AllDebrid don't say). Play
+    /// adds it to find out, and takes it back off when it isn't ready at once.
+    var notChecked: Bool? = nil
 
     var isCached: Bool { cached }
     var isPlayable: Bool { url != nil }
+    var cachedOn: [DebridService] { readyOn ?? [] }
+    var unchecked: Bool { notChecked ?? false }
+    /// Only a torrent: no link of its own, so a debrid account has to turn it into one.
+    var isBareTorrent: Bool { url == nil && infoHash != nil }
 
     static let qualityOrder = ["4K", "1080p", "720p", "480p"]
     var qualityRank: Int { Self.qualityOrder.firstIndex(of: quality) ?? Self.qualityOrder.count }
@@ -44,7 +54,7 @@ struct StreamSource: Identifiable, Hashable, Codable {
     var hasDolbyVision: Bool { tags.contains("DV") }
     var hasHDR: Bool { tags.contains { ["HDR", "HDR10", "HDR10+", "DV", "HLG"].contains($0) } }
 
-    /// A link on the addon's own host (or a Torrentio /resolve/ link) answers with a redirect to
+    /// A link on the addon's own host (or a `/resolve/` link) answers with a redirect to
     /// the real file; anything else already is the file.
     var needsResolve: Bool {
         guard let url else { return false }
@@ -58,6 +68,13 @@ struct StreamSource: Identifiable, Hashable, Codable {
 /// the wire format but each writes its own `name`/`title` text, so the parsing is heuristic and
 /// only ever adds facts: a field it cannot read stays empty.
 enum StremioStreams {
+    /// The torrent's hash, read from a playback link when the addon sends only the link: Torrentio,
+    /// Comet and MediaFusion all put the 40-character hash in the path. It tells copies of one file
+    /// apart across addons, and lets Reel fetch the release on another account.
+    static func hashInPath(_ link: String) -> String? {
+        guard let path = URLComponents(string: link)?.percentEncodedPath else { return nil }
+        return path.split(separator: "/").map(String.init).first { Pattern.infoHash.matches($0) && $0.count == 40 }
+    }
     static func fetch(_ url: URL, addon: String) async throws -> [StreamSource] {
         let response = try await HTTP.get(url, as: Response.self)
         return response.streams.enumerated().compactMap { index, raw in
@@ -132,7 +149,7 @@ enum StremioStreams {
                 debridTag: debridTag,
                 cached: cached,
                 url: url.flatMap(URL.init(string:)),
-                infoHash: infoHash?.lowercased(),
+                infoHash: (infoHash ?? url.flatMap(StremioStreams.hashInPath))?.lowercased(),
                 fileIndex: fileIdx,
                 bingeGroup: behaviorHints?.bingeGroup
             )
@@ -356,55 +373,42 @@ enum Addons {
 
 /// What a source search needs from the settings, copied so it can run off the main actor.
 struct SourceQuery: Sendable, Equatable {
-    var torrentio: TorrentioConfig
+    var rules: SourceRules
     var addons: [StreamAddon]
-    /// A second debrid service, searched alongside the first; its releases fill in what the first
-    /// hasn't cached.
-    var secondary: TorrentioConfig?
-    /// Releases the debrid service hasn't cached are listed too (Anime Mode); those no one shares are left out.
+    /// The debrid accounts, in your order: the first that can play or fetch a release is used.
+    var accounts: [DebridLink] = []
+    /// Releases no service has cached are listed too, to be fetched; those no one shares are left out.
     var includesUncached = false
 
-    init(torrentio: TorrentioConfig, addons: [StreamAddon], secondary: TorrentioConfig? = nil, includesUncached: Bool = false) {
-        self.torrentio = torrentio
-        self.addons = addons
-        self.secondary = secondary
-        self.includesUncached = includesUncached
-    }
+    var hasDebrid: Bool { accounts.contains { $0.isSet } }
+}
+
+struct NoAddonsError: LocalizedError {
+    var errorDescription: String? { "There's nowhere to find releases yet. Add a Stremio addon in Settings → Sources." }
 }
 
 enum SourceFinder {
-    /// Torrentio and every enabled addon at once, merged. One addon failing or timing out never
-    /// hides the others' results; only when every one of them fails is that an error.
-    static func find(kind: MediaKind, videoID: String, query: SourceQuery) async throws -> [StreamSource] {
+    typealias CacheCheck = @Sendable ([String], DebridLink) async throws -> Set<String>
+
+    /// Every enabled addon at once, merged. One addon failing or timing out never hides the
+    /// others' results; only when every one of them fails is that an error. Bare torrents are then
+    /// checked against the debrid accounts that can say what they have cached.
+    static func find(kind: MediaKind, videoID: String, query: SourceQuery,
+                     checkCache: @escaping CacheCheck = { try await DebridCache.check($0, account: $1) }) async throws -> [StreamSource] {
         let addons = query.addons.filter { $0.enabled && $0.hasStreams && $0.supports(kind) }
+        guard !addons.isEmpty else { throw NoAddonsError() }
         var results: [Int: [StreamSource]] = [:]
         var firstError: Error?
         await withTaskGroup(of: (Int, Result<[StreamSource], Error>).self) { group in
-            group.addTask {
-                do { return (0, .success(try await Torrentio.streams(kind: kind, videoID: videoID, config: query.torrentio))) }
-                catch { return (0, .failure(error)) }
-            }
-            // The second service comes right after the first, ahead of the addons: the merge keeps
-            // the first copy of a file, and a cached copy replaces one that isn't.
-            if let secondary = query.secondary, secondary.hasDebrid {
-                group.addTask {
-                    do {
-                        let label = "Torrentio · \(secondary.service.name)"
-                        return (1, .success(try await Torrentio.streams(kind: kind, videoID: videoID, config: secondary, label: label)))
-                    } catch {
-                        return (1, .failure(error))
-                    }
-                }
-            }
             for (offset, addon) in addons.enumerated() {
                 group.addTask {
                     do {
                         let streams = try await withTimeout(seconds: 20) {
                             try await Addons.streams(from: addon, kind: kind, videoID: videoID)
                         }
-                        return (offset + 2, .success(streams))
+                        return (offset, .success(streams))
                     } catch {
-                        return (offset + 2, .failure(error))
+                        return (offset, .failure(error))
                     }
                 }
             }
@@ -417,14 +421,44 @@ enum SourceFinder {
         }
         if results.isEmpty, let firstError { throw firstError }
         // Releases from adult-only trackers or named as hentai never reach the list, whatever the title.
-        return merge(results.keys.sorted().compactMap { results[$0] }).filter { passes($0, query.torrentio) && !ContentPolicy.isAdultRelease($0) }
+        let merged = merge(results.keys.sorted().compactMap { results[$0] }).filter { !ContentPolicy.isAdultRelease($0) }
+        return await mark(merged, accounts: query.accounts, checkCache: checkCache)
+            .filter { passes($0, query.rules, hasDebrid: query.hasDebrid) }
             .filter { !query.includesUncached || $0.isCached || ($0.seeders ?? 1) > 0 }
     }
 
-    /// Torrentio applies the quality, size and cache filters itself; other addons know nothing of
-    /// them, so the same rules are applied here to everything.
-    static func passes(_ source: StreamSource, _ config: TorrentioConfig) -> Bool {
-        let excluded = Set(config.excludedQualities)
+    /// Asks TorBox and Premiumize which of the torrents they have, and marks those cached. Torrents
+    /// no account can be asked about are marked unchecked when a Real-Debrid or AllDebrid account
+    /// could still have them.
+    static func mark(_ sources: [StreamSource], accounts: [DebridLink], checkCache: @escaping CacheCheck) async -> [StreamSource] {
+        let set = accounts.filter(\.isSet)
+        let hashes = Array(Set(sources.compactMap(\.infoHash)))
+        guard !set.isEmpty, !hashes.isEmpty else { return sources }
+        var answers: [(DebridService, Set<String>)] = []
+        await withTaskGroup(of: (DebridService, Set<String>).self) { group in
+            for account in set where account.service.canCheckCache {
+                group.addTask { (account.service, (try? await checkCache(hashes, account)) ?? []) }
+            }
+            for await answer in group { answers.append(answer) }
+        }
+        let blind = set.contains { $0.service.canFetch && !$0.service.canCheckCache }
+        return sources.map { source in
+            guard let hash = source.infoHash else { return source }
+            var marked = source
+            let on = set.map(\.service).filter { service in answers.contains { $0.0 == service && $0.1.contains(hash) } }
+            if !on.isEmpty {
+                marked.readyOn = on
+                if source.isBareTorrent { marked.cached = true }
+            } else if source.isBareTorrent && blind {
+                marked.notChecked = true
+            }
+            return marked
+        }
+    }
+
+    /// Reel's rules, applied the same way to every addon's results.
+    static func passes(_ source: StreamSource, _ rules: SourceRules, hasDebrid: Bool) -> Bool {
+        let excluded = Set(rules.excludedQualities)
         switch source.quality {
         case "4K": if excluded.contains("4k") { return false }
         case "1080p", "720p", "480p": if excluded.contains(source.quality) { return false }
@@ -435,13 +469,14 @@ enum SourceFinder {
         if excluded.contains("dolbyvision") && source.hasDolbyVision { return false }
         if excluded.contains("hdrall") && source.hasHDR { return false }
         if excluded.contains("threed") && source.tags.contains("3D") { return false }
-        if config.maxSizeGB > 0, source.sizeBytes > Double(config.maxSizeGB) * 1_073_741_824 { return false }
-        if config.cachedOnly && config.hasDebrid && !source.isCached { return false }
-        if config.minSeeders > 0, !source.isCached, let seeders = source.seeders, seeders < config.minSeeders { return false }
+        if rules.maxSizeGB > 0, source.sizeBytes > Double(rules.maxSizeGB) * 1_073_741_824 { return false }
+        // Unchecked torrents stay: whether they're ready is found out when one is played.
+        if rules.cachedOnly && hasDebrid && !source.isCached && !source.unchecked { return false }
+        if rules.minSeeders > 0, !source.isCached, let seeders = source.seeders, seeders < rules.minSeeders { return false }
         return true
     }
 
-    /// Keeps the first copy of each file (Torrentio's, then addons in the order they were added),
+    /// Keeps the first copy of each file (addons in the order they were added),
     /// but a cached copy from a later addon replaces an uncached one.
     static func merge(_ lists: [[StreamSource]]) -> [StreamSource] {
         var order: [String] = []
@@ -498,6 +533,7 @@ enum Pattern {
     static let remux = make(#"\bremux\b"#)
     static let hevc = make(#"\b(x265|hevc|h\.?265)\b"#)
     static let av1 = make(#"\bav1\b"#)
+    static let infoHash = make(#"^[0-9a-f]{40}$"#)
     static let threeD = make(#"\b(3d|h-?sbs|half[ .-]?sbs|h-?ou|half[ .-]?ou)\b"#)
 
     static func make(_ pattern: String, caseInsensitive: Bool = true) -> NSRegularExpression {

@@ -21,7 +21,7 @@ struct PlayerSession: Identifiable, Equatable {
     var isCloud = false
 }
 
-/// Turns "play this" into a running player: find sources across Torrentio and the user's addons,
+/// Turns "play this" into a running player: find sources across the user's addons,
 /// rank them by what has actually played before, resolve the best through the debrid service
 /// (falling back to the next if one fails, before or after the player opens), and present it.
 @MainActor
@@ -38,11 +38,13 @@ final class PlaybackCenter {
     /// Whether the source picked from that list should start over rather than resume.
     private(set) var chooseFromStart = false
 
-    /// A release Real-Debrid is fetching before it can play: what the waiting screen shows.
+    /// A release a debrid service is fetching before it can play: what the waiting screen shows.
     struct Fetching: Equatable {
         var target: PlaybackTarget
         var source: StreamSource
         var state: DebridFetch.State
+        /// The service doing it, for the screen's wording.
+        var service: DebridService = .realdebrid
         /// "Play when ready": the screen is gone, the fetch carries on, and an alert says when it's done.
         var hidden = false
         /// Shown when a release stalled or failed and the next one is being tried.
@@ -54,7 +56,9 @@ final class PlaybackCenter {
     /// Episodes being prepared ahead, by video id: at most two at once.
     @ObservationIgnored private var preparingAhead: [String: Task<Void, Never>] = [:]
     /// Told when a fetch the user stepped away from is ready.
-    @ObservationIgnored var onFetchReady: ((PlaybackTarget) -> Void)?
+    @ObservationIgnored var onFetchReady: ((PlaybackTarget, DebridService) -> Void)?
+    /// The accounts that can turn a bare torrent into a link, in your order. The app supplies them from the settings.
+    @ObservationIgnored var fetchAccounts: () -> [DebridLink] = { [] }
 
     let memory: SourceMemory
     let downloads: DownloadStore
@@ -69,18 +73,26 @@ final class PlaybackCenter {
     private static let maxAttempts = 3
     private static let maxPreparing = 2
 
-    /// Whether a release can be fetched through the debrid service's own API (Real-Debrid, for now).
+    /// Whether Reel plays this release through a debrid account's own API rather than the addon's
+    /// link: a bare torrent, or one the addon's own service hasn't cached, when an account can fetch it.
     static func canFetch(_ source: StreamSource, settings: AppSettings) -> Bool {
-        !source.isCached && source.infoHash != nil && settings.debridService == .realdebrid
-            && !settings.debridKey.trimmingCharacters(in: .whitespaces).isEmpty
+        source.infoHash != nil && (source.isBareTorrent || !source.isCached) && !accounts(for: source, settings: settings).isEmpty
     }
 
-    /// What a title's sources are searched with. In Anime Mode, anime lists releases that aren't
-    /// cached yet too (with Real-Debrid, which Reel can drive itself), leaving out ones no one shares.
+    /// The accounts to try for a release, in order: those that said they have it, then the others
+    /// that can fetch, in your order.
+    static func accounts(for source: StreamSource, settings: AppSettings) -> [DebridLink] {
+        let accounts = settings.fetchAccounts
+        return accounts.filter { source.cachedOn.contains($0.service) } + accounts.filter { !source.cachedOn.contains($0.service) }
+    }
+
+    /// What a title's sources are searched with. With Instant only off, or for anime in Anime Mode,
+    /// releases no service has cached yet are listed too, to be fetched; those no one shares are left out.
     static func sourceQuery(for target: PlaybackTarget, settings: AppSettings, library: Library) -> SourceQuery {
         var query = settings.sourceQuery
-        if library.animeOnly, library.isAnimeTitle(target.item), settings.debridService == .realdebrid {
-            query.torrentio.cachedOnly = false
+        let fetches = !settings.fetchAccounts.isEmpty && (!settings.cachedOnly || (library.animeOnly && library.isAnimeTitle(target.item)))
+        if fetches {
+            query.rules.cachedOnly = false
             query.includesUncached = true
         }
         return query
@@ -128,9 +140,26 @@ final class PlaybackCenter {
         if !fresh, let hit = resolvedCache[key], Date().timeIntervalSince(hit.at) < Self.resolvedLifetime {
             return hit.url
         }
-        let url = try await Torrentio.resolve(source)
+        let url = source.isBareTorrent ? try await instant(source, accounts: fetchAccounts()) : try await StreamResolver.resolve(source)
         resolvedCache[key] = (url, Date())
         return url
+    }
+
+    /// A bare torrent that's ready on an account: its link, without waiting for a download.
+    private func instant(_ source: StreamSource, accounts: [DebridLink]) async throws -> URL {
+        let ordered = accounts.filter { source.cachedOn.contains($0.service) } + accounts.filter { !source.cachedOn.contains($0.service) }
+        var last: Error = ResolveError.notCached
+        for account in ordered {
+            guard let fetcher = Fetchers.make(account) else { continue }
+            do {
+                return try await DebridFetch(fetcher: fetcher, source: source, instantOnly: true).run()
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                last = error
+            }
+        }
+        throw last
     }
 
     private func forgetResolved(_ source: StreamSource) {
@@ -144,7 +173,7 @@ final class PlaybackCenter {
         guard settings.canFindSources else { return }
         let query = settings.sourceQuery
         let prepare = prepare ?? settings.prepareAhead
-        let account = settings.torrentio.accountFingerprint
+        let account = settings.accountFingerprint
         let preferences = settings.sourcePreferences(anime: AnimeCatalog.anilistID(target.item) != nil)
         prefetchTasks[target.videoID]?.cancel()
         prefetchTasks[target.videoID] = Task { [weak self] in
@@ -165,7 +194,7 @@ final class PlaybackCenter {
 
     /// Opens the file and reads its real format, then remembers the answer for the source list.
     func verify(_ source: StreamSource, settings: AppSettings) async throws -> SourceVerification {
-        let url = try await resolve(source, account: settings.torrentio.accountFingerprint)
+        let url = try await resolve(source, account: settings.accountFingerprint)
         let verification = try await SourceVerifier.verify(url: url)
         memory.store(verification, for: source)
         return verification
@@ -181,7 +210,7 @@ final class PlaybackCenter {
             return
         }
         let query = settings.downloadQuery
-        let account = settings.torrentio.accountFingerprint
+        let account = settings.accountFingerprint
         let preferences = settings.sourcePreferences
         let options = DownloadStore.Options(settings)
         Task { [weak self] in
@@ -223,7 +252,7 @@ final class PlaybackCenter {
             for target in targets {
                 guard let self else { return }
                 self.download(target, settings: settings)
-                // One search at a time is kinder to Torrentio and the debrid service.
+                // One search at a time is kinder to the addons and the debrid service.
                 try? await Task.sleep(nanoseconds: 1_500_000_000)
             }
         }
@@ -237,7 +266,7 @@ final class PlaybackCenter {
             downloads.resume(item)
             return
         }
-        let account = settings.torrentio.accountFingerprint
+        let account = settings.accountFingerprint
         Task { [weak self] in
             guard let self else { return }
             do {
@@ -275,10 +304,11 @@ final class PlaybackCenter {
         preparing = target
         errorMessage = nil
         let query = Self.sourceQuery(for: target, settings: settings, library: library)
-        let account = settings.torrentio.accountFingerprint
+        let account = settings.accountFingerprint
         let preferences = settings.sourcePreferences(anime: library.isAnimeTitle(target.item))
-        let api = RealDebridTorrents(key: settings.debridKey.trimmingCharacters(in: .whitespacesAndNewlines))
         let fetchable = { (candidate: StreamSource) in Self.canFetch(candidate, settings: settings) }
+        let accountsFor = { (candidate: StreamSource) in Self.accounts(for: candidate, settings: settings) }
+        let waitForDownloads = !query.rules.cachedOnly
         work = Task { [weak self] in
             guard let self else { return }
             do {
@@ -291,10 +321,11 @@ final class PlaybackCenter {
                     guard !candidates.isEmpty else { throw PlaybackError.noSources(any: !all.isEmpty) }
                 }
                 if let first = candidates.first, fetchable(first) {
-                    // Nothing instant: Real-Debrid fetches the best release first, with Reel's own waiting screen.
+                    // A torrent for a debrid account: Reel adds it and plays it when ready, with its own
+                    // waiting screen when it has to download first.
                     self.preparing = nil
                     try await self.fetch(target, candidates: Array(candidates.filter(fetchable).prefix(source == nil ? Self.maxAttempts : 1)),
-                                         startAt: startAt, api: api)
+                                         startAt: startAt, accountsFor: accountsFor, instantOnly: !waitForDownloads && source == nil)
                 } else {
                     try await self.open(target, candidates: candidates.filter { !fetchable($0) }, startAt: startAt, account: account,
                                         attempts: source == nil ? Self.maxAttempts : 1, keepAlternates: source == nil)
@@ -309,39 +340,55 @@ final class PlaybackCenter {
         }
     }
 
-    /// Fetches releases in turn until one is ready, then plays it. A release that stalls or fails is
-    /// removed (if Reel added it) and the next is tried, saying so on the waiting screen.
-    private func fetch(_ target: PlaybackTarget, candidates: [StreamSource], startAt: Double?, api: DebridTorrents) async throws {
+    /// Fetches releases in turn until one is ready, then plays it. Each is tried on the accounts
+    /// that can take it, in order: when an account refuses (a bad key, a full account, a limit), the
+    /// next one gets the same release. A release that stalls or fails is removed (if Reel added it)
+    /// and the next is tried, saying so on the waiting screen. With `instantOnly`, only releases an
+    /// account has ready play; the rest are passed over.
+    private func fetch(_ target: PlaybackTarget, candidates: [StreamSource], startAt: Double?,
+                       accountsFor: (StreamSource) -> [DebridLink], instantOnly: Bool = false) async throws {
         var notice: String?
         var lastError: Error?
+        var refused = Set<DebridService>()
         for candidate in candidates {
-            let job = DebridFetch(api: api, source: candidate, episode: target.episode?.number)
-            currentFetch = job
-            fetching = Fetching(target: target, source: candidate, state: .adding, hidden: fetching?.hidden ?? false, notice: notice)
-            do {
-                let url = try await job.run { [weak self] state in self?.fetching?.state = state }
-                let hidden = fetching?.hidden ?? false
-                fetching = nil
-                currentFetch = nil
-                if hidden {
-                    onFetchReady?(target)
-                } else {
-                    var playable = candidate
-                    playable.cached = true
-                    playable.url = url
-                    session = PlayerSession(target: target, url: url, source: playable, startAt: startAt)
+            for account in accountsFor(candidate) where !refused.contains(account.service) {
+                guard let fetcher = Fetchers.make(account) else { continue }
+                let job = DebridFetch(fetcher: fetcher, source: candidate, episode: target.episode?.number, instantOnly: instantOnly || candidate.isCached)
+                currentFetch = job
+                fetching = Fetching(target: target, source: candidate, state: .adding, service: account.service, hidden: fetching?.hidden ?? false, notice: notice)
+                do {
+                    let url = try await job.run { [weak self] state in self?.fetching?.state = state }
+                    let hidden = fetching?.hidden ?? false
+                    fetching = nil
+                    currentFetch = nil
+                    if hidden {
+                        onFetchReady?(target, account.service)
+                    } else {
+                        var playable = candidate
+                        playable.cached = true
+                        playable.url = url
+                        session = PlayerSession(target: target, url: url, source: playable, startAt: startAt)
+                    }
+                    return
+                } catch is CancellationError {
+                    throw CancellationError()
+                } catch let error where HTTP.isOffline(error) {
+                    fetching = nil
+                    throw error
+                } catch {
+                    lastError = error
+                    AppLog.record("Fetch \(candidate.releaseGroup ?? candidate.addon) on \(account.service.name)", error)
+                    if let problem = error as? DebridError, problem.isAccountProblem {
+                        // The account, not the release: try the same release on the next account.
+                        refused.insert(account.service)
+                        let next = accountsFor(candidate).first { !refused.contains($0.service) }?.service.name ?? "the next release".localized
+                        notice = String(format: "%@ Trying %@.".localized, error.localizedDescription, next)
+                        continue
+                    }
+                    if (error as? DebridError)?.code != DebridFetch.notCached { memory.noteFailure(candidate, reason: error.localizedDescription) }
+                    notice = String(format: "%@ Trying the next release.".localized, error.localizedDescription)
+                    break
                 }
-                return
-            } catch is CancellationError {
-                throw CancellationError()
-            } catch let error where HTTP.isOffline(error) {
-                fetching = nil
-                throw error
-            } catch {
-                memory.noteFailure(candidate, reason: error.localizedDescription)
-                AppLog.record("Fetch \(candidate.releaseGroup ?? candidate.addon)", error)
-                notice = String(format: "%@ Trying the next release.".localized, error.localizedDescription)
-                lastError = error
             }
         }
         fetching = nil
@@ -368,21 +415,22 @@ final class PlaybackCenter {
         chooseSource(for: target)
     }
 
-    /// Anime Mode: halfway through an episode, has Real-Debrid fetch the next one's best release if
-    /// nothing is cached, so Up Next plays at once. Quiet, and no more than two at a time.
+    /// Halfway through an episode, when uncached releases are being fetched (Instant only off, or
+    /// Anime Mode), has the first account that can fetch the next one's best release if nothing is
+    /// cached, so Up Next plays at once. Quiet, and no more than two at a time.
     func prepareAhead(_ next: PlaybackTarget, settings: AppSettings, library: Library) {
-        guard library.animeOnly, settings.debridService == .realdebrid, !settings.debridKey.isEmpty,
-              preparingAhead[next.videoID] == nil, preparingAhead.count < Self.maxPreparing else { return }
         let query = Self.sourceQuery(for: next, settings: settings, library: library)
-        let api = RealDebridTorrents(key: settings.debridKey.trimmingCharacters(in: .whitespacesAndNewlines))
+        guard !query.rules.cachedOnly, preparingAhead[next.videoID] == nil, preparingAhead.count < Self.maxPreparing else { return }
         let fetchable = { (candidate: StreamSource) in Self.canFetch(candidate, settings: settings) }
+        let accountsFor = { (candidate: StreamSource) in Self.accounts(for: candidate, settings: settings) }
         preparingAhead[next.videoID] = Task { [weak self] in
             defer { self?.preparingAhead[next.videoID] = nil }
             guard let self, let all = try? await self.sources(for: next, query: query), !all.contains(where: \.isCached),
-                  let best = SourceRanker.rank(all, memory: self.memory).first(where: fetchable) else { return }
+                  let best = SourceRanker.rank(all, memory: self.memory).first(where: fetchable),
+                  let account = accountsFor(best).first, let fetcher = Fetchers.make(account) else { return }
             do {
-                _ = try await DebridFetch(api: api, source: best, episode: next.episode?.number, interval: 15).run()
-                AppLog.record("Prepare", "\(next.displayTitle) is ready on Real-Debrid")
+                _ = try await DebridFetch(fetcher: fetcher, source: best, episode: next.episode?.number, interval: 15).run()
+                AppLog.record("Prepare", "\(next.displayTitle) is ready on \(account.service.name)")
             } catch {
                 AppLog.record("Prepare \(next.displayTitle)", error)
             }
@@ -472,7 +520,7 @@ final class PlaybackCenter {
         guard !failed.alternates.isEmpty, !offline else { return false }
         fallbackNotice = "That source didn't open. Trying the next one…"
         let startAt = position.flatMap { $0 > 5 ? $0 : nil } ?? failed.startAt
-        let account = settings.torrentio.accountFingerprint
+        let account = settings.accountFingerprint
         work?.cancel()
         preparing = failed.target
         closePlayer { [weak self] in
@@ -499,7 +547,7 @@ final class PlaybackCenter {
     func reconnect(_ session: PlayerSession, settings: AppSettings) async throws -> URL {
         guard !session.isLocal else { return session.url }
         forgetResolved(session.source)
-        return try await resolve(session.source, account: settings.torrentio.accountFingerprint, fresh: true)
+        return try await resolve(session.source, account: settings.accountFingerprint, fresh: true)
     }
 
     func chooseSource(for target: PlaybackTarget, fromStart: Bool = false) {

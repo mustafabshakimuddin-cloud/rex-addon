@@ -49,40 +49,29 @@ struct ParsingTests {
         #expect(plus.tags.contains("AV1"))
     }
 
-    @Test func pathSegment() {
-        var config = TorrentioConfig(service: .realdebrid, key: " KEY|= ", providers: ["yts"], excludedQualities: ["cam"],
-                                     sort: .seeders, maxSizeGB: 10, cachedOnly: true)
-        config.priorityLanguages = ["french", "german"]
-        config.perQualityLimit = 5
-        let segment = config.pathSegment
-        #expect(segment.contains("providers=yts"))
-        #expect(segment.contains("sort=seeders"))
-        #expect(segment.contains("qualityfilter=cam"))
-        #expect(segment.contains("sizefilter=10GB"))
-        #expect(segment.contains("language=french,german"))
-        #expect(segment.contains("limit=5"))
-        #expect(segment.contains("debridoptions=nodownloadlinks"))
-        #expect(segment.hasSuffix("realdebrid=KEY"))
-    }
-
-    @Test func serverAddress() {
-        var config = TorrentioConfig()
-        config.server = "https://my.torrentio.example/manifest.json"
-        #expect(config.serverBase == "https://my.torrentio.example")
-        config.server = "not a server"
-        #expect(config.serverBase == Torrentio.base)
+    @Test func hashFromAPlaybackLink() throws {
+        let hash = "0123456789abcdef0123456789abcdef01234567"
+        #expect(StremioStreams.hashInPath("https://addon.example/resolve/realdebrid/KEY/\(hash)/null/0/Film.mkv") == hash)
+        #expect(StremioStreams.hashInPath("https://comet.example/playback/eyJ9/\(hash)/1/x") == hash)
+        #expect(StremioStreams.hashInPath("https://download.real-debrid.com/d/ABC/Film.mkv") == nil)
+        let source = try #require(stream(name: "[RD+] Addon\n1080p", title: "Film.1080p-X",
+                                          url: "https://addon.example/resolve/realdebrid/KEY/\(hash.uppercased())/null/0/Film.mkv", hash: nil))
+        #expect(source.infoHash == hash)
     }
 
     @Test func filters() throws {
-        var config = TorrentioConfig(service: .realdebrid, key: "k", excludedQualities: ["threed"])
         let threeD = try #require(stream(name: "[RD+] Comet", title: "Film.2010.1080p.3D.SBS-X"))
-        #expect(!SourceFinder.passes(threeD, config))
-        config.excludedQualities = []
-        config.cachedOnly = false
-        config.minSeeders = 10
+        #expect(!SourceFinder.passes(threeD, SourceRules(excludedQualities: ["threed"]), hasDebrid: true))
         let few = try #require(stream(name: "[RD download] Torrentio\n1080p", title: "Film.1080p-X\n👤 3 💾 2 GB"))
         #expect(!few.isCached)
-        #expect(!SourceFinder.passes(few, config))
+        #expect(!SourceFinder.passes(few, SourceRules(cachedOnly: false, minSeeders: 10), hasDebrid: true))
+        #expect(!SourceFinder.passes(few, SourceRules(cachedOnly: true), hasDebrid: true))
+        // A bare torrent no account could be asked about stays until Play finds out.
+        var bare = few
+        bare.url = nil
+        bare.infoHash = "abc"
+        bare.notChecked = true
+        #expect(SourceFinder.passes(bare, SourceRules(cachedOnly: true), hasDebrid: true))
     }
 
     @Test func mergeKeepsCachedCopy() throws {

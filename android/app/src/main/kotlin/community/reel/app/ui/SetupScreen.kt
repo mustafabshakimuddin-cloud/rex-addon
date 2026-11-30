@@ -170,7 +170,7 @@ fun SetupScreen() {
                         }
                         SetupStep.DEBRID -> {
                             Header("How should titles play?", Icons.Rounded.Key,
-                                "A debrid service fetches releases for you and streams them over HTTPS. Torrentio needs one to give playable links.")
+                                "A debrid service fetches releases for you and streams them over HTTPS. You can add more than one later, under Settings → Debrid services.")
                             FormSection {
                                 PickerRow("Service", settings.debridService, DebridService.entries.toList(),
                                     { if (it == DebridService.NONE) "Choose a service".tr() else it.title }) { settings.debridService = it; test = TestState.Idle }
@@ -180,7 +180,8 @@ fun SetupScreen() {
                                         saveKey()
                                         test = TestState.Testing
                                         scope.launch {
-                                            DebridCheck.run(settings.torrentio).onSuccess { test = TestState.Ok(it.summary.tr()); settings.debridAccount = it.account }
+                                            DebridCheck.run(community.reel.core.DebridLink(settings.debridService, keyDraft.trim()))
+                                                .onSuccess { test = TestState.Ok(it.summary.tr()); it.account?.let { account -> settings.debridAccount = account } }
                                                 .onFailure { test = TestState.Failed(it.readable()) }
                                         }
                                     })) { TestStatus(test) }
@@ -191,14 +192,14 @@ fun SetupScreen() {
                                     }
                                 }
                             }
-                            Note("No debrid service? Skip this and add a Stremio addon that gives direct links on the next page.")
+                            Note("No debrid service? Skip this: addons that give direct links play without one.")
                         }
                         SetupStep.ADDONS -> {
-                            Header("More sources", Icons.Rounded.Extension,
-                                "Stremio addons such as Comet or MediaFusion add their results to Torrentio's, so a title still plays when one of them is down.")
+                            Header("Where releases come from", Icons.Rounded.Extension,
+                                "Releases come from Stremio addons you add, such as Torrentio, Comet or MediaFusion. Open an addon's configure page, copy its install link and paste it here. %s has none built in.".tr(AppConfig.NAME))
                             LinkCard(if (settings.addons.isEmpty()) "Add an Addon" else "Addons", Icons.Rounded.AddCircle,
                                 if (settings.addons.isEmpty()) "None".tr() else "%d on".tr(settings.addons.count { it.enabled })) { subPage = SettingsPage.ADDONS }
-                            Note("Optional. You can add addons any time under Settings → Stremio addons.")
+                            Note("Add one or more; their results are merged. Without an addon you can browse, but nothing plays.")
                         }
                         SetupStep.PLAYBACK -> {
                             Header("Your preferences", Icons.Rounded.Tune,
@@ -232,7 +233,7 @@ fun SetupScreen() {
                         SetupStep.DONE -> {
                             val ready = settings.canFindSources
                             Header(if (ready) "You're ready" else "Almost there", if (ready) Icons.Rounded.Verified else Icons.Rounded.Warning,
-                                if (ready) "Here's what is set up. Anything marked Not set can be added later." else "Nothing can play until a debrid service or an addon is added. You can still browse.")
+                                if (ready) "Here's what is set up. Anything marked Not set can be added later." else "Nothing can play until an addon is added. You can still browse.")
                             FormSection {
                                 SummaryRow("What you watch", watchChoice.title.tr()) { go(SetupStep.WATCH) }
                                 FormDivider()

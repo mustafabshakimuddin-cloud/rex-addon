@@ -109,11 +109,11 @@ fun DownloadsScreen() {
     }) {
         val queue = stores.debridQueue.observe()
         LazyColumn(contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.widthIn(max = 860.dp)) {
-            // Releases sent to Real-Debrid from the source list.
+            // Releases sent to a debrid service from the source list.
             if (queue.items.isNotEmpty()) {
                 item {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("On Real-Debrid".tr(), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                        Text("On Your Debrid Service".tr(), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                         if (queue.items.any { it.status == community.reel.core.DebridQueue.Status.READY || it.status == community.reel.core.DebridQueue.Status.FAILED }) {
                             TextButton(onClick = { queue.clearFinished() }) { Text("Clear Finished".tr()) }
                         }
@@ -335,7 +335,7 @@ fun CloudFilesScreen(entry: DebridCloud.Entry) {
 }
 
 
-/** One release sent to Real-Debrid: how far it is, and Play once it's ready. */
+/** One release sent to a debrid service: how far it is, and Play once it's ready. */
 @Composable
 private fun DebridQueueRow(item: community.reel.core.DebridQueue.Item) {
     val stores = Env.stores

@@ -156,11 +156,13 @@ class LibraryTests {
         assertEquals(listOf("scr", "cam"), settings.excludedQualities)
         settings.maxSizeGB = 12
         settings.homeHidden = setOf(HomeSection.COMEDY)
+        settings.debridService = DebridService.REALDEBRID
         settings.debridKey = " key "
         val again = AppSettings()
         assertEquals(12, again.maxSizeGB)
         assertEquals(setOf(HomeSection.COMEDY), again.homeHidden)
-        assertEquals("key", Platform.secrets.read("debrid.key"))
+        assertEquals("key", Platform.secrets.read("debrid.key.realdebrid"))
+        assertEquals(DebridLink(DebridService.REALDEBRID, "key"), again.debridAccounts.single())
         assertFalse(HomeSection.COMEDY in again.visibleHomeSections)
     }
 

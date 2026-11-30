@@ -53,29 +53,25 @@ class ParsingTests {
         assertTrue("AV1" in plus.tags)
     }
 
-    @Test fun pathSegment() {
-        val config = TorrentioConfig(service = DebridService.REALDEBRID, key = " KEY|= ", providers = listOf("yts"), excludedQualities = listOf("cam"),
-            sort = TorrentioSort.SEEDERS, maxSizeGB = 10, cachedOnly = true, priorityLanguages = listOf("french", "german"), perQualityLimit = 5)
-        val segment = config.pathSegment
-        for (part in listOf("providers=yts", "sort=seeders", "qualityfilter=cam", "sizefilter=10GB", "language=french,german", "limit=5", "debridoptions=nodownloadlinks")) {
-            assertTrue(part, segment.contains(part))
-        }
-        assertTrue(segment.endsWith("realdebrid=KEY"))
-        // As on iOS: "|" is encoded in the URL, "=" and "," are not.
-        assertEquals("providers=yts%7Csort=seeders", Torrentio.encodeSegment("providers=yts|sort=seeders"))
-    }
-
-    @Test fun serverAddress() {
-        assertEquals("https://my.torrentio.example", TorrentioConfig(server = "https://my.torrentio.example/manifest.json").serverBase)
-        assertEquals(Torrentio.BASE, TorrentioConfig(server = "not a server").serverBase)
+    @Test fun hashFromAPlaybackLink() {
+        val hash = "0123456789abcdef0123456789abcdef01234567"
+        assertEquals(hash, StremioStreams.hashInPath("https://addon.example/resolve/realdebrid/KEY/$hash/null/0/Film.mkv"))
+        assertEquals(hash, StremioStreams.hashInPath("https://comet.example/playback/eyJ9/$hash/1/x"))
+        assertNull(StremioStreams.hashInPath("https://download.real-debrid.com/d/ABC/Film.mkv"))
+        val source = StremioStreams.source(StremioStreams.RawStream(name = "[RD+] Addon\n1080p", title = "Film.1080p-X",
+            url = "https://addon.example/resolve/realdebrid/KEY/${hash.uppercase()}/null/0/Film.mkv"), 0, "Addon", "addon.example")!!
+        assertEquals(hash, source.infoHash)
     }
 
     @Test fun filters() {
         val threeD = stream("[RD+] Comet", "Film.2010.1080p.3D.SBS-X")
-        assertFalse(SourceFinder.passes(threeD, TorrentioConfig(service = DebridService.REALDEBRID, key = "k", excludedQualities = listOf("threed"))))
+        assertFalse(SourceFinder.passes(threeD, SourceRules(excludedQualities = listOf("threed")), hasDebrid = true))
         val few = stream("[RD download] Torrentio\n1080p", "Film.1080p-X\n👤 3 💾 2 GB")
         assertFalse(few.isCached)
-        assertFalse(SourceFinder.passes(few, TorrentioConfig(service = DebridService.REALDEBRID, key = "k", cachedOnly = false, minSeeders = 10)))
+        assertFalse(SourceFinder.passes(few, SourceRules(cachedOnly = false, minSeeders = 10), hasDebrid = true))
+        assertFalse(SourceFinder.passes(few, SourceRules(cachedOnly = true), hasDebrid = true))
+        // A bare torrent no account could be asked about stays until Play finds out.
+        assertTrue(SourceFinder.passes(few.copy(url = null, unchecked = true), SourceRules(cachedOnly = true), hasDebrid = true))
     }
 
     @Test fun mergeKeepsCachedCopy() {

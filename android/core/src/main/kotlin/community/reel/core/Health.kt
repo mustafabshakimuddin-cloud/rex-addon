@@ -14,22 +14,20 @@ import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 
 /**
- * Checks the key the way playback will use it, without changing the account: the service's own
- * account page says whether the key is accepted and when the plan ends, and a Torrentio search with
- * the key must come back with instant releases. Nothing is resolved, so no torrent is added.
+ * Checks a debrid key without changing the account: the service's own account page says whether
+ * the key is accepted and when the plan ends. Nothing is added to the account.
  */
 object DebridCheck {
     data class Pass(val summary: String, val account: DebridAccountInfo?)
 
-    suspend fun run(base: TorrentioConfig): Result<Pass> = try {
-        val config = base.copy(cachedOnly = true)
-        val account = if (DebridAccount.supports(config.service)) DebridAccount.info(config.service, config.key) else null
-        val sources = Torrentio.streams(MediaKind.MOVIE, "tt0111161", config)
-        if (sources.none { it.isCached && it.isPlayable }) {
-            Result.failure(IOException("No instant sources came back. The key may be wrong, or the service may be down."))
+    suspend fun run(link: DebridLink): Result<Pass> = try {
+        if (!link.isSet) throw IOException("Enter the API key first.")
+        if (!DebridAccount.supports(link.service)) {
+            Result.success(Pass("Saved; ${link.service.title} can't be checked from here", null))
         } else {
+            val account = DebridAccount.info(link.service, link.key)
             var summary = "Working"
-            account?.daysLeft?.let { days -> summary += if (days <= 0) ", plan ends today" else ", $days day${if (days == 1) "" else "s"} left" }
+            account.daysLeft?.let { days -> summary += if (days <= 0) ", plan ends today" else ", $days day${if (days == 1) "" else "s"} left" }
             Result.success(Pass(summary, account))
         }
     } catch (e: CancellationException) {
@@ -122,17 +120,14 @@ class HealthModel : Observed() {
             instant += trackers.filter { it.isConnected }.map(::trackerCheck)
             if (!settings.setupFinished) instant.add(0, HealthCheck("setup", "Setup", "setup", HealthCheck.Level.NOT_SET,
                 "Setup was not finished.", "Run setup to choose how titles play.", HealthCheck.Fix.Setup, "Run Setup"))
-            val config = settings.torrentio
+            val accounts = settings.usableAccounts
             val addons = settings.addons.filter { it.enabled }
-            checks = instant + pendingNetworkChecks(config, addons)
+            checks = instant + pendingNetworkChecks(accounts, addons)
             changed()
 
-            val torrentioURL = "${config.serverBase}/manifest.json"
             coroutineScope {
-                launch { debridCheck(config, settings)?.let(::replace) }
-                settings.secondaryTorrentio?.let { second -> launch { debridCheck(second, settings, primary = false)?.let(::replace) } }
+                accounts.forEachIndexed { index, account -> launch { replace(debridCheck(account, settings, primary = index == 0)) } }
                 launch { replace(reachCheck("cinemeta", "Catalogue", "catalogue", "https://v3-cinemeta.strem.io/manifest.json", "Cinemeta")) }
-                launch { replace(reachCheck("torrentio", "Torrentio", "search", torrentioURL, "Torrentio")) }
                 // Each row is filled in as its check finishes, not when the slowest one does.
                 for (addon in addons) launch { replace(addonCheck(addon)) }
             }
@@ -143,12 +138,9 @@ class HealthModel : Observed() {
         }
     }
 
-    private fun pendingNetworkChecks(config: TorrentioConfig, addons: List<StreamAddon>): List<HealthCheck> {
-        val pending = mutableListOf(
-            HealthCheck("cinemeta", "Catalogue", "catalogue", HealthCheck.Level.OK, "Checking…"),
-            HealthCheck("torrentio", "Torrentio", "search", HealthCheck.Level.OK, "Checking…"),
-        )
-        if (config.hasDebrid) pending += HealthCheck("debrid", config.service.title, "key", HealthCheck.Level.OK, "Checking…")
+    private fun pendingNetworkChecks(accounts: List<DebridLink>, addons: List<StreamAddon>): List<HealthCheck> {
+        val pending = mutableListOf(HealthCheck("cinemeta", "Catalogue", "catalogue", HealthCheck.Level.OK, "Checking…"))
+        pending += accounts.map { HealthCheck("debrid:${it.service.raw}", it.service.title, "key", HealthCheck.Level.OK, "Checking…") }
         pending += addons.map { HealthCheck("addon:${it.id}", it.name, "addon", HealthCheck.Level.OK, "Checking…") }
         return pending
     }
@@ -156,12 +148,13 @@ class HealthModel : Observed() {
     private fun streamingCheck(settings: AppSettings): HealthCheck {
         val addons = settings.addons.count { it.enabled }
         if (!settings.canFindSources) return HealthCheck("streaming", "Streaming", "play", HealthCheck.Level.PROBLEM,
-            "Nothing can play yet: there is no debrid service and no addon.",
-            "Add a debrid service such as Real-Debrid, or a Stremio addon that gives direct links.", HealthCheck.Fix.Setup, "Set Up")
-        val parts = mutableListOf<String>()
-        if (settings.isDebridConfigured) parts += settings.debridService.title
-        if (addons > 0) parts += if (addons == 1) "1 addon" else "$addons addons"
-        return HealthCheck("streaming", "Streaming", "play", HealthCheck.Level.OK, "Plays through ${parts.joinToString(" and ")}.")
+            "Nothing can play yet: there's no addon to find releases.",
+            "Add a Stremio addon in Settings → Sources: paste the link from its configure page.", HealthCheck.Fix.Settings("addons"), "Addons")
+        val found = if (addons == 1) "1 addon" else "$addons addons"
+        val services = settings.usableAccounts.map { it.service.title }
+        if (services.isEmpty()) return HealthCheck("streaming", "Streaming", "play", HealthCheck.Level.OK,
+            "Releases come from $found. Without a debrid service, only addons that give direct links play.")
+        return HealthCheck("streaming", "Streaming", "play", HealthCheck.Level.OK, "Releases come from $found and play through ${services.joinToString(", ")}.")
     }
 
     /** What decides which release plays, in a line. Warns when Play may pick an uncached release. */
@@ -169,31 +162,36 @@ class HealthModel : Observed() {
         val parts = mutableListOf(if (settings.autoPlayBest) "Play starts the best source" else "Play lists sources to pick from")
         if (settings.maxSizeGB > 0) parts += "up to ${settings.maxSizeGB} GB"
         if (settings.excludedQualities.isNotEmpty()) parts += "hides " + settings.excludedQualities.joinToString(", ") { qualityLabel(it) }
-        if (settings.isDebridConfigured && !settings.cachedOnly) return HealthCheck("rules", "Pick rules", "rules", HealthCheck.Level.WARNING,
-            "Instant only is off, so the list includes releases ${settings.debridService.title} hasn't cached. Those don't stream until the service has fetched them.",
-            "Turn on Instant sources only for streams that start straight away.", HealthCheck.Fix.Settings("pickRules"), "Pick Rules")
+        if (settings.isDebridConfigured && !settings.cachedOnly) {
+            val fetcher = settings.fetchAccounts.firstOrNull()?.service?.title
+            return HealthCheck("rules", "Pick rules", "rules", if (fetcher == null) HealthCheck.Level.WARNING else HealthCheck.Level.OK,
+                if (fetcher != null) "Instant only is off: when no service has a release ready, $fetcher fetches it and it plays when done. " + parts.joinToString(", ") + "."
+                else "Instant only is off, so the list includes releases your service hasn't cached. Those don't stream until the service has fetched them.",
+                if (fetcher == null) "Turn on Instant sources only for streams that start straight away." else null, HealthCheck.Fix.Settings("pickRules"), "Pick Rules")
+        }
         return HealthCheck("rules", "Pick rules", "rules", HealthCheck.Level.OK,
             (if (settings.isDebridConfigured) "Instant only; " else "") + parts.joinToString(", ") + ".", fix = HealthCheck.Fix.Settings("pickRules"), fixTitle = "Pick Rules")
     }
 
-    private suspend fun debridCheck(config: TorrentioConfig, settings: AppSettings, primary: Boolean = true): HealthCheck? {
-        if (!config.hasDebrid) return null
-        val id = if (primary) "debrid" else "debrid2"
-        return DebridCheck.run(config).fold(
+    private suspend fun debridCheck(link: DebridLink, settings: AppSettings, primary: Boolean): HealthCheck {
+        val id = "debrid:${link.service.raw}"
+        val title = link.service.title
+        return DebridCheck.run(link).fold(
             onSuccess = { pass ->
-                if (primary) settings.debridAccount = pass.account
-                var detail = "Key accepted; instant sources found."
+                if (primary && pass.account != null) settings.debridAccount = pass.account
+                var detail = if (pass.account == null) "Key saved; this service can't be checked from here." else "Key accepted."
+                if (link.service.canFetch) detail += " Reel can fetch releases on it."
                 pass.account?.expires?.let { detail += " Plan ends ${DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withZone(ZoneId.systemDefault()).format(it)}." }
                 val days = pass.account?.daysLeft
-                if (days != null && days <= 7) HealthCheck(id, config.service.title, "key", HealthCheck.Level.WARNING, detail,
-                    "Renew the plan, or streams stop when it ends.", config.service.accountPage?.let { HealthCheck.Fix.Link(it) }, "Renew")
-                else HealthCheck(id, config.service.title, "key", HealthCheck.Level.OK, detail)
+                if (days != null && days <= 7) HealthCheck(id, title, "key", HealthCheck.Level.WARNING, detail,
+                    "Renew the plan, or streams stop when it ends.", link.service.accountPage?.let { HealthCheck.Fix.Link(it) }, "Renew")
+                else HealthCheck(id, title, "key", HealthCheck.Level.OK, detail)
             },
             onFailure = { error ->
-                HealthCheck(id, config.service.title, "key", HealthCheck.Level.PROBLEM, error.readable(),
+                HealthCheck(id, title, "key", HealthCheck.Level.PROBLEM, error.readable(),
                     "Check the API key in Settings. If it is right, the service may be down or your plan may have ended.",
-                    config.service.keyPage?.let { HealthCheck.Fix.Link(it) } ?: HealthCheck.Fix.SettingsHome,
-                    if (config.service.keyPage == null) "Settings" else "Get Key")
+                    link.service.keyPage?.let { HealthCheck.Fix.Link(it) } ?: HealthCheck.Fix.SettingsHome,
+                    if (link.service.keyPage == null) "Settings" else "Get Key")
             },
         )
     }
@@ -287,7 +285,7 @@ class HealthModel : Observed() {
             e.readable()
         }
 
-        /** The label for an excluded-quality name Torrentio takes, as Settings shows it. */
+        /** The label for an excluded-quality name, as Settings shows it. */
         fun qualityLabel(raw: String) = mapOf("4k" to "4K", "scr" to "Screener", "cam" to "Cam", "unknown" to "Unknown",
             "dolbyvision" to "Dolby Vision", "hdrall" to "HDR", "threed" to "3D")[raw] ?: raw
     }

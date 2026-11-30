@@ -79,8 +79,9 @@ import community.reel.core.MediaKind
 import community.reel.core.Platform
 import community.reel.core.PosterSize
 import community.reel.core.TMDB
-import community.reel.core.Torrentio
-import community.reel.core.TorrentioSort
+import community.reel.core.DebridCheck
+import community.reel.core.DebridLink
+import community.reel.core.DebridService
 import community.reel.core.TraktStore
 import community.reel.core.readable
 import kotlinx.coroutines.launch
@@ -93,19 +94,14 @@ fun PickRulesScreen() {
     val router = Env.router
     val settings = Env.stores.settings.observe()
     FormPage("Pick Rules") {
-        FormSection(footer = "“Instant” sources are already cached by your debrid service and start straight away. A size limit keeps 4K remuxes off a slow connection.") {
+        FormSection(footer = "“Instant” sources are already cached by one of your debrid services and start straight away. With Instant only off, releases no service has yet are listed too: when you play one, the first of your services that can fetch it (Real-Debrid, TorBox, AllDebrid or Premiumize) downloads it, and it plays when ready. A size limit keeps 4K remuxes off a slow connection.") {
             ToggleRow("Instant sources only", settings.cachedOnly) { settings.cachedOnly = it }
-            FormDivider()
-            PickerRow("Sort", settings.sort, TorrentioSort.entries.toList(), { it.title.tr() }) { settings.sort = it }
             FormDivider()
             PickerRow("Maximum size", settings.maxSizeGB, listOf(0, 2, 5, 10, 20, 40), { if (it == 0) "No limit".tr() else "$it GB" }) { settings.maxSizeGB = it }
         }
-        FormSection(footer = "Play picks instant sources first, then your quality order, then your preferences below, then what has played well for you before. Changes apply to the next search. The seeder minimum applies to releases that aren't instant.") {
+        FormSection(footer = "These apply to every addon's results. Play picks instant sources first, then your quality order, then your preferences below, then what has played well for you before. Changes apply to the next search. The seeder minimum applies to releases that aren't instant. Options of an addon's own, such as Torrentio's providers or language order, are set on its configure page.") {
             FormRow("Hide qualities", value = if (settings.excludedQualities.isEmpty()) "None".tr() else settings.excludedQualities.joinToString(", ") { HealthModel.qualityLabel(it).tr() },
                 chevron = true, onClick = { router.push(Route.Settings(SettingsPage.HIDE_QUALITIES)) })
-            FormDivider()
-            FormRow("Providers", value = if (settings.providers.isEmpty()) "All".tr() else "%d selected".tr(settings.providers.size), chevron = true,
-                onClick = { router.push(Route.Settings(SettingsPage.PROVIDERS)) })
             FormDivider()
             PickerRow("Minimum seeders", settings.minSeeders, listOf(0, 5, 10, 25, 50), { if (it == 0) "Any".tr() else "$it" }) { settings.minSeeders = it }
         }
@@ -124,14 +120,75 @@ fun PickRulesScreen() {
             FormRow("Preferred groups", value = if (settings.preferredGroups.isEmpty()) "None".tr() else settings.preferredGroups.joinToString(", "), chevron = true,
                 onClick = { router.push(Route.Settings(SettingsPage.GROUPS)) })
         }
-        FormSection("Torrentio", "A self-hosted Torrentio can stand in for the public one. Languages listed here come first in Torrentio's results.") {
-            TextRow(settings.torrentioServer, { settings.torrentioServer = it }, "Server", keyboard = KeyboardType.Uri)
-            if (settings.torrentioServer != Torrentio.BASE) FormRow("Use the public server", titleColor = Theme.accent, onClick = { settings.torrentioServer = Torrentio.BASE })
-            FormDivider()
-            FormRow("Language priority", value = if (settings.priorityLanguages.isEmpty()) "None".tr() else settings.priorityLanguages.joinToString(", ") { it.replaceFirstChar { c -> c.uppercase() } },
-                chevron = true, onClick = { router.push(Route.Settings(SettingsPage.LANGUAGES)) })
-            FormDivider()
-            PickerRow("Results per quality", settings.perQualityLimit, listOf(0, 3, 5, 10, 20), { if (it == 0) "All".tr() else "$it" }) { settings.perQualityLimit = it }
+    }
+}
+
+/**
+ * Your debrid accounts, in order: the first that has a release ready plays it, and the first that
+ * can fetch a release downloads it.
+ */
+@Composable
+fun DebridAccountsScreen() {
+    val context = LocalContext.current
+    val stores = Env.stores
+    val settings = stores.settings.observe()
+    val scope = rememberCoroutineScope()
+    val drafts = remember { androidx.compose.runtime.mutableStateMapOf<DebridService, String>() }
+    val tests = remember { androidx.compose.runtime.mutableStateMapOf<DebridService, TestState>() }
+    val accounts = settings.debridAccounts
+    fun move(index: Int, by: Int) {
+        val to = index + by
+        if (to !in accounts.indices) return
+        settings.debridAccounts = accounts.toMutableList().apply { add(to, removeAt(index)) }
+        stores.resumeDebridQueue()
+    }
+    FormPage("Debrid Services") {
+        FormSection(footer = "A debrid service fetches releases for you and streams them over HTTPS. With more than one, a release any of them has ready plays at once, and the first that can fetch one does the downloading. Keys are stored encrypted on this device.") {
+            if (accounts.isEmpty()) Text("None yet. Choose a service below.".tr(), color = Theme.secondaryText, modifier = Modifier.padding(16.dp))
+            accounts.forEachIndexed { index, account ->
+                if (index > 0) FormDivider()
+                val service = account.service
+                Column(Modifier.padding(vertical = 6.dp)) {
+                    Row(Modifier.padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(service.title, fontWeight = FontWeight.SemiBold)
+                            Text((if (service.canFetch) "Plays and fetches releases" else "Plays releases from addons set up with it").tr(),
+                                fontSize = 12.sp, color = Theme.secondaryText)
+                        }
+                        IconButton({ move(index, -1) }, enabled = index > 0) { Icon(Icons.Rounded.ArrowUpward, "Move up".tr()) }
+                        IconButton({ move(index, 1) }, enabled = index < accounts.size - 1) { Icon(Icons.Rounded.ArrowDownward, "Move down".tr()) }
+                        IconButton({
+                            settings.debridAccounts = accounts.filter { it.service != service }
+                            drafts.remove(service); tests.remove(service)
+                            stores.resumeDebridQueue()
+                        }) { Icon(Icons.Rounded.Delete, "Remove".tr(), tint = Theme.problem) }
+                    }
+                    val draft = drafts[service] ?: account.key
+                    TextRow(draft, { drafts[service] = it }, "API key", secret = true)
+                    FormRow("Save and Test", titleColor = Theme.accent, onClick = if (draft.isBlank() || tests[service] == TestState.Testing) null else ({
+                        val link = DebridLink(service, draft.trim())
+                        settings.debridAccounts = settings.debridAccounts.map { if (it.service == service) link else it }
+                        stores.resumeDebridQueue()
+                        tests[service] = TestState.Testing
+                        scope.launch {
+                            // Read from the service's account page; nothing is added to the account.
+                            DebridCheck.run(link).onSuccess { pass ->
+                                tests[service] = TestState.Ok(pass.summary.tr())
+                                if (settings.debridAccounts.firstOrNull()?.service == service) pass.account?.let { settings.debridAccount = it }
+                            }.onFailure { tests[service] = TestState.Failed(it.readable()) }
+                        }
+                    })) { TestStatus(tests[service] ?: TestState.Idle) }
+                    service.keyPage?.let { page ->
+                        FormRow("Get your %s API key".tr(service.title), icon = Icons.AutoMirrored.Rounded.OpenInNew, titleColor = Theme.accent, onClick = { open(context, page) })
+                    }
+                }
+            }
+        }
+        val others = DebridService.entries.filter { it != DebridService.NONE && accounts.none { a -> a.service == it } }
+        if (others.isNotEmpty()) FormSection("Add a Service") {
+            PickerRow("Service", DebridService.NONE, others, { if (it == DebridService.NONE) "Choose".tr() else it.title }) { service ->
+                settings.debridAccounts = settings.debridAccounts + DebridLink(service)
+            }
         }
     }
 }
@@ -177,7 +234,7 @@ fun MultiSelectScreen(title: String, options: List<String>, label: (String) -> S
     }
 }
 
-/** Stremio addons whose streams are merged with Torrentio's. */
+/** The Stremio addons releases come from. Reel has none built in. */
 @Composable
 fun AddonsScreen() {
     val settings = Env.stores.settings.observe()
@@ -186,7 +243,7 @@ fun AddonsScreen() {
     var adding by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     FormPage("Stremio Addons") {
-        FormSection("Add", "Paste the install link from the addon's configure page. It ends in manifest.json and may start with stremio://. If it contains your debrid key, configure it there with the same service you use here. An addon's streams join Torrentio's, and its catalogues appear in Explore under Rows.") {
+        FormSection("Add", "Paste the install link from the addon's configure page, such as Torrentio's, Comet's or MediaFusion's. It ends in manifest.json and may start with stremio://. Set it up there with one of your debrid services and its releases come marked as ready; set it up without one and %s checks and fetches its releases with your services itself. Results from every addon are merged, and an addon's catalogues appear in Explore under Rows.".tr(AppConfig.NAME)) {
             TextRow(address, { address = it }, "https://…/manifest.json", keyboard = KeyboardType.Uri)
             FormRow("Add Addon", titleColor = Theme.accent, onClick = if (address.isBlank() || adding) null else ({
                 adding = true
@@ -207,7 +264,7 @@ fun AddonsScreen() {
             error?.let { Row(Modifier.padding(16.dp)) { Icon(Icons.Rounded.Warning, null, tint = Theme.warning); Spacer(Modifier.width(6.dp)); Text(it, color = Theme.warning, fontSize = 13.sp) } }
         }
         FormSection("Installed") {
-            if (settings.addons.isEmpty()) Text("None yet. Torrentio is always on.".tr(), color = Theme.secondaryText, modifier = Modifier.padding(16.dp))
+            if (settings.addons.isEmpty()) Text("None yet. Add one above: releases come only from the addons you add.".tr(), color = Theme.secondaryText, modifier = Modifier.padding(16.dp))
             settings.addons.forEachIndexed { index, addon ->
                 if (index > 0) FormDivider()
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {

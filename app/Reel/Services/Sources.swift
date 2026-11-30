@@ -48,100 +48,39 @@ enum DebridService: String, CaseIterable, Identifiable, Codable {
     }
 }
 
-enum TorrentioSort: String, CaseIterable, Identifiable, Codable {
-    case quality, qualitysize, seeders, size
-    var id: String { rawValue }
-    var title: String {
-        switch self {
-        case .quality: return "Quality, then seeders"
-        case .qualitysize: return "Quality, then size"
-        case .seeders: return "Seeders"
-        case .size: return "Size"
-        }
-    }
+extension DebridService {
+    /// Reel adds releases to the account and watches them download itself.
+    var canFetch: Bool { [.realdebrid, .torbox, .alldebrid, .premiumize].contains(self) }
+    /// The service answers whether it has a release cached; Real-Debrid and AllDebrid no longer do.
+    var canCheckCache: Bool { self == .torbox || self == .premiumize }
 }
 
-/// The options Torrentio reads from the first path segment of its URLs: `key=value|key=value`.
-struct TorrentioConfig: Equatable {
-    var service: DebridService = .none
+/// One debrid account: the service and the API key you made for it there.
+struct DebridLink: Equatable, Hashable, Codable {
+    var service: DebridService
     var key: String = ""
-    var providers: [String] = []
+    var isSet: Bool { service != .none && !key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    /// Identifies the account in memory caches without holding the key. Never stored.
+    var fingerprint: String { "\(service.rawValue):\(key.trimmingCharacters(in: .whitespacesAndNewlines).hashValue)" }
+}
+
+/// Reel's own rules for which releases are listed, applied to every addon's results alike. Addons
+/// have their own options on their configure pages; these work whichever addons you use.
+struct SourceRules: Equatable {
     var excludedQualities: [String] = []
-    var sort: TorrentioSort = .quality
     var maxSizeGB: Int = 0
+    /// Only releases a debrid service has ready to stream. Off: Reel fetches the others first.
     var cachedOnly = true
-    /// Torrentio's address; a self-hosted instance can stand in for the public one.
-    var server: String = Torrentio.base
-    /// Torrentio's `language=` priority, e.g. ["french"]: those releases are listed first.
-    var priorityLanguages: [String] = []
-    /// Torrentio's `limit=`: results per quality; 0 for all.
-    var perQualityLimit: Int = 0
-    /// Releases with fewer seeders are hidden (applied here; uncached torrents only).
+    /// Releases with fewer seeders are hidden (uncached releases only).
     var minSeeders: Int = 0
 
-    static let allProviders = [
-        "yts", "eztv", "rarbg", "1337x", "thepiratebay", "kickasstorrents", "torrentgalaxy", "magnetdl",
-        "horriblesubs", "nyaasi", "tokyotosho", "anidex", "rutor", "rutracker", "comando", "bludv",
-        "torrent9", "ilcorsaronero", "mejortorrent", "wolfmax4k", "cinecalidad",
-    ]
-    /// The language names Torrentio's `language=` option takes.
-    static let languageOptions = [
-        "english", "japanese", "russian", "italian", "portuguese", "spanish", "latino", "korean", "chinese", "taiwanese",
-        "french", "german", "dutch", "hindi", "telugu", "tamil", "polish", "lithuanian", "latvian", "estonian", "czech",
-        "slovakian", "slovenian", "hungarian", "romanian", "bulgarian", "serbian", "croatian", "ukrainian", "greek",
-        "danish", "finnish", "swedish", "norwegian", "turkish", "arabic", "persian", "hebrew", "vietnamese", "indonesian",
-        "malay", "thai",
-    ]
     static let qualityOptions = ["4k", "1080p", "720p", "480p", "scr", "cam", "unknown", "dolbyvision", "hdrall", "threed"]
-
-    var hasDebrid: Bool { service != .none && !key.trimmingCharacters(in: .whitespaces).isEmpty }
-
-    /// Identifies the debrid account in memory caches, so links resolved through one account are
-    /// never reused after switching to another. Not stable across launches, and never stored.
-    var accountFingerprint: String {
-        hasDebrid ? "\(service.rawValue):\(key.trimmingCharacters(in: .whitespacesAndNewlines).hashValue)" : "none"
-    }
-
-    /// The server address without a trailing slash, or the public instance when it isn't usable.
-    var serverBase: String {
-        var text = server.trimmingCharacters(in: .whitespacesAndNewlines)
-        while text.hasSuffix("/") { text.removeLast() }
-        if text.hasSuffix("/manifest.json") { text.removeLast("/manifest.json".count) }
-        guard let url = URL(string: text), url.scheme?.hasPrefix("http") == true, url.host != nil else { return Torrentio.base }
-        return text
-    }
-
-    var pathSegment: String {
-        var pairs: [String] = []
-        if !providers.isEmpty { pairs.append("providers=\(providers.joined(separator: ","))") }
-        if sort != .quality { pairs.append("sort=\(sort.rawValue)") }
-        if !excludedQualities.isEmpty { pairs.append("qualityfilter=\(excludedQualities.joined(separator: ","))") }
-        if maxSizeGB > 0 { pairs.append("sizefilter=\(maxSizeGB)GB") }
-        if !priorityLanguages.isEmpty { pairs.append("language=\(priorityLanguages.joined(separator: ","))") }
-        if perQualityLimit > 0 { pairs.append("limit=\(perQualityLimit)") }
-        if hasDebrid {
-            if cachedOnly { pairs.append("debridoptions=nodownloadlinks") }
-            let cleanKey = key.trimmingCharacters(in: .whitespacesAndNewlines).filter { $0 != "|" && $0 != "=" }
-            pairs.append("\(service.rawValue)=\(cleanKey)")
-        }
-        return pairs.joined(separator: "|")
-    }
 }
 
-enum Torrentio {
-    static let base = "https://torrentio.strem.fun"
-
-    static func streams(kind: MediaKind, videoID: String, config: TorrentioConfig, label: String = "Torrentio") async throws -> [StreamSource] {
-        let segment = config.pathSegment
-        let configPart = segment.isEmpty ? "" : "/" + (segment.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed.subtracting(CharacterSet(charactersIn: "/"))) ?? segment)
-        let id = videoID.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed.subtracting(CharacterSet(charactersIn: "/:"))) ?? videoID
-        let url = try HTTP.url("\(config.serverBase)\(configPart)/stream/\(kind.rawValue)/\(id).json")
-        return try await StremioStreams.fetch(url, addon: label)
-    }
-
-    /// Torrentio's `/resolve/` links (and the playback links of other addons) make the debrid
+enum StreamResolver {
+    /// An addon's playback links (Torrentio's `/resolve/`, Comet's `/playback/`) make the debrid
     /// service prepare the file, then redirect to it. Follow that one redirect here so the player
-    /// gets the final address, and turn Torrentio's "error videos" into readable errors instead of
+    /// gets the final address, and turn the addons' "error videos" into readable errors instead of
     /// playing a clip that explains the failure. Only the headers are read: a link that turns out
     /// to be the file itself is cancelled before its body arrives.
     static func resolve(_ source: StreamSource) async throws -> URL {
@@ -165,11 +104,11 @@ enum ResolveError: LocalizedError, Equatable {
     case accessDenied, downloading, infringement, tooBig, archive, notCached, limit, unexpected(String)
 
     init?(errorVideo url: URL) {
-        // Torrentio's explanatory clips live under /videos/ on its own host (or a self-hosted one).
+        // Addons that follow Torrentio's convention send an explanatory clip under /videos/.
         guard url.path.contains("/videos/") else { return nil }
         let name = url.deletingPathExtension().lastPathComponent
         let known = ["failed_", "downloading"].contains { name.hasPrefix($0) } || name.contains("limit")
-        guard url.host?.contains("torrentio") == true || known else { return nil }
+        guard known else { return nil }
         switch true {
         case name.hasPrefix("failed_access"): self = .accessDenied
         case name.hasPrefix("downloading"): self = .downloading

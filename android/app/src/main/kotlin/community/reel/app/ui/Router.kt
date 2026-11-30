@@ -15,10 +15,10 @@ enum class AppTab(val title: String) { HOME("Home"), EXPLORE("Explore"), CALENDA
 
 /** Pages inside Settings that other screens can open directly (a Status fix, an alert). */
 enum class SettingsPage(val raw: String) {
-    STATUS("status"), PICK_RULES("pickRules"), ADDONS("addons"), TRAKT("trakt"), ANILIST("anilist"), MAL("mal"), KITSU("kitsu"), RELEASE_FEEDS("releaseFeeds"), APPEARANCE("appearance"),
+    STATUS("status"), PICK_RULES("pickRules"), ADDONS("addons"), DEBRID("debrid"), TRAKT("trakt"), ANILIST("anilist"), MAL("mal"), KITSU("kitsu"), RELEASE_FEEDS("releaseFeeds"), APPEARANCE("appearance"),
     HOME_SCREEN("homeScreen"), OFFLINE("offline"), BACKUP("backup"), PROFILES("profiles"),
     // Pages only Settings itself opens.
-    TMDB("tmdb"), GROUPS("groups"), HIDE_QUALITIES("hideQualities"), PROVIDERS("providers"), LANGUAGES("languages");
+    TMDB("tmdb"), GROUPS("groups"), HIDE_QUALITIES("hideQualities");
     companion object { fun of(raw: String) = entries.firstOrNull { it.raw == raw } }
 }
 

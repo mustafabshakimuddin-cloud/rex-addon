@@ -129,21 +129,60 @@ class DebridFetchTests {
         assertEquals(listOf(true, false), torrent.files.map { it.selected })
     }
 
-    @Test fun animeModeListsReleasesThatArentCachedYet() {
+    @Test fun releasesThatArentCachedAreListedWhenReelCanFetchThem() {
         val settings = AppSettings()
-        settings.debridService = DebridService.REALDEBRID
+        settings.debridAccounts = listOf(DebridLink(DebridService.REALDEBRID, "K"))
         val library = Library(java.io.File(Platform.folder, "library.json"))
         val anime = PlaybackTarget(MediaItem("anilist:1", MediaKind.SERIES, "A", anime = AnimeInfo(anilistID = 1)))
         val film = PlaybackTarget(MediaItem("tt0111161", MediaKind.MOVIE, "Film"))
-        assertTrue(PlaybackCenter.sourceQuery(anime, settings, library).torrentio.cachedOnly)
+        assertTrue(PlaybackCenter.sourceQuery(anime, settings, library).rules.cachedOnly)
+        // Anime Mode fetches anime.
         library.animeOnly = true
         val query = PlaybackCenter.sourceQuery(anime, settings, library)
-        assertFalse(query.torrentio.cachedOnly)
+        assertFalse(query.rules.cachedOnly)
         assertTrue(query.includesUncached)
-        assertTrue(PlaybackCenter.sourceQuery(film, settings, library).torrentio.cachedOnly)
-        // Another service: Reel can't drive it, so instant releases only.
-        settings.debridService = DebridService.ALLDEBRID
-        assertTrue(PlaybackCenter.sourceQuery(anime, settings, library).torrentio.cachedOnly)
+        assertTrue(PlaybackCenter.sourceQuery(film, settings, library).rules.cachedOnly)
+        // Instant only off fetches everything.
+        settings.cachedOnly = false
+        assertTrue(PlaybackCenter.sourceQuery(film, settings, library).includesUncached)
+        // Every service Reel can drive fetches; one it can't leaves the list to what's ready.
+        settings.debridAccounts = listOf(DebridLink(DebridService.ALLDEBRID, "K"))
+        assertTrue(PlaybackCenter.sourceQuery(film, settings, library).includesUncached)
+        settings.debridAccounts = listOf(DebridLink(DebridService.DEBRIDLINK, "K"))
+        assertFalse(PlaybackCenter.sourceQuery(film, settings, library).includesUncached)
+    }
+
+    @Test fun accountsThatHaveTheReleaseGoFirst() {
+        val settings = AppSettings()
+        settings.debridAccounts = listOf(DebridLink(DebridService.REALDEBRID, "R"), DebridLink(DebridService.EASYDEBRID, "E"), DebridLink(DebridService.TORBOX, "T"))
+        val bare = source().copy(cachedOn = listOf(DebridService.TORBOX), cached = true)
+        assertEquals(listOf(DebridService.TORBOX, DebridService.REALDEBRID), PlaybackCenter.accountsFor(bare, settings).map { it.service })
+        assertTrue(PlaybackCenter.canFetch(bare.copy(url = null), settings))
+        // A link the addon's service has ready plays through the addon.
+        assertFalse(PlaybackCenter.canFetch(source().copy(cached = true, url = "https://addon/resolve/x"), settings))
+        settings.debridAccounts = listOf(DebridLink(DebridService.EASYDEBRID, "E"))
+        assertFalse(PlaybackCenter.canFetch(source(), settings))
+    }
+
+    @Test fun aReleaseThatIsntReadyAtOnceWasntCached() = runBlocking {
+        var now = Instant.parse("2026-11-29T00:00:00Z")
+        val account = FakeAccount(script = mutableListOf("waiting_files_selection" to 0.0, "downloading" to 5.0, "downloading" to 6.0))
+        val fetch = DebridFetch(RealDebridFetcher(account), source(), clock = { now }, sleep = { now = now.plusMillis(it) }, instantOnly = true)
+        try {
+            fetch.run()
+            fail("expected not cached")
+        } catch (e: DebridError) {
+            assertEquals(DebridFetch.NOT_CACHED, e.code)
+        }
+        // Taken back off the account.
+        assertTrue("delete NEW" in account.calls)
+    }
+
+    @Test fun accountProblemsAreToldApartFromReleaseProblems() {
+        assertTrue(DebridError("refused", 401).isAccountProblem)
+        assertTrue(DebridError("Too many active downloads", 21).isAccountProblem)
+        assertTrue(DebridError("TorBox: You have reached your active limit").isAccountProblem)
+        assertFalse(DebridError(DebridFetch.failureText("dead")).isAccountProblem)
     }
 
     @Test fun cachedFirstThenTheBestSharedOfTheRest() {

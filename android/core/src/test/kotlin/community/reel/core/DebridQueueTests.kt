@@ -37,7 +37,7 @@ class DebridQueueTests {
         account = Account()
     }
 
-    private fun queue() = DebridQueue(api = { account }, sleep = {})
+    private fun queue() = DebridQueue(fetcher = { RealDebridFetcher(account) }, sleep = {})
     private val show = MediaItem("anilist:1", MediaKind.SERIES, "Show")
     private fun target(n: Int) = PlaybackTarget(show, Episode("anilist:1:$n", 1, n, "E$n"))
     private fun source(hash: String) = StreamSource(hash, "Torrentio", quality = "1080p", release = "[G] Show - 01", infoHash = hash, fileIndex = 0, cached = false)
@@ -46,7 +46,7 @@ class DebridQueueTests {
         val queue = queue()
         val ready = mutableListOf<String>()
         queue.onReady = { ready += it.source.infoHash!! }
-        queue.resume("KEY")
+        queue.resume(listOf(DebridLink(DebridService.REALDEBRID, "KEY")))
         queue.add(target(1), source("aaa"))
         assertEquals(DebridQueue.Status.READY, queue.items.single().status)
         assertEquals(listOf("aaa"), ready)
@@ -57,7 +57,7 @@ class DebridQueueTests {
 
     @Test fun aFailureCanBeTriedAgain() {
         val queue = queue()
-        queue.resume("KEY")
+        queue.resume(listOf(DebridLink(DebridService.REALDEBRID, "KEY")))
         account.failing += "bbb"
         queue.add(target(2), source("bbb"))
         assertEquals(DebridQueue.Status.FAILED, queue.items.single().status)
@@ -69,7 +69,7 @@ class DebridQueueTests {
 
     @Test fun twoAtATimeAndTheRestWait() {
         val queue = queue()
-        queue.resume("KEY")
+        queue.resume(listOf(DebridLink(DebridService.REALDEBRID, "KEY")))
         for (hash in listOf("c1", "c2", "c3")) account.gates[hash] = CompletableDeferred()
         queue.add(target(1), source("c1"))
         queue.add(target(2), source("c2"))
@@ -90,7 +90,7 @@ class DebridQueueTests {
         assertEquals(DebridQueue.Status.WAITING, queue.items.single().status)
         val again = queue()
         assertEquals(listOf("ddd"), again.items.map { it.source.infoHash })
-        again.resume("KEY")
+        again.resume(listOf(DebridLink(DebridService.REALDEBRID, "KEY")))
         assertEquals(DebridQueue.Status.READY, again.items.single().status)
     }
 }

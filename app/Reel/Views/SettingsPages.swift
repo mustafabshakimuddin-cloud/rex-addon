@@ -1,7 +1,7 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Stremio addons whose streams are merged with Torrentio's.
+/// The Stremio addons releases come from. Reel has none built in.
 struct AddonsView: View {
     @Environment(AppSettings.self) private var settings
     @State private var address = ""
@@ -28,12 +28,12 @@ struct AddonsView: View {
             } header: {
                 Text("Add")
             } footer: {
-                Text("Paste the install link from the addon's configure page. It ends in manifest.json and may start with stremio://. If it contains your debrid key, configure it there with the same service you use here. An addon's streams join Torrentio's, and its catalogues appear in Explore under Rows.")
+                Text("Paste the install link from the addon's configure page, such as Torrentio's, Comet's or MediaFusion's. It ends in manifest.json and may start with stremio://. Set it up there with one of your debrid services and its releases come marked as ready; set it up without one and \(AppConfig.name) checks and fetches its releases with your services itself. Results from every addon are merged, and an addon's catalogues appear in Explore under Rows.")
             }
 
             Section("Installed") {
                 if settings.addons.isEmpty {
-                    Text("None yet. Torrentio is always on.").foregroundStyle(Theme.secondaryText)
+                    Text("None yet. Add one above: releases come only from the addons you add.").foregroundStyle(Theme.secondaryText)
                 }
                 ForEach(Bindable(settings).addons) { $addon in
                     Toggle(isOn: $addon.enabled) {

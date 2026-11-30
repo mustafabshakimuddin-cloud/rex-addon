@@ -64,7 +64,7 @@ struct SourcesSheet: View {
     @Environment(AlertCenter.self) private var alerts
     @Environment(\.dismiss) private var dismiss
     @State private var model = SourcesModel()
-    /// In Anime Mode, anime lists releases Real-Debrid hasn't cached yet too.
+    /// With Instant only off (or anime in Anime Mode), releases no service has cached are listed too.
     private var animeQuery: SourceQuery { PlaybackCenter.sourceQuery(for: target, settings: settings, library: library) }
     @State private var quality = "All"
     @State private var order: Order = .best
@@ -210,7 +210,6 @@ struct SourcesSheet: View {
             parts.append("Hides " + settings.excludedQualities.map(SettingsView.qualityLabel).joined(separator: ", "))
         }
         if settings.maxSizeGB > 0 { parts.append("Up to \(settings.maxSizeGB) GB") }
-        if !settings.providers.isEmpty { parts.append("\(settings.providers.count) providers") }
         let addons = settings.addons.filter(\.enabled).count
         if addons > 0 { parts.append("+\(addons) addon\(addons == 1 ? "" : "s")") }
         return parts.isEmpty ? "No filters" : parts.joined(separator: " · ")
@@ -281,7 +280,7 @@ struct SourcesSheet: View {
     private var list: some View {
         List {
             if !settings.isDebridConfigured {
-                Label("Add a debrid service in Settings to play Torrentio's sources.", systemImage: "info.circle")
+                Label("Add a debrid service in Settings to play torrent releases.", systemImage: "info.circle")
                     .foregroundStyle(Theme.secondaryText)
             }
             Section {
@@ -355,14 +354,15 @@ struct SourcesSheet: View {
                     Label(downloads.item(for: target) == nil ? "Download" : "Download This Instead", systemImage: "arrow.down.circle")
                 }
             }
-            // A release Real-Debrid hasn't cached: fetch it now, play later.
-            if PlaybackCenter.canFetch(source, settings: settings) {
+            // A release no service has ready: fetch it now, play later.
+            if !source.isCached, PlaybackCenter.canFetch(source, settings: settings),
+               let service = PlaybackCenter.accounts(for: source, settings: settings).first?.service {
                 Button {
+                    debridQueue.resume(accounts: settings.fetchAccounts)
                     debridQueue.add(target, source: source)
-                    debridQueue.resume(debridKey: settings.debridKey)
-                    alerts.post("Added to Real-Debrid", message: String(format: "You'll be told when %@ is ready.".localized, target.displayTitle))
+                    alerts.post(String(format: "Added to %@".localized, service.name), message: String(format: "You'll be told when %@ is ready.".localized, target.displayTitle))
                 } label: {
-                    Label("Add to Real-Debrid", systemImage: "icloud.and.arrow.down")
+                    Label(String(format: "Add to %@".localized, service.name), systemImage: "icloud.and.arrow.down")
                 }
             }
             if let group = source.releaseGroup {
@@ -381,6 +381,12 @@ struct SourcesSheet: View {
 struct SourceRow: View {
     enum History { case good, failed }
 
+    /// Where it's ready, when Reel asked the service itself; "Not checked" when no service can be asked.
+    private var cacheLabel: String {
+        if source.isCached { return source.cachedOn.first.map { String(format: "Instant · %@".localized, $0.name) } ?? "Instant".localized }
+        return (source.unchecked ? "Not checked" : "Download").localized
+    }
+
     let source: StreamSource
     var history: History?
     var verification: SourceVerification?
@@ -397,8 +403,8 @@ struct SourceRow: View {
                         .background(.white.opacity(0.1), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
                 }
                 Spacer(minLength: 4)
-                if source.debridTag != nil || source.isCached {
-                    Label(source.isCached ? "Instant" : "Download", systemImage: source.isCached ? "bolt.fill" : "arrow.down.circle")
+                if source.debridTag != nil || source.isCached || source.isBareTorrent {
+                    Label(cacheLabel, systemImage: source.isCached ? "bolt.fill" : "arrow.down.circle")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(source.isCached ? Theme.cached : Theme.secondaryText)
                         .accessibilityLabel(source.debridTag ?? "Instant")
@@ -412,8 +418,8 @@ struct SourceRow: View {
             HStack(spacing: 14) {
                 if let size = source.size { Label(size, systemImage: "internaldrive") }
                 if let seeders = source.seeders { Label("\(seeders)", systemImage: "person.2.fill") }
-                if source.addon != "Torrentio" { Label(source.addon, systemImage: "puzzlepiece.extension") }
-                else if let provider = source.provider { Label(provider, systemImage: "globe") }
+                Label(source.addon, systemImage: "puzzlepiece.extension")
+                if let provider = source.provider { Label(provider, systemImage: "globe") }
                 if let languages = source.languages { Text(languages).lineLimit(1) }
             }
             .font(.caption)

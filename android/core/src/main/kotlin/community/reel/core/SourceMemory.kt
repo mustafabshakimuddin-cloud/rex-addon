@@ -168,7 +168,8 @@ object SourceRanker {
         preferPack: String? = null,
     ): List<StreamSource> {
         val keys = sources.mapIndexedNotNull { offset, source ->
-            if (!source.isPlayable) return@mapIndexedNotNull null
+            // A bare torrent plays through a debrid account, so it stays; anything else needs a link.
+            if (!source.isPlayable && !source.isBareTorrent) return@mapIndexedNotNull null
             Key(source, offset, memory.failedBefore(source), source.isCached,
                 preferGroup != null && source.bingeGroup == preferGroup, source.qualityRank,
                 preferences.score(source), memory.score(source),

@@ -2,33 +2,23 @@ import Foundation
 import Observation
 import Combine
 
-/// Checks the key the way playback will use it, without changing the account: the service's own
-/// account page says whether the key is accepted and when the plan ends, and a Torrentio search
-/// with the key must come back with instant releases. Nothing is resolved, so no torrent is added
-/// to the account (resolving is what adds one).
+/// Checks a debrid key without changing the account: the service's own account page says whether
+/// the key is accepted and when the plan ends. Nothing is added to the account.
 enum DebridCheck {
     struct Pass: Sendable {
         let summary: String
         let account: DebridAccountInfo?
     }
 
-    static func run(_ base: TorrentioConfig) async -> Result<Pass, Error> {
-        var config = base
-        config.cachedOnly = true
+    static func run(_ link: DebridLink) async -> Result<Pass, Error> {
+        guard link.isSet else { return .failure(CheckError("Enter the API key first.")) }
         do {
-            var account: DebridAccountInfo?
-            do {
-                account = try await DebridAccount.info(service: config.service, key: config.key)
-            } catch DebridAccountError.unsupported {
-                account = nil
-            }
-            let sources = try await Torrentio.streams(kind: .movie, videoID: "tt0111161", config: config)
-            guard sources.contains(where: { $0.isCached && $0.isPlayable }) else {
-                return .failure(CheckError("No instant sources came back. The key may be wrong, or the service may be down."))
-            }
+            let account = try await DebridAccount.info(service: link.service, key: link.key)
             var summary = "Working"
-            if let days = account?.daysLeft { summary += days <= 0 ? ", plan ends today" : ", \(days) day\(days == 1 ? "" : "s") left" }
+            if let days = account.daysLeft { summary += days <= 0 ? ", plan ends today" : ", \(days) day\(days == 1 ? "" : "s") left" }
             return .success(Pass(summary: summary, account: account))
+        } catch DebridAccountError.unsupported {
+            return .success(Pass(summary: "Saved; \(link.service.name) can't be checked from here", account: nil))
         } catch {
             return .failure(error)
         }
@@ -137,23 +127,17 @@ final class HealthModel {
                                        detail: "Setup was not finished.", advice: "Run setup to choose how titles play.",
                                        fix: .setup, fixTitle: "Run Setup"), at: 0)
         }
-        let config = settings.torrentio
+        let accounts = settings.usableAccounts
         let addons = settings.addons.filter(\.enabled)
-        checks = instant + pendingNetworkChecks(config: config, addons: addons)
+        checks = instant + pendingNetworkChecks(accounts: accounts, addons: addons)
 
-        let torrentioURL = "\(config.serverBase)/manifest.json"
         await withTaskGroup(of: HealthCheck?.self) { group in
-            group.addTask { await self.debridCheck(config, settings: settings) }
-            if let second = settings.secondaryTorrentio {
-                group.addTask { await self.debridCheck(second, settings: settings, primary: false) }
+            for (index, account) in accounts.enumerated() {
+                group.addTask { await self.debridCheck(account, settings: settings, primary: index == 0) }
             }
             group.addTask {
                 await self.reachCheck(id: "cinemeta", title: "Catalogue", systemImage: "square.grid.2x2",
                                       url: "https://v3-cinemeta.strem.io/manifest.json", service: "Cinemeta")
-            }
-            group.addTask {
-                await self.reachCheck(id: "torrentio", title: "Torrentio", systemImage: "magnifyingglass.circle",
-                                      url: torrentioURL, service: "Torrentio")
             }
             for addon in addons {
                 group.addTask { await self.addonCheck(addon) }
@@ -168,13 +152,10 @@ final class HealthModel {
 
     // MARK: Checks
 
-    private func pendingNetworkChecks(config: TorrentioConfig, addons: [StreamAddon]) -> [HealthCheck] {
-        var pending = [
-            HealthCheck(id: "cinemeta", title: "Catalogue", systemImage: "square.grid.2x2", level: .ok, detail: "Checking…"),
-            HealthCheck(id: "torrentio", title: "Torrentio", systemImage: "magnifyingglass.circle", level: .ok, detail: "Checking…"),
-        ]
-        if config.hasDebrid {
-            pending.append(HealthCheck(id: "debrid", title: config.service.name, systemImage: "key", level: .ok, detail: "Checking…"))
+    private func pendingNetworkChecks(accounts: [DebridLink], addons: [StreamAddon]) -> [HealthCheck] {
+        var pending = [HealthCheck(id: "cinemeta", title: "Catalogue", systemImage: "square.grid.2x2", level: .ok, detail: "Checking…")]
+        pending += accounts.map {
+            HealthCheck(id: "debrid:\($0.service.rawValue)", title: $0.service.name, systemImage: "key", level: .ok, detail: "Checking…")
         }
         pending += addons.map {
             HealthCheck(id: "addon:\($0.id)", title: $0.name, systemImage: "puzzlepiece.extension", level: .ok, detail: "Checking…")
@@ -186,15 +167,18 @@ final class HealthModel {
         let addons = settings.addons.filter(\.enabled).count
         guard settings.canFindSources else {
             return HealthCheck(id: "streaming", title: "Streaming", systemImage: "play.rectangle", level: .problem,
-                               detail: "Nothing can play yet: there is no debrid service and no addon.",
-                               advice: "Add a debrid service such as Real-Debrid, or a Stremio addon that gives direct links.",
-                               fix: .setup, fixTitle: "Set Up")
+                               detail: "Nothing can play yet: there's no addon to find releases.",
+                               advice: "Add a Stremio addon in Settings → Sources: paste the link from its configure page.",
+                               fix: .settings(.addons), fixTitle: "Addons")
         }
-        var parts: [String] = []
-        if settings.isDebridConfigured { parts.append(settings.debridService.name) }
-        if addons > 0 { parts.append(addons == 1 ? "1 addon" : "\(addons) addons") }
+        let found = addons == 1 ? "1 addon" : "\(addons) addons"
+        let services = settings.usableAccounts.map(\.service.name)
+        guard !services.isEmpty else {
+            return HealthCheck(id: "streaming", title: "Streaming", systemImage: "play.rectangle", level: .ok,
+                               detail: "Releases come from \(found). Without a debrid service, only addons that give direct links play.")
+        }
         return HealthCheck(id: "streaming", title: "Streaming", systemImage: "play.rectangle", level: .ok,
-                           detail: "Plays through \(parts.joined(separator: " and ")).")
+                           detail: "Releases come from \(found) and play through \(services.joined(separator: ", ")).")
     }
 
     /// What decides which release plays, in a line. Warns when Play may pick a release the
@@ -206,8 +190,13 @@ final class HealthModel {
             parts.append("hides " + settings.excludedQualities.map(SettingsView.qualityLabel).joined(separator: ", "))
         }
         if settings.isDebridConfigured && !settings.cachedOnly {
+            if let fetcher = settings.fetchAccounts.first?.service.name {
+                return HealthCheck(id: "rules", title: "Pick rules", systemImage: "slider.horizontal.3", level: .ok,
+                                   detail: "Instant only is off: when no service has a release ready, \(fetcher) fetches it and it plays when done. " + parts.joined(separator: ", ") + ".",
+                                   fix: .settings(.pickRules), fixTitle: "Pick Rules")
+            }
             return HealthCheck(id: "rules", title: "Pick rules", systemImage: "slider.horizontal.3", level: .warning,
-                               detail: "Instant only is off, so the list includes releases \(settings.debridService.name) hasn't cached. Those don't stream until the service has fetched them.",
+                               detail: "Instant only is off, so the list includes releases your service hasn't cached. Those don't stream until the service has fetched them.",
                                advice: "Turn on Instant sources only for streams that start straight away.",
                                fix: .settings(.pickRules), fixTitle: "Pick Rules")
         }
@@ -216,29 +205,27 @@ final class HealthModel {
                            fix: .settings(.pickRules), fixTitle: "Pick Rules")
     }
 
-    private func debridCheck(_ config: TorrentioConfig, settings: AppSettings, primary: Bool = true) async -> HealthCheck? {
-        guard config.hasDebrid else { return nil }
-        let id = primary ? "debrid" : "debrid2"
-        let result = await DebridCheck.run(config)
-        switch result {
+    private func debridCheck(_ link: DebridLink, settings: AppSettings, primary: Bool) async -> HealthCheck? {
+        let id = "debrid:\(link.service.rawValue)"
+        let title = link.service.name
+        switch await DebridCheck.run(link) {
         case let .success(pass):
-            if primary { settings.debridAccount = pass.account }
-            var detail = "Key accepted; instant sources found."
-            if let account = pass.account, let expires = account.expires {
-                detail += " Plan ends \(expires.formatted(date: .abbreviated, time: .omitted))."
-            }
+            if primary, let account = pass.account { settings.debridAccount = account }
+            var detail = pass.account == nil ? "Key saved; this service can't be checked from here." : "Key accepted."
+            if link.service.canFetch { detail += " Reel can fetch releases on it." }
+            if let expires = pass.account?.expires { detail += " Plan ends \(expires.formatted(date: .abbreviated, time: .omitted))." }
             if let days = pass.account?.daysLeft, days <= 7 {
-                return HealthCheck(id: id, title: config.service.name, systemImage: "key", level: .warning,
+                return HealthCheck(id: id, title: title, systemImage: "key", level: .warning,
                                    detail: detail, advice: "Renew the plan, or streams stop when it ends.",
-                                   fix: config.service.accountPage.map(HealthCheck.Fix.link), fixTitle: "Renew")
+                                   fix: link.service.accountPage.map(HealthCheck.Fix.link), fixTitle: "Renew")
             }
-            return HealthCheck(id: id, title: config.service.name, systemImage: "key", level: .ok, detail: detail)
+            return HealthCheck(id: id, title: title, systemImage: "key", level: .ok, detail: detail)
         case let .failure(error):
-            return HealthCheck(id: id, title: config.service.name, systemImage: "key", level: .problem,
+            return HealthCheck(id: id, title: title, systemImage: "key", level: .problem,
                                detail: Redact.text(error.localizedDescription),
                                advice: "Check the API key in Settings. If it is right, the service may be down or your plan may have ended.",
-                               fix: config.service.keyPage.map(HealthCheck.Fix.link) ?? .settingsHome,
-                               fixTitle: config.service.keyPage == nil ? "Settings" : "Get Key")
+                               fix: link.service.keyPage.map(HealthCheck.Fix.link) ?? .settingsHome,
+                               fixTitle: link.service.keyPage == nil ? "Settings" : "Get Key")
         }
     }
 

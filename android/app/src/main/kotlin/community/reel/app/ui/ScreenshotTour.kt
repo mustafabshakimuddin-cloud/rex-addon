@@ -50,7 +50,7 @@ object ScreenshotTour {
                     stores.playback.chooseSource(target)
                 }
                 "player" -> {
-                    val source = StreamSource(id = "tour", addon = "Torrentio", quality = "1080p", tags = listOf("HDR"), release = "Sample stream",
+                    val source = StreamSource(id = "tour", addon = "Sample addon", quality = "1080p", tags = listOf("HDR"), release = "Sample stream",
                         size = "1.2 GB", sizeBytes = 1_288_490_188.0, cached = true)
                     stores.playback.session = PlayerSession(target,
                         "https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_fmp4/master.m3u8", source, null)

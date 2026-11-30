@@ -7,12 +7,13 @@ import kotlinx.serialization.Serializable
 import java.time.Instant
 
 /**
- * Releases sent to Real-Debrid without playing them: it fetches each in turn, and an alert says
- * when one is ready to play instantly. Two at a time; the rest wait. Kept on disk, and picked up
- * again after a restart (Real-Debrid keeps fetching meanwhile, and the same torrent is found again).
+ * Releases sent to a debrid account without playing them: it fetches each in turn, and an alert
+ * says when one is ready to play instantly. Two at a time; the rest wait. Kept on disk, and picked
+ * up again after a restart (the service keeps fetching meanwhile, and the same torrent is found
+ * again). Each goes to the first account that can fetch, unless it's already cached on another.
  */
 class DebridQueue(
-    private val api: (String) -> DebridTorrents = { RealDebridTorrents(it) },
+    private val fetcher: (DebridLink) -> TorrentFetcher? = Fetchers::make,
     private val sleep: suspend (Long) -> Unit = { kotlinx.coroutines.delay(it) },
 ) : Observed() {
     @Serializable enum class Status { WAITING, FETCHING, READY, FAILED }
@@ -28,24 +29,29 @@ class DebridQueue(
         val speed: Long? = null,
         val error: String? = null,
         val addedAt: Date = now(),
+        /** The account fetching it, chosen when it starts. */
+        val service: DebridService? = null,
     )
 
     var items: List<Item> = load(); private set
     /** Told when an item is ready to play. */
     var onReady: ((Item) -> Unit)? = null
 
-    private var key: String = ""
+    private var accounts: List<DebridLink> = emptyList()
     private val jobs = mutableMapOf<String, Job>()
     private val fetches = mutableMapOf<String, DebridFetch>()
     private val scope get() = Platform.scope
 
     val active: List<Item> get() = items.filter { it.status == Status.WAITING || it.status == Status.FETCHING }
 
-    /** Starts any waiting items (after launch, or once a key is set). */
-    fun resume(debridKey: String) {
-        key = debridKey.trim()
-        if (key.isNotEmpty()) pump()
+    /** Starts any waiting items (after launch, or once an account is set), with these accounts. */
+    fun resume(fetchAccounts: List<DebridLink>) {
+        accounts = fetchAccounts.filter { it.isSet && it.service.canFetch }
+        pump()
     }
+
+    /** The account a release would go to: one that has it cached, else the first. */
+    fun accountFor(source: StreamSource): DebridLink? = accounts.firstOrNull { it.service in source.cachedOn } ?: accounts.firstOrNull()
 
     /** Adds a release; the same file twice is one item. */
     fun add(target: PlaybackTarget, source: StreamSource) {
@@ -79,7 +85,7 @@ class DebridQueue(
     }
 
     private fun pump() {
-        if (key.isEmpty()) return
+        if (accounts.isEmpty()) return
         val running = items.count { it.status == Status.FETCHING && jobs[it.id]?.isActive == true }
         val startable = items.filter { (it.status == Status.WAITING || it.status == Status.FETCHING) && jobs[it.id]?.isActive != true }
             .sortedBy { it.addedAt }.take(maxOf(0, MAX_AT_ONCE - running))
@@ -87,9 +93,16 @@ class DebridQueue(
     }
 
     private fun start(item: Item) {
-        update(item.id) { it.copy(status = Status.FETCHING, error = null) }
+        // An item keeps the account it started on, so a restart finds the same torrent again.
+        val account = item.service?.let { service -> accounts.firstOrNull { it.service == service } } ?: accountFor(item.source)
+        val api = account?.let(fetcher)
+        if (account == null || api == null) {
+            update(item.id) { it.copy(status = Status.FAILED, error = "%s isn't set up any more.".format(item.service?.title ?: "The debrid service")) }
+            return
+        }
+        update(item.id) { it.copy(status = Status.FETCHING, error = null, service = account.service) }
         // Nobody is waiting at a screen: a slow release gets half an hour before it counts as stalled.
-        val fetch = DebridFetch(api(key), item.source, episode = item.target.episode?.number,
+        val fetch = DebridFetch(api, item.source, episode = item.target.episode?.number,
             stallAfter = java.time.Duration.ofMinutes(30), interval = 10_000, sleep = sleep)
         fetches[item.id] = fetch
         jobs[item.id] = scope.launch {

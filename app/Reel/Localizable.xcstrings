@@ -1,6 +1,35 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "%@ Trying %@.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ Versuche %@."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ Probando %@."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ Essai avec %@."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 正在尝试 %@。"
+          }
+        }
+      }
+    },
     "%@ Trying the next release.": {
       "extractionState": "manual",
       "localizations": {
@@ -30,31 +59,60 @@
         }
       }
     },
-    "%@ is on Real-Debrid now. Press Play.": {
+    "%@ is fetching this": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ ist jetzt bei Real-Debrid. Drücke auf Abspielen."
+            "value": "%@ holt es gerade"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ ya está en Real-Debrid. Pulsa Reproducir."
+            "value": "%@ lo está obteniendo"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ est maintenant sur Real-Debrid. Appuyez sur Lire."
+            "value": "%@ le récupère"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ 已在 Real-Debrid 上，点击播放即可。"
+            "value": "%@ 正在获取"
+          }
+        }
+      }
+    },
+    "%@ is getting ready": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ bereitet vor"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ se está preparando"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ se prépare"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 正在准备"
           }
         }
       }
@@ -113,6 +171,64 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ 已发布。"
+          }
+        }
+      }
+    },
+    "%@ is ready on %@ now. Press Play.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ ist jetzt bei %@ bereit. Tippe auf Abspielen."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ ya está listo en %@. Pulsa Reproducir."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ est prêt sur %@. Appuyez sur Lire."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 现在已在 %@ 上准备好。请按“播放”。"
+          }
+        }
+      }
+    },
+    "%d services": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d Dienste"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d servicios"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d services"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d 个服务"
           }
         }
       }
@@ -233,31 +349,89 @@
         }
       }
     },
-    "A debrid service fetches releases for you and streams them over HTTPS. Torrentio needs one to give playable links.": {
+    "A debrid service fetches releases for you and streams them over HTTPS. With more than one, a release any of them has ready plays at once, and the first that can fetch one does the downloading. Keys are stored encrypted on this device.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ein Debrid-Dienst holt Releases für dich und streamt sie über HTTPS. Torrentio braucht einen, um abspielbare Links zu liefern."
+            "value": "Ein Debrid-Dienst holt Releases für dich und streamt sie per HTTPS. Mit mehreren spielt ein Release, das einer davon bereit hat, sofort, und der erste, der es holen kann, lädt es herunter. Die Schlüssel werden verschlüsselt auf diesem Gerät gespeichert."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Un servicio debrid descarga los lanzamientos por ti y los transmite por HTTPS. Torrentio lo necesita para dar enlaces reproducibles."
+            "value": "Un servicio debrid obtiene las versiones por ti y te las transmite por HTTPS. Con varios, una versión que cualquiera tenga lista se reproduce al instante, y el primero que pueda obtenerla se encarga de descargarla. Las claves se guardan cifradas en este dispositivo."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Un service debrid récupère les releases pour vous et les diffuse en HTTPS. Torrentio en a besoin pour fournir des liens lisibles."
+            "value": "Un service debrid récupère les versions pour vous et les diffuse en HTTPS. Avec plusieurs, une version prête chez l’un d’eux se lit aussitôt, et le premier capable de la récupérer s’occupe du téléchargement. Les clés sont chiffrées sur cet appareil."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Debrid 服务会替你获取资源并通过 HTTPS 串流播放。Torrentio 需要它才能提供可播放的链接。"
+            "value": "Debrid 服务替你获取版本，并通过 HTTPS 串流给你。有多个服务时，任何一个已准备好的版本都会立即播放，排在最前、能够获取的服务负责下载。密钥加密保存在本设备上。"
+          }
+        }
+      }
+    },
+    "A debrid service fetches releases for you and streams them over HTTPS. With more than one, a release any of them has ready plays at once, and the first that can fetch one does the downloading. Keys are stored in this device's Keychain.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ein Debrid-Dienst holt Releases für dich und streamt sie per HTTPS. Mit mehreren spielt ein Release, das einer davon bereit hat, sofort, und der erste, der es holen kann, lädt es herunter. Die Schlüssel liegen im Schlüsselbund dieses Geräts."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un servicio debrid obtiene las versiones por ti y te las transmite por HTTPS. Con varios, una versión que cualquiera tenga lista se reproduce al instante, y el primero que pueda obtenerla se encarga de descargarla. Las claves se guardan en el llavero de este dispositivo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un service debrid récupère les versions pour vous et les diffuse en HTTPS. Avec plusieurs, une version prête chez l’un d’eux se lit aussitôt, et le premier capable de la récupérer s’occupe du téléchargement. Les clés sont dans le trousseau de cet appareil."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Debrid 服务替你获取版本，并通过 HTTPS 串流给你。有多个服务时，任何一个已准备好的版本都会立即播放，排在最前、能够获取的服务负责下载。密钥保存在本设备的钥匙串中。"
+          }
+        }
+      }
+    },
+    "A debrid service fetches releases for you and streams them over HTTPS. You can add more than one later, under Settings → Debrid services.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ein Debrid-Dienst holt Releases für dich und streamt sie per HTTPS. Weitere kannst du später unter Einstellungen → Debrid-Dienste hinzufügen."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un servicio debrid obtiene las versiones por ti y te las transmite por HTTPS. Luego puedes añadir más en Ajustes → Servicios debrid."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un service debrid récupère les versions pour vous et les diffuse en HTTPS. Vous pourrez en ajouter d’autres dans Réglages → Services debrid."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Debrid 服务替你获取版本，并通过 HTTPS 串流给你。之后可以在“设置 → Debrid 服务”中添加更多。"
           }
         }
       }
@@ -287,35 +461,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "当我的片单里的内容，或你的动漫列表显示正在看的作品有新发布时，打开 %@ 会提醒你。订阅源第一次读取只记下已有的内容。"
-          }
-        }
-      }
-    },
-    "A self-hosted Torrentio can stand in for the public one. Languages listed here come first in Torrentio's results.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ein selbst gehostetes Torrentio kann das öffentliche ersetzen. Hier genannte Sprachen stehen in Torrentios Ergebnissen vorn."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Un Torrentio propio puede sustituir al público. Los idiomas de esta lista aparecen primero en los resultados de Torrentio."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Un Torrentio auto-hébergé peut remplacer le serveur public. Les langues listées ici passent en premier dans les résultats de Torrentio."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "可以用自建的 Torrentio 代替公共服务器。这里列出的语言会排在 Torrentio 结果的前面。"
           }
         }
       }
@@ -668,6 +813,64 @@
         }
       }
     },
+    "Add a Service": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dienst hinzufügen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Añadir un servicio"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajouter un service"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "添加服务"
+          }
+        }
+      }
+    },
+    "Add a Stremio addon so titles can play.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Füge ein Stremio-Add-on hinzu, damit Titel abspielen."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Añade un complemento de Stremio para poder reproducir títulos."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajoutez une extension Stremio pour pouvoir lire des titres."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "添加一个 Stremio 插件才能播放作品。"
+          }
+        }
+      }
+    },
     "Add a debrid service": {
       "extractionState": "manual",
       "localizations": {
@@ -697,31 +900,60 @@
         }
       }
     },
-    "Add a debrid service in Settings to play Torrentio's sources.": {
+    "Add a debrid service in Settings to play torrent releases.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Füge in den Einstellungen einen Debrid-Dienst hinzu, um Torrentios Quellen abzuspielen."
+            "value": "Füge in den Einstellungen einen Debrid-Dienst hinzu, um Torrent-Releases abzuspielen."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Añade un servicio debrid en Ajustes para reproducir las fuentes de Torrentio."
+            "value": "Añade un servicio debrid en Ajustes para reproducir versiones torrent."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ajoutez un service debrid dans les Réglages pour lire les sources de Torrentio."
+            "value": "Ajoutez un service debrid dans Réglages pour lire les versions torrent."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "在设置中添加 Debrid 服务即可播放 Torrentio 的片源。"
+            "value": "在设置中添加 Debrid 服务以播放种子版本。"
+          }
+        }
+      }
+    },
+    "Add a source": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quelle hinzufügen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Añadir una fuente"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajouter une source"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "添加来源"
           }
         }
       }
@@ -755,6 +987,35 @@
         }
       }
     },
+    "Add one or more; their results are merged. Without an addon you can browse, but nothing plays.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Füge eins oder mehrere hinzu; ihre Ergebnisse werden zusammengeführt. Ohne Add-on kannst du stöbern, aber nichts abspielen."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Añade uno o varios; sus resultados se combinan. Sin complementos puedes explorar, pero nada se reproduce."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajoutez-en une ou plusieurs ; leurs résultats sont fusionnés. Sans extension, vous pouvez parcourir mais rien ne se lit."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "添加一个或多个，结果会合并。没有插件时可以浏览，但无法播放。"
+          }
+        }
+      }
+    },
     "Add series to My List, or start watching one, and their new episodes appear here.": {
       "extractionState": "manual",
       "localizations": {
@@ -780,6 +1041,35 @@
           "stringUnit": {
             "state": "translated",
             "value": "把剧集加入“我的片单”或开始观看，它们的新剧集就会显示在这里。"
+          }
+        }
+      }
+    },
+    "Add to %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zu %@ hinzufügen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Añadir a %@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajouter à %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "添加到 %@"
           }
         }
       }
@@ -842,60 +1132,31 @@
         }
       }
     },
-    "Add to Real-Debrid": {
+    "Added to %@": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zu Real-Debrid hinzufügen"
+            "value": "Zu %@ hinzugefügt"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Añadir a Real-Debrid"
+            "value": "Añadido a %@"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ajouter à Real-Debrid"
+            "value": "Ajouté à %@"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "添加到 Real-Debrid"
-          }
-        }
-      }
-    },
-    "Added to Real-Debrid": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zu Real-Debrid hinzugefügt"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Añadido a Real-Debrid"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ajouté à Real-Debrid"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已添加到 Real-Debrid"
+            "value": "已添加到 %@"
           }
         }
       }
@@ -2437,6 +2698,64 @@
         }
       }
     },
+    "Catalogue by Cinemeta. Sources by the addons you add. Subtitles by OpenSubtitles. Sync by Trakt. Playback by AetherEngine (LGPL 3 with an App Store exception) and FFmpeg (LGPL). %@ hosts no content.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Katalog von Cinemeta. Quellen von den Add-ons, die du hinzufügst. Untertitel von OpenSubtitles. Sync über Trakt. Wiedergabe mit AetherEngine (LGPL 3 mit App-Store-Ausnahme) und FFmpeg (LGPL). %@ hostet keine Inhalte."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Catálogo de Cinemeta. Fuentes de los complementos que añadas. Subtítulos de OpenSubtitles. Sincronización con Trakt. Reproducción con AetherEngine (LGPL 3 con excepción de App Store) y FFmpeg (LGPL). %@ no aloja contenido."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Catalogue par Cinemeta. Sources par les extensions que vous ajoutez. Sous-titres par OpenSubtitles. Synchronisation par Trakt. Lecture par AetherEngine (LGPL 3 avec exception App Store) et FFmpeg (LGPL). %@ n’héberge aucun contenu."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "片库来自 Cinemeta。来源来自你添加的插件。字幕来自 OpenSubtitles。同步由 Trakt 提供。播放由 AetherEngine（LGPL 3，含 App Store 例外）和 FFmpeg（LGPL）提供。%@ 不托管任何内容。"
+          }
+        }
+      }
+    },
+    "Catalogue by Cinemeta. Sources by the addons you add. Subtitles by OpenSubtitles. Sync by Trakt. Playback by Media3 (Apache 2.0) and FFmpeg (LGPL). %@ hosts no content.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Katalog von Cinemeta. Quellen von den Add-ons, die du hinzufügst. Untertitel von OpenSubtitles. Sync über Trakt. Wiedergabe mit Media3 (Apache 2.0) und FFmpeg (LGPL). %@ hostet keine Inhalte."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Catálogo de Cinemeta. Fuentes de los complementos que añadas. Subtítulos de OpenSubtitles. Sincronización con Trakt. Reproducción con Media3 (Apache 2.0) y FFmpeg (LGPL). %@ no aloja contenido."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Catalogue par Cinemeta. Sources par les extensions que vous ajoutez. Sous-titres par OpenSubtitles. Synchronisation par Trakt. Lecture par Media3 (Apache 2.0) et FFmpeg (LGPL). %@ n’héberge aucun contenu."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "片库来自 Cinemeta。来源来自你添加的插件。字幕来自 OpenSubtitles。同步由 Trakt 提供。播放由 Media3（Apache 2.0）和 FFmpeg（LGPL）提供。%@ 不托管任何内容。"
+          }
+        }
+      }
+    },
     "Catalogue unavailable": {
       "extractionState": "manual",
       "localizations": {
@@ -2756,6 +3075,35 @@
         }
       }
     },
+    "Choose": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auswählen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elegir"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choisir"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择"
+          }
+        }
+      }
+    },
     "Choose Source": {
       "extractionState": "manual",
       "localizations": {
@@ -2781,35 +3129,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "选择片源"
-          }
-        }
-      }
-    },
-    "Choose a debrid service or an addon so titles can play.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wähle einen Debrid-Dienst oder ein Add-on, damit Titel abgespielt werden können."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Elige un servicio debrid o un complemento para poder reproducir títulos."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Choisissez un service debrid ou un addon pour pouvoir lire des titres."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "选择一个 Debrid 服务或插件，才能播放内容。"
           }
         }
       }
@@ -4148,6 +4467,35 @@
         }
       }
     },
+    "Debrid Services": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Debrid-Dienste"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Servicios debrid"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Services debrid"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Debrid 服务"
+          }
+        }
+      }
+    },
     "Debrid service": {
       "extractionState": "manual",
       "localizations": {
@@ -4167,6 +4515,35 @@
           "stringUnit": {
             "state": "translated",
             "value": "Service debrid"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Debrid 服务"
+          }
+        }
+      }
+    },
+    "Debrid services": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Debrid-Dienste"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Servicios debrid"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Services debrid"
           }
         },
         "zh-Hans": {
@@ -6033,6 +6410,35 @@
         }
       }
     },
+    "Get your %@ API key": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deinen %@-API-Schlüssel holen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Obtén tu clave API de %@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Obtenir votre clé API %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "获取你的 %@ API 密钥"
+          }
+        }
+      }
+    },
     "Go": {
       "extractionState": "manual",
       "localizations": {
@@ -6845,6 +7251,35 @@
         }
       }
     },
+    "Instant · %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sofort · %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Instantánea · %@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Instantanée · %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "即时 · %@"
+          }
+        }
+      }
+    },
     "It plays by itself as soon as it's ready.": {
       "extractionState": "manual",
       "localizations": {
@@ -7073,64 +7508,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "代表作"
-          }
-        }
-      }
-    },
-    "Language Priority": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sprachpriorität"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Prioridad de idioma"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Priorité de langue"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "语言优先级"
-          }
-        }
-      }
-    },
-    "Language priority": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sprachpriorität"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Prioridad de idioma"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Priorité de langue"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "语言优先级"
           }
         }
       }
@@ -8150,6 +8527,35 @@
         }
       }
     },
+    "Move down": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nach unten"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bajar"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Descendre"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下移"
+          }
+        }
+      }
+    },
     "Move the featured row by itself": {
       "extractionState": "manual",
       "localizations": {
@@ -8175,6 +8581,35 @@
           "stringUnit": {
             "state": "translated",
             "value": "精选栏自动切换"
+          }
+        }
+      }
+    },
+    "Move up": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nach oben"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Subir"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Monter"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上移"
           }
         }
       }
@@ -9020,31 +9455,31 @@
         }
       }
     },
-    "No debrid service? Skip this and add a Stremio addon that gives direct links on the next page.": {
+    "No debrid service? Skip this: addons that give direct links play without one.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kein Debrid-Dienst? Überspringe dies und füge auf der nächsten Seite ein Stremio-Add-on mit direkten Links hinzu."
+            "value": "Kein Debrid-Dienst? Überspringe das: Add-ons mit direkten Links spielen auch ohne."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "¿Sin servicio debrid? Omite esto y añade un complemento de Stremio con enlaces directos en la siguiente página."
+            "value": "¿Sin servicio debrid? Omite este paso: los complementos con enlaces directos funcionan sin él."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pas de service debrid ? Passez cette étape et ajoutez à la page suivante un addon Stremio qui donne des liens directs."
+            "value": "Pas de service debrid ? Passez cette étape : les extensions à liens directs s’en passent."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "没有 Debrid 服务？跳过这一步，在下一页添加提供直链的 Stremio 插件。"
+            "value": "没有 Debrid 服务？跳过这一步：提供直链的插件无需它也能播放。"
           }
         }
       }
@@ -9310,31 +9745,60 @@
         }
       }
     },
-    "None yet. Torrentio is always on.": {
+    "None yet. Add one above: releases come only from the addons you add.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Noch keine. Torrentio ist immer aktiv."
+            "value": "Noch keins. Füge oben eins hinzu: Releases kommen nur aus Add-ons, die du hinzufügst."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ninguno aún. Torrentio siempre está activo."
+            "value": "Aún ninguno. Añade uno arriba: las versiones solo vienen de los complementos que añadas."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Aucun pour l’instant. Torrentio est toujours actif."
+            "value": "Aucune pour l’instant. Ajoutez-en une ci-dessus : les versions ne viennent que des extensions que vous ajoutez."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "暂无。Torrentio 始终启用。"
+            "value": "还没有。请在上方添加：版本只来自你添加的插件。"
+          }
+        }
+      }
+    },
+    "None yet. Choose a service below.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noch keiner. Wähle unten einen Dienst."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aún ninguno. Elige un servicio abajo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aucun pour l’instant. Choisissez un service ci-dessous."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "还没有。请在下方选择一个服务。"
           }
         }
       }
@@ -9422,6 +9886,35 @@
           "stringUnit": {
             "state": "translated",
             "value": "当前音频输出不支持；会在下一个支持的串流中生效。"
+          }
+        }
+      }
+    },
+    "Not checked": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nicht geprüft"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sin comprobar"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Non vérifiée"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未检查"
           }
         }
       }
@@ -9596,6 +10089,35 @@
           "stringUnit": {
             "state": "translated",
             "value": "本周没有节目播出"
+          }
+        }
+      }
+    },
+    "Nothing can play until an addon is added. You can still browse.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nichts kann abspielen, bis ein Add-on hinzugefügt ist. Stöbern geht trotzdem."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se puede reproducir nada hasta añadir un complemento. Aún puedes explorar."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rien ne peut être lu tant qu’aucune extension n’est ajoutée. Vous pouvez quand même parcourir."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "添加插件之前无法播放。你仍然可以浏览。"
           }
         }
       }
@@ -10122,31 +10644,31 @@
         }
       }
     },
-    "On Real-Debrid": {
+    "On Your Debrid Service": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Auf Real-Debrid"
+            "value": "Bei deinem Debrid-Dienst"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "En Real-Debrid"
+            "value": "En tu servicio debrid"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sur Real-Debrid"
+            "value": "Sur votre service debrid"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "在 Real-Debrid 上"
+            "value": "在你的 Debrid 服务上"
           }
         }
       }
@@ -10354,35 +10876,6 @@
         }
       }
     },
-    "Optional. Torrentio is asked through both, and releases only the second has cached are added to the list. Useful when one service lacks a title the other has.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Optional. Torrentio wird über beide gefragt, und Releases, die nur der zweite im Cache hat, kommen hinzu. Nützlich, wenn einem Dienst ein Titel fehlt, den der andere hat."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Opcional. Se consulta Torrentio a través de ambos y se añaden las versiones que solo tiene en caché el segundo. Útil cuando a un servicio le falta un título que el otro tiene."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Facultatif. Torrentio est interrogé via les deux, et les releases que seul le second a en cache sont ajoutées. Utile quand un service n’a pas un titre que l’autre possède."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "可选。Torrentio 会通过两者查询，只有第二个服务已缓存的资源也会加入列表。当一个服务缺少另一个服务有的内容时很有用。"
-          }
-        }
-      }
-    },
     "Optional. Trakt needs a free API app of your own; the Trakt page explains how.": {
       "extractionState": "manual",
       "localizations": {
@@ -10437,35 +10930,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "可选。有了密钥，演职人员会显示照片，人物页会显示简介。留空即可关闭。密钥保存在本设备的钥匙串中。"
-          }
-        }
-      }
-    },
-    "Optional. You can add addons any time under Settings → Stremio addons.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Optional. Add-ons kannst du jederzeit unter Einstellungen → Stremio-Add-ons hinzufügen."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Opcional. Puedes añadir complementos cuando quieras en Ajustes → Complementos de Stremio."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Facultatif. Vous pouvez ajouter des addons à tout moment dans Réglages → Addons Stremio."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "可选。你可以随时在“设置 → Stremio 插件”中添加插件。"
           }
         }
       }
@@ -10640,6 +11104,35 @@
           "stringUnit": {
             "state": "translated",
             "value": "密码"
+          }
+        }
+      }
+    },
+    "Paste the install link from the addon's configure page, such as Torrentio's, Comet's or MediaFusion's. It ends in manifest.json and may start with stremio://. Set it up there with one of your debrid services and its releases come marked as ready; set it up without one and %@ checks and fetches its releases with your services itself. Results from every addon are merged, and an addon's catalogues appear in Explore under Rows.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Füge den Installationslink von der Konfigurationsseite des Add-ons ein, etwa von Torrentio, Comet oder MediaFusion. Er endet auf manifest.json und kann mit stremio:// beginnen. Richtest du es dort mit einem deiner Debrid-Dienste ein, kommen seine Releases als bereit markiert; ohne prüft und holt %@ seine Releases selbst mit deinen Diensten. Die Ergebnisse aller Add-ons werden zusammengeführt, und ihre Kataloge erscheinen in Entdecken unter Reihen."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pega el enlace de instalación de la página de configuración del complemento, como la de Torrentio, Comet o MediaFusion. Termina en manifest.json y puede empezar por stremio://. Configúralo allí con uno de tus servicios debrid y sus versiones llegan marcadas como listas; sin ninguno, %@ comprueba y obtiene sus versiones con tus servicios. Los resultados de todos los complementos se combinan, y sus catálogos aparecen en Explorar, en Filas."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Collez le lien d’installation de la page de configuration de l’extension, comme celle de Torrentio, Comet ou MediaFusion. Il se termine par manifest.json et peut commencer par stremio://. Configurée avec l’un de vos services debrid, ses versions arrivent marquées comme prêtes ; sans, %@ vérifie et récupère lui-même ses versions avec vos services. Les résultats de toutes les extensions sont fusionnés, et leurs catalogues apparaissent dans Explorer, sous Rangées."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "粘贴插件配置页面（例如 Torrentio、Comet 或 MediaFusion 的）中的安装链接。它以 manifest.json 结尾，可能以 stremio:// 开头。在那里用你的某个 Debrid 服务设置后，其版本会标记为已就绪；不设置 Debrid 时，%@ 会用你的服务自行检查并获取其版本。所有插件的结果会合并，插件的目录会出现在“探索”的“行”中。"
           }
         }
       }
@@ -11369,6 +11862,64 @@
         }
       }
     },
+    "Plays and fetches releases": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spielt und holt Releases"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reproduce y obtiene versiones"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lit et récupère les versions"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "播放并获取版本"
+          }
+        }
+      }
+    },
+    "Plays releases from addons set up with it": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spielt Releases von Add-ons, die damit eingerichtet sind"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reproduce versiones de complementos configurados con él"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lit les versions des extensions configurées avec lui"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "播放用它设置的插件中的版本"
+          }
+        }
+      }
+    },
     "Popular": {
       "extractionState": "manual",
       "localizations": {
@@ -11862,89 +12413,31 @@
         }
       }
     },
-    "Quality, then seeders": {
+    "Queued on %@": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Qualität, dann Seeder"
+            "value": "In der Warteschlange bei %@"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Calidad y luego seeders"
+            "value": "En cola en %@"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Qualité, puis seeders"
+            "value": "En file d’attente chez %@"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "画质，其次做种数"
-          }
-        }
-      }
-    },
-    "Quality, then size": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Qualität, dann Größe"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Calidad y luego tamaño"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Qualité, puis taille"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "画质，其次大小"
-          }
-        }
-      }
-    },
-    "Queued on Real-Debrid": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bei Real-Debrid in der Warteschlange"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "En cola en Real-Debrid"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "En file d’attente chez Real-Debrid"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "在 Real-Debrid 排队中"
+            "value": "已在 %@ 排队"
           }
         }
       }
@@ -12090,64 +12583,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "可以播放了"
-          }
-        }
-      }
-    },
-    "Real-Debrid is fetching this episode": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Real-Debrid lädt diese Folge"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Real-Debrid está descargando este episodio"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Real-Debrid récupère cet épisode"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Real-Debrid 正在获取这一集"
-          }
-        }
-      }
-    },
-    "Real-Debrid is getting ready": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Real-Debrid bereitet vor"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Real-Debrid se está preparando"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Real-Debrid se prépare"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Real-Debrid 正在准备"
           }
         }
       }
@@ -12467,6 +12902,93 @@
           "stringUnit": {
             "state": "translated",
             "value": "资源名、发布组、语言"
+          }
+        }
+      }
+    },
+    "Releases come from Stremio addons you add, such as Torrentio, Comet or MediaFusion. Open an addon's configure page, copy its install link and paste it here. %@ has none built in.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Releases kommen aus Stremio-Add-ons, die du hinzufügst, etwa Torrentio, Comet oder MediaFusion. Öffne die Konfigurationsseite eines Add-ons, kopiere seinen Installationslink und füge ihn hier ein. %@ bringt keins mit."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las versiones vienen de los complementos de Stremio que añadas, como Torrentio, Comet o MediaFusion. Abre la página de configuración del complemento, copia su enlace de instalación y pégalo aquí. %@ no trae ninguno."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les versions viennent des extensions Stremio que vous ajoutez, comme Torrentio, Comet ou MediaFusion. Ouvrez la page de configuration de l’extension, copiez son lien d’installation et collez-le ici. %@ n’en inclut aucune."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "版本来自你添加的 Stremio 插件，例如 Torrentio、Comet 或 MediaFusion。打开插件的配置页面，复制其安装链接并粘贴到这里。%@ 没有内置任何插件。"
+          }
+        }
+      }
+    },
+    "Releases come from the Stremio addons you add, and play through your debrid service. Add an addon in Settings → Sources.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Releases kommen aus den Stremio-Add-ons, die du hinzufügst, und spielen über deinen Debrid-Dienst. Füge unter Einstellungen → Quellen ein Add-on hinzu."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las versiones vienen de los complementos de Stremio que añadas y se reproducen con tu servicio debrid. Añade un complemento en Ajustes → Fuentes."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les versions viennent des extensions Stremio que vous ajoutez et se lisent via votre service debrid. Ajoutez une extension dans Réglages → Sources."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "版本来自你添加的 Stremio 插件，并通过你的 Debrid 服务播放。请在“设置 → 来源”中添加插件。"
+          }
+        }
+      }
+    },
+    "Releases come from the Stremio addons you add, such as Torrentio, Comet or MediaFusion: %@ has none built in. With automatic play off, Play shows every source so you can pick. Pick rules decide which releases are listed and which Play chooses. Getting streams ready resolves the likely pick when you open a title, so Play starts at once; it adds that release to your debrid account before you press Play.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Releases kommen aus den Stremio-Add-ons, die du hinzufügst, etwa Torrentio, Comet oder MediaFusion: %@ bringt keins mit. Ohne automatisches Abspielen zeigt „Abspielen“ alle Quellen zur Auswahl. Die Auswahlregeln bestimmen, welche Releases erscheinen und welches „Abspielen“ nimmt. „Streams vorbereiten“ löst beim Öffnen eines Titels die wahrscheinliche Wahl auf, damit „Abspielen“ sofort startet; dabei wird das Release schon vor dem Tippen auf „Abspielen“ deinem Debrid-Konto hinzugefügt."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las versiones vienen de los complementos de Stremio que añadas, como Torrentio, Comet o MediaFusion: %@ no trae ninguno. Sin reproducción automática, Reproducir muestra todas las fuentes para que elijas. Las reglas de selección deciden qué versiones se muestran y cuál elige Reproducir. Preparar las emisiones resuelve la opción probable al abrir un título para que Reproducir empiece al instante; añade esa versión a tu cuenta debrid antes de pulsar Reproducir."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les versions viennent des extensions Stremio que vous ajoutez, comme Torrentio, Comet ou MediaFusion : %@ n’en inclut aucune. Sans lecture automatique, Lire affiche toutes les sources pour que vous choisissiez. Les règles de choix décident des versions listées et de celle que Lire choisit. Préparer les flux résout le choix probable à l’ouverture d’un titre pour que Lire démarre aussitôt ; cette version est ajoutée à votre compte debrid avant que vous appuyiez sur Lire."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "版本来自你添加的 Stremio 插件，例如 Torrentio、Comet 或 MediaFusion：%@ 没有内置任何插件。关闭自动播放时，“播放”会列出所有来源供你选择。挑选规则决定列出哪些版本以及“播放”选哪一个。“提前准备串流”会在打开作品时解析最可能的选择，让“播放”立即开始；它会在你按下“播放”前把该版本添加到你的 Debrid 账户。"
           }
         }
       }
@@ -12844,35 +13366,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "从备份恢复…"
-          }
-        }
-      }
-    },
-    "Results per quality": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ergebnisse pro Qualität"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Resultados por calidad"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Résultats par qualité"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "每种画质的结果数"
           }
         }
       }
@@ -13544,64 +14037,6 @@
         }
       }
     },
-    "Second Debrid Service": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zweiter Debrid-Dienst"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Segundo servicio debrid"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Second service debrid"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "第二个 Debrid 服务"
-          }
-        }
-      }
-    },
-    "Second service": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zweiter Dienst"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Segundo servicio"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Second service"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "第二个服务"
-          }
-        }
-      }
-    },
     "See All": {
       "extractionState": "manual",
       "localizations": {
@@ -13689,31 +14124,31 @@
         }
       }
     },
-    "Sending the release to Real-Debrid": {
+    "Sending the release to %@": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Release wird an Real-Debrid gesendet"
+            "value": "Release wird an %@ gesendet"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Enviando la versión a Real-Debrid"
+            "value": "Enviando la versión a %@"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Envoi de la version à Real-Debrid"
+            "value": "Envoi de la version à %@"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "正在把资源发送到 Real-Debrid"
+            "value": "正在把版本发送到 %@"
           }
         }
       }
@@ -15168,31 +15603,31 @@
         }
       }
     },
-    "Status checks your debrid service, Torrentio, the catalogue and each addon, and says what to do about anything that fails.": {
+    "Status checks your debrid services, the catalogue and each addon, and says what to do about anything that fails.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Status prüft deinen Debrid-Dienst, Torrentio, den Katalog und jedes Add-on und sagt, was bei Fehlern zu tun ist."
+            "value": "Der Status prüft deine Debrid-Dienste, den Katalog und jedes Add-on und sagt, was bei Fehlern zu tun ist."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Estado comprueba tu servicio debrid, Torrentio, el catálogo y cada complemento, y te dice qué hacer si algo falla."
+            "value": "Estado comprueba tus servicios debrid, el catálogo y cada complemento, y te dice qué hacer si algo falla."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "État vérifie votre service debrid, Torrentio, le catalogue et chaque addon, et indique quoi faire en cas d’échec."
+            "value": "L’état vérifie vos services debrid, le catalogue et chaque extension, et indique quoi faire en cas de problème."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "“状态”会检查你的 Debrid 服务、Torrentio、片库和每个插件，并告诉你出问题时该怎么办。"
+            "value": "状态会检查你的 Debrid 服务、片库和每个插件，并说明出问题时该怎么做。"
           }
         }
       }
@@ -15251,35 +15686,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "串流"
-          }
-        }
-      }
-    },
-    "Streams play through a debrid service such as Real-Debrid, or through a Stremio addon you add.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Streams laufen über einen Debrid-Dienst wie Real-Debrid oder über ein Stremio-Add-on, das du hinzufügst."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Las transmisiones se reproducen a través de un servicio debrid como Real-Debrid o de un complemento de Stremio que añadas."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Les flux passent par un service debrid comme Real-Debrid, ou par un addon Stremio que vous ajoutez."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "串流通过 Real-Debrid 等 Debrid 服务播放，或通过你添加的 Stremio 插件播放。"
           }
         }
       }
@@ -15367,35 +15773,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Stremio 插件"
-          }
-        }
-      }
-    },
-    "Stremio addons such as Comet or MediaFusion add their results to Torrentio's, so a title still plays when one of them is down.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Stremio-Add-ons wie Comet oder MediaFusion ergänzen Torrentios Ergebnisse, sodass ein Titel auch dann läuft, wenn eines ausfällt."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Complementos de Stremio como Comet o MediaFusion suman sus resultados a los de Torrentio, así un título sigue reproduciéndose cuando uno falla."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Des addons Stremio comme Comet ou MediaFusion ajoutent leurs résultats à ceux de Torrentio, pour qu’un titre reste lisible quand l’un d’eux est en panne."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Comet 或 MediaFusion 等 Stremio 插件会把结果加入 Torrentio 的结果中，即使其中一个不可用，内容也能播放。"
           }
         }
       }
@@ -16121,6 +16498,35 @@
           "stringUnit": {
             "state": "translated",
             "value": "敏捷的棕色狐狸\n跳过了那只懒狗"
+          }
+        }
+      }
+    },
+    "These apply to every addon's results. Play picks instant sources first, then your quality order, then your preferences below, then what has played well for you before. Changes apply to the next search. The seeder minimum applies to releases that aren't instant. Options of an addon's own, such as Torrentio's providers or language order, are set on its configure page.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sie gelten für die Ergebnisse aller Add-ons. „Abspielen“ nimmt zuerst sofort verfügbare Quellen, dann deine Qualitätsreihenfolge, dann deine Vorlieben unten, dann was bei dir gut lief. Änderungen gelten ab der nächsten Suche. Die Seeder-Untergrenze gilt für nicht sofort verfügbare Releases. Eigene Optionen eines Add-ons, etwa die Anbieter oder Sprachreihenfolge von Torrentio, stellst du auf dessen Konfigurationsseite ein."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se aplican a los resultados de todos los complementos. Reproducir elige primero las fuentes instantáneas, luego tu orden de calidad, luego tus preferencias de abajo y luego lo que te ha funcionado antes. Los cambios se aplican en la siguiente búsqueda. El mínimo de semillas se aplica a versiones no instantáneas. Las opciones propias de un complemento, como los proveedores o el orden de idiomas de Torrentio, se ajustan en su página de configuración."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elles s’appliquent aux résultats de toutes les extensions. Lire choisit d’abord les sources instantanées, puis votre ordre de qualité, puis vos préférences ci-dessous, puis ce qui a bien marché pour vous. Les changements s’appliquent à la recherche suivante. Le minimum de sources s’applique aux versions non instantanées. Les options propres à une extension, comme les fournisseurs ou l’ordre des langues de Torrentio, se règlent sur sa page de configuration."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这些规则适用于所有插件的结果。“播放”先选即时来源，再按你的画质顺序、下方的偏好，以及之前播放顺利的来源。更改会在下次搜索时生效。做种数下限只适用于非即时版本。插件自己的选项（例如 Torrentio 的来源站点或语言顺序）在它的配置页面中设置。"
           }
         }
       }
@@ -17140,35 +17546,6 @@
         }
       }
     },
-    "Use the public server": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Öffentlichen Server verwenden"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Usar el servidor público"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Utiliser le serveur public"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "使用公共服务器"
-          }
-        }
-      }
-    },
     "Version": {
       "extractionState": "manual",
       "localizations": {
@@ -17633,6 +18010,35 @@
         }
       }
     },
+    "Where releases come from": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Woher Releases kommen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De dónde vienen las versiones"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "D’où viennent les versions"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "版本从哪里来"
+          }
+        }
+      }
+    },
     "White": {
       "extractionState": "manual",
       "localizations": {
@@ -17687,35 +18093,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "冬季"
-          }
-        }
-      }
-    },
-    "With automatic play off, Play shows every source so you can pick. Pick rules decide which releases are listed and which Play chooses. Addons such as Comet or MediaFusion add their results to Torrentio's. Getting streams ready resolves the likely pick when you open a title, so Play starts at once; it adds that release to your debrid account before you press Play.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ohne automatisches Abspielen zeigt „Abspielen“ alle Quellen zur Auswahl. Auswahlregeln bestimmen, welche Releases gelistet werden und welches „Abspielen“ nimmt. Add-ons wie Comet oder MediaFusion ergänzen Torrentios Ergebnisse. Das Vorbereiten von Streams löst beim Öffnen eines Titels die wahrscheinliche Wahl auf, damit „Abspielen“ sofort startet; dabei landet das Release schon vor dem Drücken in deinem Debrid-Konto."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sin reproducción automática, Reproducir muestra todas las fuentes para que elijas. Las reglas de selección deciden qué versiones se listan y cuál elige Reproducir. Complementos como Comet o MediaFusion suman sus resultados a los de Torrentio. Preparar las transmisiones resuelve la opción probable al abrir un título, así Reproducir empieza al instante; añade esa versión a tu cuenta debrid antes de pulsar Reproducir."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sans lecture automatique, Lecture affiche toutes les sources pour que vous choisissiez. Les règles de choix décident quelles releases sont listées et laquelle Lecture choisit. Des addons comme Comet ou MediaFusion ajoutent leurs résultats à ceux de Torrentio. Préparer les flux résout le choix probable à l’ouverture d’un titre, pour que Lecture démarre aussitôt ; cela ajoute la release à votre compte debrid avant que vous ne lanciez la lecture."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "关闭自动播放时，“播放”会列出所有片源供你选择。选源规则决定列出哪些资源以及“播放”选择哪个。Comet 或 MediaFusion 等插件会把结果加入 Torrentio 的结果。提前准备串流会在打开作品时解析最可能的选择，让“播放”立即开始；这会在你点击播放之前就把该资源加入你的 Debrid 账户。"
           }
         }
       }
@@ -18209,6 +18586,93 @@
           "stringUnit": {
             "state": "translated",
             "value": "%lld 分钟后"
+          }
+        }
+      }
+    },
+    "the next release": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "das nächste Release"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "la siguiente versión"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "la version suivante"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下一个版本"
+          }
+        }
+      }
+    },
+    "your debrid service": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "deinem Debrid-Dienst"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "tu servicio debrid"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "votre service debrid"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你的 Debrid 服务"
+          }
+        }
+      }
+    },
+    "“Instant” sources are already cached by one of your debrid services and start straight away. With Instant only off, releases no service has yet are listed too: when you play one, the first of your services that can fetch it (Real-Debrid, TorBox, AllDebrid or Premiumize) downloads it, and it plays when ready. A size limit keeps 4K remuxes off a slow connection.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„Sofort“-Quellen hat einer deiner Debrid-Dienste schon im Cache, sie starten direkt. Ist „Nur sofort verfügbare“ aus, erscheinen auch Releases, die noch kein Dienst hat: Spielst du eins ab, lädt es der erste deiner Dienste, der es holen kann (Real-Debrid, TorBox, AllDebrid oder Premiumize), und es startet, sobald es bereit ist. Eine Größengrenze hält 4K-Remuxe von langsamen Verbindungen fern."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las fuentes «instantáneas» ya están en caché en uno de tus servicios debrid y empiezan al momento. Con «Solo instantáneas» desactivado, también se muestran versiones que ningún servicio tiene: al reproducir una, el primero de tus servicios que pueda obtenerla (Real-Debrid, TorBox, AllDebrid o Premiumize) la descarga y se reproduce cuando está lista. Un límite de tamaño evita los remux 4K en conexiones lentas."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les sources « instantanées » sont déjà en cache chez l’un de vos services debrid et démarrent aussitôt. Sans « Instantanées uniquement », les versions qu’aucun service n’a encore sont aussi listées : quand vous en lisez une, le premier de vos services capable de la récupérer (Real-Debrid, TorBox, AllDebrid ou Premiumize) la télécharge, et elle se lit une fois prête. Une limite de taille évite les remux 4K sur une connexion lente."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“即时”来源已被你的某个 Debrid 服务缓存，可立即播放。关闭“仅即时来源”后，尚无服务拥有的版本也会列出：播放时，你的服务中第一个能获取它的（Real-Debrid、TorBox、AllDebrid 或 Premiumize）会下载它，准备好后即播放。大小上限可避免在慢速网络上播放 4K Remux。"
           }
         }
       }

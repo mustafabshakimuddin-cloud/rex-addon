@@ -9,7 +9,7 @@ enum AppTab: Hashable {
 
 /// Pages inside Settings that other screens can open directly (a Status fix, an alert).
 enum SettingsPage: Hashable {
-    case status, pickRules, addons, trakt, anilist, mal, kitsu, releaseFeeds, appearance, homeScreen, offline, backup, profiles
+    case status, pickRules, addons, debrid, trakt, anilist, mal, kitsu, releaseFeeds, appearance, homeScreen, offline, backup, profiles
 }
 
 extension Tracker {
@@ -200,7 +200,7 @@ struct RootView: View {
         .environment(\.cardScale, settings.posterSize.scale)
         .environment(\.showsRatings, settings.showRatings)
         .overlay(alignment: .bottom) { preparingHUD }
-        // A release Real-Debrid is still fetching: Reel's own waiting screen, until "Play when ready".
+        // A release a debrid service is still fetching: Reel's own waiting screen, until "Play when ready".
         .overlay {
             if let fetching = playback.fetching, !fetching.hidden, playback.session == nil {
                 FetchingView(fetching: fetching).transition(.opacity)
@@ -304,12 +304,12 @@ struct RootView: View {
         } message: {
             Text(playback.errorMessage ?? "")
         }
-        .alert("Add a debrid service", isPresented: Bindable(playback).needsDebridSetup) {
+        .alert("Add a source", isPresented: Bindable(playback).needsDebridSetup) {
             Button("Set Up") { router.openSetup() }
             Button("Open Settings") { router.openSettings() }
             Button("Not now", role: .cancel) {}
         } message: {
-            Text("Streams play through a debrid service such as Real-Debrid, or through a Stremio addon you add.")
+            Text("Releases come from the Stremio addons you add, and play through your debrid service. Add an addon in Settings → Sources.")
         }
     }
 
@@ -484,7 +484,7 @@ enum ScreenshotTour {
                 playback.chooseSource(for: target)
             case "player":
                 let source = StreamSource(
-                    id: "tour", addon: "Torrentio", addonHost: nil, quality: "1080p", tags: ["HDR"],
+                    id: "tour", addon: "Sample addon", addonHost: nil, quality: "1080p", tags: ["HDR"],
                     release: "Sample stream", file: nil, size: "1.2 GB", sizeBytes: 1_288_490_188,
                     seeders: nil, provider: nil, languages: nil, debridTag: nil, cached: true,
                     url: nil, infoHash: nil, fileIndex: nil, bingeGroup: nil)

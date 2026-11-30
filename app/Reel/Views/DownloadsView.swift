@@ -31,10 +31,10 @@ struct DownloadsView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                // Releases sent to Real-Debrid from the source list.
+                // Releases sent to a debrid service from the source list.
                 if !debridQueue.items.isEmpty {
                     HStack {
-                        Text("On Real-Debrid").font(.title3.bold())
+                        Text("On Your Debrid Service").font(.title3.bold())
                         Spacer()
                         if debridQueue.items.contains(where: { $0.status == .ready || $0.status == .failed }) {
                             Button("Clear Finished") { debridQueue.clearFinished() }.font(.subheadline)
@@ -262,7 +262,7 @@ struct DownloadRow: View {
 }
 
 
-/// One release sent to Real-Debrid: how far it is, and Play once it's ready.
+/// One release sent to a debrid service: how far it is, and Play once it's ready.
 private struct DebridQueueRow: View {
     let item: DebridQueue.Item
     @Environment(DebridQueue.self) private var queue

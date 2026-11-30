@@ -11,7 +11,7 @@ import java.io.IOException
 import kotlin.math.pow
 
 /**
- * One playable release from Torrentio or another Stremio addon, with the facts its free-text
+ * One release from a Stremio addon (Torrentio, Comet, MediaFusion…), with the facts its free-text
  * fields carry pulled apart.
  */
 @Serializable
@@ -34,9 +34,18 @@ data class StreamSource(
     val infoHash: String? = null,
     val fileIndex: Int? = null,
     val bingeGroup: String? = null,
+    /** Debrid services that told Reel they have this release ready (TorBox and Premiumize answer). */
+    val cachedOn: List<DebridService> = emptyList(),
+    /**
+     * A bare torrent whose cache Reel can't ask about (Real-Debrid and AllDebrid don't say). Play
+     * adds it to find out, and takes it back off when it isn't ready at once.
+     */
+    val unchecked: Boolean = false,
 ) {
     val isCached: Boolean get() = cached
     val isPlayable: Boolean get() = url != null
+    /** Only a torrent: no link of its own, so a debrid account has to turn it into one. */
+    val isBareTorrent: Boolean get() = url == null && infoHash != null
     val qualityRank: Int get() = QUALITY_ORDER.indexOf(quality).let { if (it < 0) QUALITY_ORDER.size else it }
 
     /** Identifies the same file across addons and sessions: the torrent and the file in it. */
@@ -55,7 +64,7 @@ data class StreamSource(
     val hasHDR: Boolean get() = tags.any { it in setOf("HDR", "HDR10", "HDR10+", "DV", "HLG") }
 
     /**
-     * A link on the addon's own host (or a Torrentio /resolve/ link) answers with a redirect to
+     * A link on the addon's own host (or a `/resolve/` link) answers with a redirect to
      * the real file; anything else already is the file.
      */
     val needsResolve: Boolean
@@ -160,10 +169,20 @@ object StremioStreams {
             debridTag = debridTag,
             cached = cached,
             url = raw.url,
-            infoHash = raw.infoHash?.lowercase(),
+            infoHash = (raw.infoHash ?: raw.url?.let(::hashInPath))?.lowercase(),
             fileIndex = raw.fileIdx,
             bingeGroup = raw.bingeGroup,
         )
+    }
+
+    /**
+     * The torrent's hash, read from a playback link when the addon sends only the link: Torrentio,
+     * Comet and MediaFusion all put the 40-character hash in the path. It tells copies of one file
+     * apart across addons, and lets Reel fetch the release on another account.
+     */
+    fun hashInPath(url: String): String? {
+        val path = runCatching { java.net.URI(url).rawPath }.getOrNull() ?: return null
+        return path.split('/').firstOrNull { Patterns.infoHash.matches(it) }
     }
 
     fun quality(nameLines: List<String>, haystack: String): String {
@@ -238,8 +257,8 @@ data class AddonCatalog(val id: String, val type: String, val name: String) {
 }
 
 /**
- * A Stremio addon the user added by its manifest address: its streams join Torrentio's, and its
- * catalogues appear in Explore.
+ * A Stremio addon the user added by its manifest address: its streams are where releases come
+ * from, and its catalogues appear in Explore. Reel ships none; every source is one you add.
  */
 @Serializable
 data class StreamAddon(
@@ -335,33 +354,32 @@ object Addons {
 
 /** What a source search needs from the settings, copied so it can run off the main thread. */
 data class SourceQuery(
-    val torrentio: TorrentioConfig,
+    val rules: SourceRules,
     val addons: List<StreamAddon>,
-    /** A second debrid service, searched alongside the first; it fills in what the first lacks. */
-    val secondary: TorrentioConfig? = null,
-    /** Releases the debrid service hasn't cached are listed too (Anime Mode); those no one shares are left out. */
+    /** The debrid accounts, in your order: the first that can play or fetch a release is used. */
+    val accounts: List<DebridLink> = emptyList(),
+    /** Releases no service has cached are listed too, to be fetched; those no one shares are left out. */
     val includesUncached: Boolean = false,
-)
+) {
+    val hasDebrid: Boolean get() = accounts.any { it.isSet }
+}
 
 class TimeoutError : IOException("The addon took too long to answer.")
 
+class NoAddonsException : IOException("There's nowhere to find releases yet. Add a Stremio addon in Settings → Sources.")
+
 object SourceFinder {
     /**
-     * Torrentio and every enabled addon at once, merged. One addon failing or timing out never
-     * hides the others' results; only when every one of them fails is that an error.
+     * Every enabled addon at once, merged. One addon failing or timing out never hides the
+     * others' results; only when every one of them fails is that an error. Bare torrents are then
+     * checked against the debrid accounts that can say what they have cached.
      */
-    suspend fun find(kind: MediaKind, videoID: String, query: SourceQuery): List<StreamSource> = coroutineScope {
+    suspend fun find(kind: MediaKind, videoID: String, query: SourceQuery,
+                     checkCache: suspend (List<String>, DebridLink) -> Set<String> = DebridCache::check): List<StreamSource> = coroutineScope {
         val addons = query.addons.filter { it.enabled && it.hasStreams && it.supports(kind) }
-        val jobs = mutableListOf<kotlinx.coroutines.Deferred<Result<List<StreamSource>>>>()
-        jobs += async { runCatchingIO { Torrentio.streams(kind, videoID, query.torrentio) } }
-        // The second service comes right after the first, ahead of the addons: the merge keeps the
-        // first copy of a file, and a cached copy replaces one that isn't.
-        val secondary = query.secondary
-        if (secondary != null && secondary.hasDebrid) {
-            jobs += async { runCatchingIO { Torrentio.streams(kind, videoID, secondary, "Torrentio · ${secondary.service.title}") } }
-        }
-        for (addon in addons) {
-            jobs += async {
+        if (addons.isEmpty()) throw NoAddonsException()
+        val jobs = addons.map { addon ->
+            async {
                 runCatchingIO {
                     try {
                         withTimeout(20_000) { Addons.streams(addon, kind, videoID) }
@@ -375,8 +393,34 @@ object SourceFinder {
         val lists = results.mapNotNull { it.getOrNull() }
         if (lists.isEmpty()) results.firstNotNullOfOrNull { it.exceptionOrNull() }?.let { throw it }
         // Releases from adult-only trackers or named as hentai never reach the list, whatever the title.
-        merge(lists).filter { passes(it, query.torrentio) && !ContentPolicy.isAdultRelease(it) }
+        val merged = merge(lists).filter { !ContentPolicy.isAdultRelease(it) }
+        mark(merged, query.accounts, checkCache).filter { passes(it, query.rules, query.hasDebrid) }
             .filter { !query.includesUncached || it.isCached || (it.seeders ?: 1) > 0 }
+    }
+
+    /**
+     * Asks TorBox and Premiumize which of the torrents they have, and marks those cached. Torrents
+     * no account can be asked about are marked unchecked when a Real-Debrid or AllDebrid account
+     * could still have them.
+     */
+    suspend fun mark(sources: List<StreamSource>, accounts: List<DebridLink>,
+                     checkCache: suspend (List<String>, DebridLink) -> Set<String>): List<StreamSource> = coroutineScope {
+        val set = accounts.filter { it.isSet }
+        val hashes = sources.mapNotNull { it.infoHash }.distinct()
+        if (set.isEmpty() || hashes.isEmpty()) return@coroutineScope sources
+        val answers = set.filter { it.service.canCheckCache }.map { account ->
+            async { account.service to (runCatchingIO { checkCache(hashes, account) }.getOrNull() ?: emptySet()) }
+        }.awaitAll()
+        val blind = set.any { it.service.canFetch && !it.service.canCheckCache }
+        sources.map { source ->
+            val hash = source.infoHash ?: return@map source
+            val on = answers.filter { hash in it.second }.map { it.first }
+            when {
+                on.isNotEmpty() -> source.copy(cachedOn = on, cached = source.cached || source.isBareTorrent)
+                source.isBareTorrent && blind -> source.copy(unchecked = true)
+                else -> source
+            }
+        }
     }
 
     private suspend fun <T> runCatchingIO(work: suspend () -> T): Result<T> = try {
@@ -387,12 +431,9 @@ object SourceFinder {
         Result.failure(e)
     }
 
-    /**
-     * Torrentio applies the quality, size and cache filters itself; other addons know nothing of
-     * them, so the same rules are applied here to everything.
-     */
-    fun passes(source: StreamSource, config: TorrentioConfig): Boolean {
-        val excluded = config.excludedQualities.toSet()
+    /** Reel's rules, applied the same way to every addon's results. */
+    fun passes(source: StreamSource, rules: SourceRules, hasDebrid: Boolean): Boolean {
+        val excluded = rules.excludedQualities.toSet()
         when (source.quality) {
             "4K" -> if ("4k" in excluded) return false
             "1080p", "720p", "480p" -> if (source.quality in excluded) return false
@@ -402,15 +443,16 @@ object SourceFinder {
         if ("dolbyvision" in excluded && source.hasDolbyVision) return false
         if ("hdrall" in excluded && source.hasHDR) return false
         if ("threed" in excluded && "3D" in source.tags) return false
-        if (config.maxSizeGB > 0 && source.sizeBytes > config.maxSizeGB * 1_073_741_824.0) return false
-        if (config.cachedOnly && config.hasDebrid && !source.isCached) return false
+        if (rules.maxSizeGB > 0 && source.sizeBytes > rules.maxSizeGB * 1_073_741_824.0) return false
+        // Unchecked torrents stay: whether they're ready is found out when one is played.
+        if (rules.cachedOnly && hasDebrid && !source.isCached && !source.unchecked) return false
         val seeders = source.seeders
-        if (config.minSeeders > 0 && !source.isCached && seeders != null && seeders < config.minSeeders) return false
+        if (rules.minSeeders > 0 && !source.isCached && seeders != null && seeders < rules.minSeeders) return false
         return true
     }
 
     /**
-     * Keeps the first copy of each file (Torrentio's, then addons in the order they were added),
+     * Keeps the first copy of each file (addons in the order they were added),
      * but a cached copy from a later addon replaces an uncached one.
      */
     fun merge(lists: List<List<StreamSource>>): List<StreamSource> {
@@ -451,5 +493,6 @@ object Patterns {
     val remux = make("\\bremux\\b")
     val hevc = make("\\b(x265|hevc|h\\.?265)\\b")
     val av1 = make("\\bav1\\b")
+    val infoHash = make("[0-9a-f]{40}")
     val threeD = make("\\b(3d|h-?sbs|half[ .-]?sbs|h-?ou|half[ .-]?ou)\\b")
 }

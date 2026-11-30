@@ -60,6 +60,10 @@ class ReelApplication : Application(), SingletonImageLoader.Factory {
 
     private fun buildStores(): AppStores {
         val stores = AppStores()
+        // Mock mode has no addon of its own to search: a sample one, answered by the mock server.
+        if (HTTP.mock != null && stores.settings.addons.isEmpty()) {
+            stores.settings.addons = listOf(community.reel.core.StreamAddon("mock", "Sample addon", "https://addon.example", listOf("movie", "series"), providesStreams = true))
+        }
         stores.onDownloadFinished = { Notifier.downloadFinished(this, it) }
         stores.onDownloadEnded = { item, _ -> Notifier.downloadEnded(this, item) }
         // The service that keeps downloads running starts with the first one and stops after the last.

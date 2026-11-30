@@ -146,7 +146,7 @@ fun SourcesSheet(target: PlaybackTarget) {
     var addon by remember { mutableStateOf<String?>(null) }
     var menu by remember { mutableStateOf(false) }
 
-    // In Anime Mode, anime lists releases Real-Debrid hasn't cached yet too.
+    // With Instant only off (or anime in Anime Mode), releases no service has cached are listed too.
     val query = community.reel.core.PlaybackCenter.sourceQuery(target, settings, stores.library)
     LaunchedEffect(target.videoID, query) { model.load(target, playback, query) }
 
@@ -237,7 +237,7 @@ fun SourcesSheet(target: PlaybackTarget) {
                 if (!settings.isDebridConfigured) item {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Rounded.Info, null, tint = Theme.secondaryText); Spacer(Modifier.width(8.dp))
-                        Text("Add a debrid service in Settings to play Torrentio's sources.".tr(), color = Theme.secondaryText, style = MaterialTheme.typography.bodySmall)
+                        Text("Add a debrid service in Settings to play torrent releases.".tr(), color = Theme.secondaryText, style = MaterialTheme.typography.bodySmall)
                     }
                 }
                 item {
@@ -288,7 +288,6 @@ private fun rulesSummary(settings: AppSettings): String {
     if (settings.cachedOnly && settings.isDebridConfigured) parts += "Instant only".tr()
     if (settings.excludedQualities.isNotEmpty()) parts += "Hides %s".tr(settings.excludedQualities.joinToString(", ") { HealthModel.qualityLabel(it).tr() })
     if (settings.maxSizeGB > 0) parts += "Up to %d GB".tr(settings.maxSizeGB)
-    if (settings.providers.isNotEmpty()) parts += "%d providers".tr(settings.providers.size)
     val addons = settings.addons.count { it.enabled }
     if (addons > 0) parts += if (addons == 1) "+1 addon".tr() else "+%d addons".tr(addons)
     return if (parts.isEmpty()) "No filters".tr() else parts.joinToString(" · ")
@@ -323,12 +322,13 @@ private fun SourceButton(source: StreamSource, target: PlaybackTarget, model: So
                     menu = false; stores.playback.download(target, settings, source)
                 }
             }
-            // A release Real-Debrid hasn't cached: fetch it now, play later.
-            if (community.reel.core.PlaybackCenter.canFetch(source, settings)) MenuItem("Add to Real-Debrid", Icons.Rounded.Download) {
+            // A release no service has ready: fetch it now, play later.
+            val fetcher = if (source.isCached) null else community.reel.core.PlaybackCenter.accountsFor(source, settings).firstOrNull()
+            if (fetcher != null && community.reel.core.PlaybackCenter.canFetch(source, settings)) MenuItem("Add to %s".tr(fetcher.service.title), Icons.Rounded.Download) {
                 menu = false
-                stores.debridQueue.add(target, source)
                 stores.resumeDebridQueue()
-                stores.alerts.post("Added to Real-Debrid", "You'll be told when %s is ready.".tr(target.displayTitle))
+                stores.debridQueue.add(target, source)
+                stores.alerts.post("Added to %s".tr(fetcher.service.title), "You'll be told when %s is ready.".tr(target.displayTitle))
             }
             source.releaseGroup?.let { group ->
                 val favoured = settings.preferredGroups.any { it.equals(group, ignoreCase = true) }
@@ -351,9 +351,15 @@ fun SourceRow(source: StreamSource, playedWell: Boolean?, verification: SourceVe
             val shownTags = if (verification == null) claimed else claimed.filter { it !in listOf("DV", "HDR", "HDR10", "HDR10+", "HLG", "Atmos") }
             for (tag in shownTags) SmallTag(tag)
             Spacer(Modifier.weight(1f))
-            if (source.debridTag != null || source.isCached) {
+            if (source.debridTag != null || source.isCached || source.isBareTorrent) {
+                // Where it's ready, when Reel asked the service itself; "Unknown" when no service can be asked.
+                val label = when {
+                    source.isCached -> source.cachedOn.firstOrNull()?.let { "Instant · %s".tr(it.title) } ?: "Instant".tr()
+                    source.unchecked -> "Not checked".tr()
+                    else -> "Download".tr()
+                }
                 Icon(if (source.isCached) Icons.Rounded.Bolt else Icons.Rounded.Download, null, Modifier.size(14.dp), tint = if (source.isCached) Theme.cached else Theme.secondaryText)
-                Text((if (source.isCached) "Instant" else "Download").tr(), fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                Text(label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
                     color = if (source.isCached) Theme.cached else Theme.secondaryText)
             }
         }
@@ -383,7 +389,8 @@ fun SourceRow(source: StreamSource, playedWell: Boolean?, verification: SourceVe
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
             source.size?.let { Fact(Icons.Rounded.SdStorage, it) }
             source.seeders?.let { Fact(Icons.Rounded.Groups, "$it") }
-            if (source.addon != "Torrentio") Fact(Icons.Rounded.Extension, source.addon) else source.provider?.let { Fact(Icons.Rounded.Language, it) }
+            Fact(Icons.Rounded.Extension, source.addon)
+            source.provider?.let { Fact(Icons.Rounded.Language, it) }
             source.languages?.let { Text(it, fontSize = 12.sp, color = Theme.secondaryText, maxLines = 1) }
         }
         playedWell?.let { good ->

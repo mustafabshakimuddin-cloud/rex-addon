@@ -26,7 +26,7 @@ struct Attention {
         var items: [Item] = []
         if !settings.canFindSources {
             items.append(Item(id: "setup", title: "Finish setting up",
-                              detail: "Choose a debrid service or an addon so titles can play.",
+                              detail: "Add a Stremio addon so titles can play.",
                               systemImage: "wand.and.stars", tint: Theme.attention, needsYou: true, action: .setup))
         }
         if settings.isDebridConfigured, let account = settings.debridAccount, let days = account.daysLeft, days <= 7 {

@@ -37,12 +37,13 @@ class AppStores {
         val labels = AnimeLabelLookup(Platform.scope) { learned -> Platform.scope.launch(Platform.main) { library.learnAnime(learned) } }
         library.onUnknownAnime = labels::request
         // A release fetched while the waiting screen was away: say so; Play now finds it cached.
-        playback.onFetchReady = { target ->
-            alerts.post("Ready to play", "%s is on Real-Debrid now. Press Play.".format(target.displayTitle), AppAlert.Level.SUCCESS)
+        playback.onFetchReady = { target, service ->
+            alerts.post("Ready to play", "%s is ready on %s now. Press Play.".format(target.displayTitle, service.title), AppAlert.Level.SUCCESS)
         }
-        // Releases sent to Real-Debrid from the source list: the same alert when each is ready.
+        playback.fetchAccounts = { settings.fetchAccounts }
+        // Releases sent to a debrid account from the source list: the same alert when each is ready.
         debridQueue.onReady = { item ->
-            alerts.post("Ready to play", "%s is on Real-Debrid now. Press Play.".format(item.target.displayTitle), AppAlert.Level.SUCCESS)
+            alerts.post("Ready to play", "%s is ready on %s now. Press Play.".format(item.target.displayTitle, item.service?.title ?: "your debrid service"), AppAlert.Level.SUCCESS)
         }
         // The profile in use is settled before Trakt syncs, so its account fills its library.
         if (!profiles.current.isDefault) switchProfile(profiles.current) else applyProfile(profiles.current)
@@ -108,8 +109,8 @@ class AppStores {
     }
 
     /** Back in the foreground: sync, tidy downloads, and look at the debrid plan once a day. */
-    /** Real-Debrid's key for the queue, or none with another service. */
-    fun resumeDebridQueue() = debridQueue.resume(if (settings.debridService == DebridService.REALDEBRID) settings.debridKey else "")
+    /** The queue carries on with the accounts that can fetch. */
+    fun resumeDebridQueue() = debridQueue.resume(settings.fetchAccounts)
 
     /**
      * Release feeds, at most every half hour: anything new of what you follow (My List and what
@@ -150,8 +151,8 @@ class AppStores {
     }
 
     private fun refreshDebridAccount() {
-        val config = settings.torrentio
-        if (!config.hasDebrid || !DebridAccount.supports(config.service)) return
+        val config = settings.usableAccounts.firstOrNull() ?: return
+        if (!DebridAccount.supports(config.service)) return
         val checked = settings.debridAccount?.checkedAt
         if (checked != null && java.time.Duration.between(checked, now()).toHours() < 24) return
         Platform.scope.launch {

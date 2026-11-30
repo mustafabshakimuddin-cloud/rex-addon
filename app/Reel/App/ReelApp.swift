@@ -105,6 +105,10 @@ final class AppStores {
     init() {
         // The profile in use is settled before Trakt syncs, so its account fills its library.
         if !profiles.current.isDefault { switchProfile(to: profiles.current) } else { applyProfile(profiles.current) }
+        // Mock mode has no addon of its own to search: a sample one, answered by the mock server.
+        if MockServer.isActive && settings.addons.isEmpty {
+            settings.addons = [StreamAddon(id: "mock", name: "Sample addon", base: "https://addon.example", types: ["movie", "series"], providesStreams: true)]
+        }
         trakt.attach(library)
         anilist.attach(library)
         kitsu.attach(library)
@@ -128,12 +132,15 @@ final class AppStores {
         library.onUnknownAnime = { [weak labels] ids in labels?.request(ids) }
         // A release fetched while the waiting screen was away: say so; Play now finds it cached.
         let readyAlerts = alerts
-        playback.onFetchReady = { target in
-            readyAlerts.post("Ready to play", message: String(format: "%@ is on Real-Debrid now. Press Play.".localized, target.displayTitle), level: .success)
+        playback.onFetchReady = { target, service in
+            readyAlerts.post("Ready to play", message: String(format: "%@ is ready on %@ now. Press Play.".localized, target.displayTitle, service.name), level: .success)
         }
-        // Releases sent to Real-Debrid from the source list: the same alert when each is ready.
+        let accountsSettings = settings
+        playback.fetchAccounts = { [weak accountsSettings] in accountsSettings?.fetchAccounts ?? [] }
+        // Releases sent to a debrid account from the source list: the same alert when each is ready.
         debridQueue.onReady = { item in
-            readyAlerts.post("Ready to play", message: String(format: "%@ is on Real-Debrid now. Press Play.".localized, item.target.displayTitle), level: .success)
+            readyAlerts.post("Ready to play", message: String(format: "%@ is ready on %@ now. Press Play.".localized, item.target.displayTitle,
+                                                              item.service?.name ?? "your debrid service".localized), level: .success)
         }
         let alerts = alerts
         let settings = settings
@@ -181,9 +188,9 @@ final class AppStores {
     }
 
     /// Back in the foreground: sync, tidy downloads, and look at the debrid plan once a day.
-    /// Real-Debrid's key for the queue, or none with another service.
+    /// The queue carries on with the accounts that can fetch.
     func resumeDebridQueue() {
-        debridQueue.resume(debridKey: settings.debridService == .realdebrid ? settings.debridKey : "")
+        debridQueue.resume(accounts: settings.fetchAccounts)
     }
 
     /// Release feeds, at most every half hour: anything new of what you follow (My List and what
@@ -239,8 +246,7 @@ final class AppStores {
     }
 
     private func refreshDebridAccount() {
-        let config = settings.torrentio
-        guard config.hasDebrid, DebridAccount.supports(config.service) else { return }
+        guard let config = settings.usableAccounts.first, DebridAccount.supports(config.service) else { return }
         if let checked = settings.debridAccount?.checkedAt, Date().timeIntervalSince(checked) < 86_400 { return }
         Task {
             guard let info = try? await DebridAccount.info(service: config.service, key: config.key) else { return }

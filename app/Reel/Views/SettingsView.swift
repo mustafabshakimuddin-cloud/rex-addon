@@ -12,10 +12,6 @@ struct SettingsView: View {
     @Environment(Library.self) private var library
     @State private var confirmForget = false
     @State private var confirmShowNSFW = false
-    @State private var keyDraft = ""
-    @State private var secondKeyDraft = ""
-    @State private var secondTest: TestState = .idle
-    @State private var testState: TestState = .idle
 
     enum TestState: Equatable { case idle, testing, ok(String), failed(String) }
 
@@ -64,90 +60,25 @@ struct SettingsView: View {
                     Label(settings.setupFinished ? "Run Setup Again" : "Finish Setup", systemImage: "wand.and.stars")
                 }
             } footer: {
-                Text("Status checks your debrid service, Torrentio, the catalogue and each addon, and says what to do about anything that fails.")
+                Text("Status checks your debrid services, the catalogue and each addon, and says what to do about anything that fails.")
             }
 
             Section {
-                Picker("Service", selection: Bindable(settings).debridService) {
-                    ForEach(DebridService.allCases) { Text($0.name).tag($0) }
+                NavigationLink(value: SettingsPage.addons) {
+                    LabeledContent("Stremio addons", value: settings.addons.isEmpty ? "None" : "\(settings.addons.filter(\.enabled).count) on")
                 }
-                if settings.debridService != .none {
-                    SecureField("API key", text: $keyDraft)
-                        .textContentType(.password)
-                        .autocorrectionDisabled()
-                        .plainField()
-                        .onSubmit(saveKey)
-                    HStack {
-                        Button("Save and Test", action: { saveKey(); Task { await test() } })
-                            .disabled(keyDraft.trimmingCharacters(in: .whitespaces).isEmpty || testState == .testing)
-                        Spacer()
-                        testStatus
-                    }
-                    if let page = settings.debridService.keyPage {
-                        Link(destination: page) { Label("Get your \(settings.debridService.name) API key", systemImage: "arrow.up.right.square") }
-                    }
-                    if let account = settings.debridAccount {
-                        if let name = account.username { LabeledContent("Account", value: name) }
-                        if let expires = account.expires {
-                            LabeledContent("Plan ends") {
-                                Text(expires.formatted(date: .abbreviated, time: .omitted))
-                                    .foregroundStyle((account.daysLeft ?? 99) <= 7 ? Theme.warning : Theme.secondaryText)
-                            }
-                        }
-                    }
+                NavigationLink(value: SettingsPage.debrid) {
+                    LabeledContent("Debrid services", value: debridSummary)
                 }
-            } header: {
-                Text("Debrid Service")
-            } footer: {
-                Text("Streams play through your debrid account: the release is fetched by the service and streamed to you over HTTPS. The key is stored in this device's Keychain.")
-            }
-
-            if settings.isDebridConfigured {
-                Section {
-                    Picker("Second service", selection: Bindable(settings).secondaryService) {
-                        ForEach(DebridService.allCases.filter { $0 != settings.debridService }) { Text($0.name).tag($0) }
-                    }
-                    if settings.secondaryService != .none {
-                        SecureField("API key", text: $secondKeyDraft)
-                            .textContentType(.password)
-                            .autocorrectionDisabled()
-                            .plainField()
-                            .onSubmit { settings.secondaryKey = secondKeyDraft }
-                        HStack {
-                            Button("Save and Test") {
-                                settings.secondaryKey = secondKeyDraft
-                                Task { await testSecond() }
-                            }
-                            .disabled(secondKeyDraft.trimmingCharacters(in: .whitespaces).isEmpty || secondTest == .testing)
-                            Spacer()
-                            switch secondTest {
-                            case .idle: EmptyView()
-                            case .testing: ProgressView()
-                            case let .ok(text): Label(text, systemImage: "checkmark.circle.fill").foregroundStyle(Theme.cached).font(.footnote)
-                            case let .failed(text): Label(text, systemImage: "xmark.octagon.fill").foregroundStyle(.red).font(.footnote).lineLimit(2)
-                            }
-                        }
-                    }
-                } header: {
-                    Text("Second Debrid Service")
-                } footer: {
-                    Text("Optional. Torrentio is asked through both, and releases only the second has cached are added to the list. Useful when one service lacks a title the other has.")
-                }
-            }
-
-            Section {
                 Toggle("Play the best source automatically", isOn: Bindable(settings).autoPlayBest)
                 NavigationLink(value: SettingsPage.pickRules) {
                     LabeledContent("Pick rules", value: pickRulesSummary)
-                }
-                NavigationLink(value: SettingsPage.addons) {
-                    LabeledContent("Stremio addons", value: settings.addons.isEmpty ? "None" : "\(settings.addons.filter(\.enabled).count) on")
                 }
                 Toggle("Get streams ready on title pages", isOn: Bindable(settings).prepareAhead)
             } header: {
                 Text("Sources")
             } footer: {
-                Text("With automatic play off, Play shows every source so you can pick. Pick rules decide which releases are listed and which Play chooses. Addons such as Comet or MediaFusion add their results to Torrentio's. Getting streams ready resolves the likely pick when you open a title, so Play starts at once; it adds that release to your debrid account before you press Play.")
+                Text("Releases come from the Stremio addons you add, such as Torrentio, Comet or MediaFusion: \(AppConfig.name) has none built in. With automatic play off, Play shows every source so you can pick. Pick rules decide which releases are listed and which Play chooses. Getting streams ready resolves the likely pick when you open a title, so Play starts at once; it adds that release to your debrid account before you press Play.")
             }
 
             Section {
@@ -332,7 +263,7 @@ struct SettingsView: View {
 
             Section("About") {
                 LabeledContent("Version", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "–")
-                Text("Catalogue by Cinemeta. Sources by Torrentio and the addons you add. Subtitles by OpenSubtitles. Sync by Trakt. Playback by AetherEngine (LGPL 3 with an App Store exception) and FFmpeg (LGPL). \(AppConfig.name) hosts no content.")
+                Text("Catalogue by Cinemeta. Sources by the addons you add. Subtitles by OpenSubtitles. Sync by Trakt. Playback by AetherEngine (LGPL 3 with an App Store exception) and FFmpeg (LGPL). \(AppConfig.name) hosts no content.")
                     .font(.footnote)
                     .foregroundStyle(Theme.secondaryText)
             }
@@ -345,6 +276,7 @@ struct SettingsView: View {
             case .status: StatusView()
             case .pickRules: PickRulesView()
             case .addons: AddonsView()
+            case .debrid: DebridAccountsView()
             case .trakt: TraktSettingsView()
             case .anilist: TrackerSettingsView(tracker: .anilist)
             case .mal: TrackerSettingsView(tracker: .mal)
@@ -357,11 +289,6 @@ struct SettingsView: View {
             case .profiles: ProfilesView()
             }
         }
-        .onAppear {
-            keyDraft = settings.debridKey
-            secondKeyDraft = settings.secondaryKey
-        }
-        .onChange(of: settings.debridService) { _, _ in testState = .idle }
     }
 
     private var statusLine: String {
@@ -383,45 +310,20 @@ struct SettingsView: View {
         return Theme.cached
     }
 
+    private var debridSummary: String {
+        switch settings.usableAccounts.count {
+        case 0: return "None".localized
+        case 1: return settings.usableAccounts[0].service.name
+        case let count: return String(format: "%d services".localized, count)
+        }
+    }
+
     private var pickRulesSummary: String {
         var parts: [String] = []
         if settings.cachedOnly { parts.append("Instant") }
         if settings.maxSizeGB > 0 { parts.append("≤ \(settings.maxSizeGB) GB") }
         if !settings.excludedQualities.isEmpty { parts.append("\(settings.excludedQualities.count) hidden") }
         return parts.isEmpty ? "None" : parts.joined(separator: ", ")
-    }
-
-    @ViewBuilder private var testStatus: some View {
-        switch testState {
-        case .idle: EmptyView()
-        case .testing: ProgressView()
-        case let .ok(text): Label(text, systemImage: "checkmark.circle.fill").foregroundStyle(Theme.cached).font(.footnote)
-        case let .failed(text): Label(text, systemImage: "xmark.octagon.fill").foregroundStyle(.red).font(.footnote).lineLimit(2)
-        }
-    }
-
-    private func saveKey() {
-        settings.debridKey = keyDraft.trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-
-    /// The key as playback uses it, checked without adding anything to the account.
-    private func test() async {
-        testState = .testing
-        switch await DebridCheck.run(settings.torrentio) {
-        case let .success(pass):
-            testState = .ok(pass.summary)
-            settings.debridAccount = pass.account
-        case let .failure(error): testState = .failed(error.localizedDescription)
-        }
-    }
-
-    private func testSecond() async {
-        guard let config = settings.secondaryTorrentio else { secondTest = .failed("Enter a key first."); return }
-        secondTest = .testing
-        switch await DebridCheck.run(config) {
-        case let .success(pass): secondTest = .ok(pass.summary)
-        case let .failure(error): secondTest = .failed(error.localizedDescription)
-        }
     }
 
     static func qualityLabel(_ key: String) -> String {
@@ -438,33 +340,25 @@ struct PickRulesView: View {
         Form {
             Section {
                 Toggle("Instant sources only", isOn: Bindable(settings).cachedOnly)
-                Picker("Sort", selection: Bindable(settings).sort) {
-                    ForEach(TorrentioSort.allCases) { Text($0.title.localized).tag($0) }
-                }
                 Picker("Maximum size", selection: Bindable(settings).maxSizeGB) {
                     Text("No limit").tag(0)
                     ForEach([2, 5, 10, 20, 40], id: \.self) { Text("\($0) GB").tag($0) }
                 }
             } footer: {
-                Text("“Instant” sources are already cached by your debrid service and start straight away. A size limit keeps 4K remuxes off a slow connection.")
+                Text("“Instant” sources are already cached by one of your debrid services and start straight away. With Instant only off, releases no service has yet are listed too: when you play one, the first of your services that can fetch it (Real-Debrid, TorBox, AllDebrid or Premiumize) downloads it, and it plays when ready. A size limit keeps 4K remuxes off a slow connection.")
             }
             Section {
                 NavigationLink {
-                    MultiSelectList(title: "Hide Qualities", options: TorrentioConfig.qualityOptions, selection: Bindable(settings).excludedQualities, label: SettingsView.qualityLabel)
+                    MultiSelectList(title: "Hide Qualities", options: SourceRules.qualityOptions, selection: Bindable(settings).excludedQualities, label: SettingsView.qualityLabel)
                 } label: {
                     LabeledContent("Hide qualities", value: settings.excludedQualities.isEmpty ? "None" : settings.excludedQualities.map(SettingsView.qualityLabel).joined(separator: ", "))
-                }
-                NavigationLink {
-                    MultiSelectList(title: "Providers", options: TorrentioConfig.allProviders, selection: Bindable(settings).providers, label: { $0 })
-                } label: {
-                    LabeledContent("Providers", value: settings.providers.isEmpty ? "All" : "\(settings.providers.count) selected")
                 }
                 Picker("Minimum seeders", selection: Bindable(settings).minSeeders) {
                     Text("Any").tag(0)
                     ForEach([5, 10, 25, 50], id: \.self) { Text("\($0)").tag($0) }
                 }
             } footer: {
-                Text("Play picks instant sources first, then your quality order, then your preferences below, then what has played well for you before. Changes apply to the next search. The seeder minimum applies to releases that aren't instant.")
+                Text("These apply to every addon's results. Play picks instant sources first, then your quality order, then your preferences below, then what has played well for you before. Changes apply to the next search. The seeder minimum applies to releases that aren't instant. Options of an addon's own, such as Torrentio's providers or language order, are set on its configure page.")
             }
             Section {
                 leaning("HDR", Bindable(settings).preferHDR)
@@ -482,29 +376,6 @@ struct PickRulesView: View {
                 Text("Preferences")
             } footer: {
                 Text("Within a quality, these decide which release comes first. Matching the device passes over Dolby Vision and HDR on screens that can't show them, and AV1 where the chip can't decode it\(AppSettings.deviceSupport.av1 ? "" : " (this one can't)"). Long-press a source to prefer its release group.")
-            }
-            Section {
-                TextField("Server", text: Bindable(settings).torrentioServer)
-                    .urlField()
-                    .autocorrectionDisabled()
-                    .plainField()
-                if settings.torrentioServer != Torrentio.base {
-                    Button("Use the public server") { settings.torrentioServer = Torrentio.base }
-                }
-                NavigationLink {
-                    MultiSelectList(title: "Language Priority", options: TorrentioConfig.languageOptions, selection: Bindable(settings).priorityLanguages,
-                                    label: { $0.capitalized })
-                } label: {
-                    LabeledContent("Language priority", value: settings.priorityLanguages.isEmpty ? "None" : settings.priorityLanguages.map(\.capitalized).joined(separator: ", "))
-                }
-                Picker("Results per quality", selection: Bindable(settings).perQualityLimit) {
-                    Text("All").tag(0)
-                    ForEach([3, 5, 10, 20], id: \.self) { Text("\($0)").tag($0) }
-                }
-            } header: {
-                Text("Torrentio")
-            } footer: {
-                Text("A self-hosted Torrentio can stand in for the public one. Languages listed here come first in Torrentio's results.")
             }
         }
         .clearListBackground()

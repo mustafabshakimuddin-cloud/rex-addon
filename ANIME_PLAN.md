@@ -1100,3 +1100,46 @@ sign in to these two, the field isn't shown.
   and MAL if you want them unusable.
 - The MAL "web" client's secret was shared in chat, never in the repository. Delete that client
   or reset its secret.
+
+## 20. Sources are addons; any number of debrid services (2026-11-30)
+
+**No built-in source.** Reel ships no torrent indexer and no addon address. Releases come only
+from the Stremio addons you add by pasting their install link, such as Torrentio, Comet,
+MediaFusion or a self-hosted copy. There is no Torrentio-specific code left: no server setting,
+providers, language order or results-per-quality. Those options are set on each addon's own
+configure page. Reel's own rules apply to every addon alike: hidden qualities, maximum size,
+minimum seeders and Instant only. Existing installs lose their built-in Torrentio and are asked to
+add an addon (a choice made on purpose: no address stays in the app).
+
+**Two kinds of addon result.**
+- *A link* (an addon set up with your debrid key): played through the addon, with its ⚡ cached
+  mark, as before. The torrent's hash is read from the link's path, so the same file from two
+  addons is one row and can be fetched on another account.
+- *A bare torrent* (an addon set up without a debrid service): Reel does the debrid part itself.
+
+**Debrid services: an ordered list.** Settings → Sources → Debrid services takes any number of
+accounts (Real-Debrid, TorBox, AllDebrid, Premiumize, Debrid-Link, EasyDebrid, Offcloud, Put.io),
+each with its own key, tested against the service's account page, and reordered by hand. The old
+main and second service become the first two entries. Keys stay in the Keychain / encrypted
+storage, one per service.
+
+**Cache checks.** TorBox (`checkcached`) and Premiumize (`cache/check`) are asked which bare
+torrents they have; those are marked *Instant · TorBox*. Real-Debrid and AllDebrid no longer let
+apps ask, so with one of them in the list a bare torrent shows *Not checked*: with Instant only on
+it stays listed, and Play adds it and takes it back off unless it is ready within 8 seconds.
+
+**Fetching what nobody has.** With Instant only off (any title), or for anime in Anime Mode,
+releases no service has are listed too (those with no seeders are dropped). Play tries the best
+one on the first account that can fetch it: Real-Debrid, TorBox, AllDebrid or Premiumize, each
+driven through its own API (`DebridFetchers`). An account problem (refused key, full account, a
+limit) moves the same release to the next account; a release problem (stalled, dead) moves to the
+next release, up to 3. The waiting screen, the send-to-debrid queue, "prepare the next episode"
+and the ready alerts name the service doing the work.
+
+**Not checked against live accounts.** The TorBox, AllDebrid and Premiumize clients follow each
+service's published API and are tested against answers shaped like theirs; no key was available
+here to run them for real.
+
+**Tests:** Kotlin 167 (new: TorBox, AllDebrid and Premiumize fetches, cache checks, marking,
+account migration, account-versus-release errors, instant-only); Swift 79 in the Linux harness
+(new `DebridAccountsTests`), with the parsing and store tests in CI.

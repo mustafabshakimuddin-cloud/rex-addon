@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Reel's own waiting screen while Real-Debrid fetches a release that wasn't cached: the episode,
+/// Reel's own waiting screen while a debrid service fetches a release that wasn't cached: the episode,
 /// how far along it is, and what to do meanwhile. Playback starts by itself when it's ready.
 struct FetchingView: View {
     let fetching: PlaybackCenter.Fetching
@@ -18,7 +18,7 @@ struct FetchingView: View {
                     Text("\(episode.code) · \(episode.title)").foregroundStyle(Theme.secondaryText).multilineTextAlignment(.center)
                 }
                 ring.frame(width: 120, height: 120).padding(.vertical, 6)
-                Text(headline.localized).font(.headline).multilineTextAlignment(.center)
+                Text(headline).font(.headline).multilineTextAlignment(.center)
                 if let detail { Text(detail).font(.footnote).foregroundStyle(Theme.secondaryText).multilineTextAlignment(.center) }
                 Text(release).font(.footnote).foregroundStyle(Theme.secondaryText).multilineTextAlignment(.center)
                 if let notice = fetching.notice {
@@ -57,10 +57,11 @@ struct FetchingView: View {
     }
 
     private var headline: String {
+        let service = fetching.service.name
         switch fetching.state {
-        case .adding: return "Sending the release to Real-Debrid"
-        case let .waiting(status): return status == "queued" ? "Queued on Real-Debrid" : "Real-Debrid is getting ready"
-        case .downloading: return "Real-Debrid is fetching this episode"
+        case .adding: return String(format: "Sending the release to %@".localized, service)
+        case let .waiting(status): return String(format: (status == "queued" ? "Queued on %@" : "%@ is getting ready").localized, service)
+        case .downloading: return String(format: "%@ is fetching this".localized, service)
         case .ready: return "Ready"
         }
     }

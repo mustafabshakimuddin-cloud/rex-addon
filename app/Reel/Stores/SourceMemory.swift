@@ -199,7 +199,8 @@ enum SourceRanker {
     static func rank(_ sources: [StreamSource], memory: SourceMemory, preferGroup bingeGroup: String? = nil,
                      preferences: SourcePreferences = .none, preferPack: String? = nil) -> [StreamSource] {
         let keys = sources.enumerated().compactMap { offset, source -> Key? in
-            guard source.isPlayable else { return nil }
+            // A bare torrent plays through a debrid account, so it stays; anything else needs a link.
+            guard source.isPlayable || source.isBareTorrent else { return nil }
             return Key(source: source, offset: offset, failed: memory.failedBefore(source), cached: source.isCached,
                        sameGroup: bingeGroup != nil && source.bingeGroup == bingeGroup, quality: source.qualityRank,
                        preference: preferences.score(source), score: memory.score(source),

@@ -33,7 +33,7 @@ struct DebridQueueTests {
 
     private func queue() -> DebridQueue {
         let account = account
-        return DebridQueue(api: { _ in account }, sleep: { _ in }, defaults: defaults)
+        return DebridQueue(fetcher: { _ in RealDebridFetcher(api: account) }, sleep: { _ in }, defaults: defaults)
     }
 
     private let show = MediaItem(id: "anilist:1", kind: .series, name: "Show")
@@ -55,7 +55,7 @@ struct DebridQueueTests {
         let queue = queue()
         var ready: [String] = []
         queue.onReady = { ready.append($0.source.infoHash ?? "") }
-        queue.resume(debridKey: "KEY")
+        queue.resume(accounts: [DebridLink(service: .realdebrid, key: "KEY")])
         queue.add(target(1), source: source("aaa"))
         await settle(queue) { $0.items.first?.status == .ready }
         #expect(queue.items.first?.status == .ready)
@@ -66,7 +66,7 @@ struct DebridQueueTests {
 
     @Test func aFailureCanBeTriedAgain() async {
         let queue = queue()
-        queue.resume(debridKey: "KEY")
+        queue.resume(accounts: [DebridLink(service: .realdebrid, key: "KEY")])
         account.fail("bbb", true)
         queue.add(target(2), source: source("bbb"))
         await settle(queue) { $0.items.first?.status == .failed }
@@ -83,7 +83,7 @@ struct DebridQueueTests {
         #expect(queue.items.first?.status == .waiting)
         let again = self.queue()
         #expect(again.items.map(\.source.infoHash) == ["ddd"])
-        again.resume(debridKey: "KEY")
+        again.resume(accounts: [DebridLink(service: .realdebrid, key: "KEY")])
         await settle(again) { $0.items.first?.status == .ready }
         #expect(again.items.first?.status == .ready)
     }

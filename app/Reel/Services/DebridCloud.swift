@@ -1,7 +1,7 @@
 import Foundation
 
 /// What is already in a debrid account, ready to stream: torrents (or items) and their video files.
-/// Uses the same API key as Torrentio. Real-Debrid, AllDebrid, Premiumize and TorBox are read.
+/// Uses the account's API key. Real-Debrid, AllDebrid, Premiumize and TorBox are read.
 enum DebridCloud {
     struct Entry: Identifiable, Hashable, Sendable {
         let id: String

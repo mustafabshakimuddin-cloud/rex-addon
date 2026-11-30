@@ -81,7 +81,7 @@ struct SetupView: View {
             .glassEffect(.regular, in: .rect(cornerRadius: 22))
         case .debrid:
             header("How should titles play?", systemImage: "key.fill",
-                   text: "A debrid service fetches releases for you and streams them over HTTPS. Torrentio needs one to give playable links.")
+                   text: "A debrid service fetches releases for you and streams them over HTTPS. You can add more than one later, under Settings → Debrid services.")
             VStack(alignment: .leading, spacing: 14) {
                 Picker("Service", selection: Bindable(settings).debridService) {
                     ForEach(DebridService.allCases) { Text($0 == .none ? "Choose a service" : $0.name).tag($0) }
@@ -113,11 +113,11 @@ struct SetupView: View {
             }
             .padding(18)
             .glassEffect(.regular, in: .rect(cornerRadius: 22))
-            Text("No debrid service? Skip this and add a Stremio addon that gives direct links on the next page.")
+            Text("No debrid service? Skip this: addons that give direct links play without one.")
                 .font(.footnote).foregroundStyle(Theme.secondaryText)
         case .addons:
-            header("More sources", systemImage: "puzzlepiece.extension.fill",
-                   text: "Stremio addons such as Comet or MediaFusion add their results to Torrentio's, so a title still plays when one of them is down.")
+            header("Where releases come from", systemImage: "puzzlepiece.extension.fill",
+                   text: "Releases come from Stremio addons you add, such as Torrentio, Comet or MediaFusion. Open an addon's configure page, copy its install link and paste it here. \(AppConfig.name) has none built in.")
             NavigationLink {
                 AddonsView()
             } label: {
@@ -132,7 +132,7 @@ struct SetupView: View {
                 .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 18))
             }
             .cardButton()
-            Text("Optional. You can add addons any time under Settings → Stremio addons.")
+            Text("Add one or more; their results are merged. Without an addon you can browse, but nothing plays.")
                 .font(.footnote).foregroundStyle(Theme.secondaryText)
         case .playback:
             header("Your preferences", systemImage: "slider.horizontal.3",
@@ -202,7 +202,7 @@ struct SetupView: View {
                    systemImage: settings.canFindSources ? "checkmark.seal.fill" : "exclamationmark.triangle.fill",
                    text: settings.canFindSources
                    ? "Here's what is set up. Anything marked Not set can be added later."
-                   : "Nothing can play until a debrid service or an addon is added. You can still browse.")
+                   : "Nothing can play until an addon is added. You can still browse.")
             VStack(spacing: 0) {
                 summaryRow("What you watch", value: watchChoice.title.localized, step: .watch)
                 Divider().opacity(0.3)
@@ -366,10 +366,10 @@ struct SetupView: View {
     private func test() async {
         saveKey()
         testState = .testing
-        switch await DebridCheck.run(settings.torrentio) {
+        switch await DebridCheck.run(DebridLink(service: settings.debridService, key: settings.debridKey)) {
         case let .success(pass):
             testState = .ok(pass.summary)
-            settings.debridAccount = pass.account
+            if let account = pass.account { settings.debridAccount = account }
         case let .failure(error): testState = .failed(error.localizedDescription)
         }
     }

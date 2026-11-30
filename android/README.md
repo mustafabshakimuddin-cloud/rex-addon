@@ -2,7 +2,7 @@
 
 The same app as [Reel for iOS](../app/README.md), for Android phones, tablets, foldables and
 Android TV, in one APK. It finds films and series in Cinemeta's catalogue and plays them through
-your debrid service, with sources from Torrentio and any Stremio addons you add.
+your debrid services, with releases from the Stremio addons you add (none are built in).
 
 ## Install
 
@@ -27,7 +27,7 @@ recommendations and format checks; profiles; Trakt (watchlist, history, resume p
 scrobbling, lists); Status; Setup; Back Up and Restore; the five languages.
 
 The logic is a line-by-line port of the iOS app's in [`core/`](core/src/main/kotlin/community/reel/core):
-release parsing, ranking and source memory, Torrentio options, resolving and fallbacks, the
+release parsing, ranking and source memory, debrid fetching on each service, resolving and fallbacks, the
 library's rules, the Trakt queue, the settings (stored under the same keys, so a backup made on
 one platform restores on the other). The iOS logic tests are ported to JUnit and run on any JVM.
 

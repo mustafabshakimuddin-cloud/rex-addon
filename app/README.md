@@ -1,14 +1,15 @@
 # Reel
 
-An iOS app for browsing films and series and streaming them through Torrentio and your own debrid
-service. "Reel" is a working name: change `AppConfig.name` and `CFBundleDisplayName` in
+An iOS app for browsing films and series and streaming them through the Stremio addons you add and
+your own debrid services. "Reel" is a working name: change `AppConfig.name` and `CFBundleDisplayName` in
 `project.yml`.
 
 - **Catalogue**: [Cinemeta](https://v3-cinemeta.strem.io): popular and top-rated lists, genres,
   search, title details and episode lists. No account needed.
-- **Sources**: [Torrentio](https://torrentio.strem.fun), using your debrid service (Real-Debrid,
-  AllDebrid, Premiumize, TorBox, Debrid-Link, EasyDebrid, Offcloud, Put.io). Without one there is
-  nothing playable: torrents themselves are never downloaded on the device.
+- **Sources**: none built in. Releases come from the Stremio addons you add by their install link
+  (Torrentio, Comet, MediaFusion or any other), played through your debrid services (Real-Debrid,
+  AllDebrid, Premiumize, TorBox, Debrid-Link, EasyDebrid, Offcloud, Put.io; as many as you like, in
+  your order). Torrents themselves are never downloaded on the device.
 - **Player**: AetherEngine (FFmpeg demuxing, Apple's hardware decoders), so MKV, HEVC, AV1, Dolby Vision, HDR10+, Atmos and embedded subtitles play.
 
 ## Install
@@ -60,7 +61,7 @@ playback uses succeeded (search, then resolve an instant source).
   Like This.
 - **Sources**: the pick rules in force, with a link to change them, and how many releases are
   instant and which addons they came from.
-- **Settings → Status**: every link in the streaming chain is checked (debrid key, Torrentio,
+- **Settings → Status**: every link in the streaming chain is checked (each debrid key,
   Cinemeta, each addon, pick rules, Trakt; offline copies and storage only when there are some) and
   marked OK, WARN, FAIL or Not set, each with what to do and a button to go there. Recent alerts are listed below; the report can be shared.
 - **Settings → Appearance**: accent colour, poster size, ratings on posters and whether the featured
@@ -76,9 +77,11 @@ playback uses succeeded (search, then resolve an instant source).
 
 ## How playing works
 
-**Play** asks Torrentio for releases, takes the first *instant* (already cached) one, asks the
-debrid service to prepare it through Torrentio's resolve link, and hands the player (AetherEngine)
-the final direct HTTPS address. If a release fails it tries the next, up to three; being offline
+**Play** asks every addon you added for releases, takes the first *instant* (already cached) one,
+has the debrid service prepare it (through the addon's own link, or Reel's own calls to the
+service when the addon gave a bare torrent), and hands the player (AetherEngine) the final direct
+HTTPS address. With *Instant only* off, a release no service has yet is fetched by the first of
+your services that can (Real-Debrid, TorBox, AllDebrid, Premiumize) behind a waiting screen. If a release fails it tries the next, up to three; being offline
 doesn't count against a release. If a link expires mid-film, the same release is resolved again
 and playback carries on where it stopped. **Sources** lists everything with quality, HDR/Dolby
 Vision tags, size, seeders and provider, with a search field and tag filters, to pick one yourself.
@@ -91,7 +94,7 @@ The debrid key is checked against the service's own account page (Real-Debrid, A
 Premiumize, TorBox, Debrid-Link, Put.io), which adds nothing to the account and tells the app when
 the plan ends; Home warns a week before.
 
-Torrentio's resolve links redirect to short explanatory videos when something is wrong (key
+Addons' playback links (Torrentio's and those that follow it) redirect to short explanatory videos when something is wrong (key
 refused, not cached yet, file too big). The app reads the redirect itself and shows the reason as a
 message instead of playing that clip.
 

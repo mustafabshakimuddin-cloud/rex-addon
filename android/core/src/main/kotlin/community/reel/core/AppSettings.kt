@@ -124,16 +124,56 @@ class AppSettings : Observed() {
         }
     }
 
-    var debridService by choice("debrid.service", DebridService.NONE, { it.raw }, DebridService::of)
-    var debridKey: String = Platform.secrets.read("debrid.key") ?: ""
-        set(value) { field = value; Platform.secrets.write(value.trim(), "debrid.key"); changed() }
-    /** A second debrid service whose cached releases fill in what the first hasn't got. */
-    var secondaryService by choice("debrid.secondaryService", DebridService.NONE, { it.raw }, DebridService::of)
-    var secondaryKey: String = Platform.secrets.read("debrid.secondaryKey") ?: ""
-        set(value) { field = value; Platform.secrets.write(value.trim(), "debrid.secondaryKey"); changed() }
-    var providers by strings("torrentio.providers", emptyList())
+    /**
+     * Your debrid accounts, in order: the first that has a release ready plays it, and the first
+     * that can fetch one fetches it. The services are kept with the settings; each key is kept
+     * encrypted, under its service.
+     */
+    var debridAccounts: List<DebridLink> = loadDebridAccounts()
+        set(value) {
+            val kept = value.filter { it.service != DebridService.NONE }.distinctBy { it.service }
+            for (old in field) if (kept.none { it.service == old.service }) Platform.secrets.write("", keyName(old.service))
+            for (account in kept) Platform.secrets.write(account.key.trim(), keyName(account.service))
+            field = kept.map { it.copy(key = it.key.trim()) }
+            defaults.putStrings(ACCOUNTS, field.map { it.service.raw })
+            changed()
+        }
+
+    /** The first account's service: what setup chooses, and what the account pages show. */
+    var debridService: DebridService
+        get() = debridAccounts.firstOrNull()?.service ?: DebridService.NONE
+        set(value) {
+            if (value == debridService) return
+            val rest = debridAccounts.drop(1).filter { it.service != value }
+            debridAccounts = if (value == DebridService.NONE) rest
+                else listOf(DebridLink(value, Platform.secrets.read(keyName(value)) ?: "")) + rest
+        }
+    var debridKey: String
+        get() = debridAccounts.firstOrNull()?.key ?: ""
+        set(value) {
+            val first = debridAccounts.firstOrNull() ?: return
+            debridAccounts = listOf(first.copy(key = value)) + debridAccounts.drop(1)
+        }
+
+    private fun keyName(service: DebridService) = "debrid.key.${service.raw}"
+
+    /** Reads the list, or builds it once from the main and second service the app had before. */
+    private fun loadDebridAccounts(): List<DebridLink> {
+        defaults.strings(ACCOUNTS)?.let { saved ->
+            return saved.mapNotNull(DebridService::of).filter { it != DebridService.NONE }.distinct()
+                .map { DebridLink(it, Platform.secrets.read(keyName(it)) ?: "") }
+        }
+        val found = mutableListOf<DebridLink>()
+        DebridService.of(defaults.string("debrid.service"))?.takeIf { it != DebridService.NONE }?.let { found += DebridLink(it, Platform.secrets.read("debrid.key") ?: "") }
+        DebridService.of(defaults.string("debrid.secondaryService"))?.takeIf { it != DebridService.NONE && found.none { f -> f.service == it } }?.let {
+            found += DebridLink(it, Platform.secrets.read("debrid.secondaryKey") ?: "")
+        }
+        for (account in found) Platform.secrets.write(account.key.trim(), keyName(account.service))
+        defaults.putStrings(ACCOUNTS, found.map { it.service.raw })
+        return found
+    }
+
     var excludedQualities by strings("torrentio.excludedQualities", listOf("scr", "cam"))
-    var sort by choice("torrentio.sort", TorrentioSort.QUALITY, { it.raw }, TorrentioSort::of)
     var maxSizeGB by int("torrentio.maxSizeGB", 0)
     var cachedOnly by bool("torrentio.cachedOnly", true)
     var preferredSubtitleLanguage by string("player.subtitleLanguage", Languages.deviceDefault)
@@ -141,7 +181,7 @@ class AppSettings : Observed() {
     var preferredAudioLanguage by string("player.audioLanguage", "")
     var autoplaySubtitles by bool("player.autoplaySubtitles", false)
     var autoPlayBest by bool("playback.autoPlayBest", false)
-    /** Stremio addons whose streams are merged with Torrentio's. */
+    /** The Stremio addons releases come from, and whose catalogues appear in Explore. */
     var addons: List<StreamAddon> = defaults.string("sources.addons")?.let { text ->
         runCatching { parseJson(text).lossyList<StreamAddon>() }.getOrNull()
     } ?: emptyList()
@@ -166,9 +206,6 @@ class AppSettings : Observed() {
     /** Extra level on the dialogue, in dB (0 is off). */
     var dialogueBoostDB by double("player.dialogueBoost", 0.0)
     var liftQuietSources by bool("player.liftQuiet", false)
-    var torrentioServer by string("torrentio.server", Torrentio.BASE)
-    var priorityLanguages by strings("torrentio.languages", emptyList())
-    var perQualityLimit by int("torrentio.limit", 0)
     var minSeeders by int("torrentio.minSeeders", 0)
     var preferHDR by choice("prefer.hdr", Leaning.NEUTRAL, { it.raw }, Leaning::of)
     var preferDolbyVision by choice("prefer.dolbyVision", Leaning.NEUTRAL, { it.raw }, Leaning::of)
@@ -262,12 +299,8 @@ class AppSettings : Observed() {
     fun forgetSearch(text: String) { recentSearches = recentSearches.filter { it != text } }
     fun clearRecentSearches() { recentSearches = emptyList() }
 
-    val torrentio: TorrentioConfig
-        get() = TorrentioConfig(
-            service = debridService, key = debridKey, providers = providers, excludedQualities = excludedQualities,
-            sort = sort, maxSizeGB = maxSizeGB, cachedOnly = cachedOnly, server = torrentioServer,
-            priorityLanguages = priorityLanguages, perQualityLimit = perQualityLimit, minSeeders = minSeeders,
-        )
+    /** Reel's rules for which releases are listed, for every addon alike. */
+    val rules: SourceRules get() = SourceRules(excludedQualities, maxSizeGB, cachedOnly, minSeeders)
 
     /** What decides between releases of the same quality. */
     val sourcePreferences: SourcePreferences
@@ -280,31 +313,33 @@ class AppSettings : Observed() {
     /** The rules for a download: the same as streaming, with its own size ceiling when one is set. */
     val downloadQuery: SourceQuery
         get() {
-            var config = torrentio
-            if (downloadMaxSizeGB > 0) config = config.copy(maxSizeGB = if (config.maxSizeGB > 0) minOf(config.maxSizeGB, downloadMaxSizeGB) else downloadMaxSizeGB)
-            val secondary = secondaryTorrentio?.copy(maxSizeGB = config.maxSizeGB)
-            return SourceQuery(config, addons, secondary)
+            var rules = rules
+            if (downloadMaxSizeGB > 0) rules = rules.copy(maxSizeGB = if (rules.maxSizeGB > 0) minOf(rules.maxSizeGB, downloadMaxSizeGB) else downloadMaxSizeGB)
+            // A download needs a file that's ready now.
+            return SourceQuery(rules.copy(cachedOnly = true), addons, usableAccounts)
         }
 
-    val isDebridConfigured: Boolean get() = torrentio.hasDebrid
+    /** Accounts with a key. */
+    val usableAccounts: List<DebridLink> get() = debridAccounts.filter { it.isSet }
 
-    /** Torrentio needs a debrid service to give playable links; an addon may not. */
-    val canFindSources: Boolean get() = isDebridConfigured || addons.any { it.enabled && it.hasStreams }
+    val isDebridConfigured: Boolean get() = usableAccounts.isNotEmpty()
 
-    val sourceQuery: SourceQuery get() = SourceQuery(torrentio, addons, secondaryTorrentio)
+    /** Releases come from addons: with none on, nothing can be found. */
+    val canFindSources: Boolean get() = addons.any { it.enabled && it.hasStreams }
 
-    /** The first service's rules with the second service's key, when one is set and differs. */
-    val secondaryTorrentio: TorrentioConfig?
-        get() {
-            if (secondaryService == DebridService.NONE || secondaryService == debridService) return null
-            val config = torrentio.copy(service = secondaryService, key = secondaryKey)
-            return if (config.hasDebrid) config else null
-        }
+    val sourceQuery: SourceQuery get() = SourceQuery(rules, addons, usableAccounts)
+
+    /** Identifies the accounts in use, so a link resolved through one set is never reused with another. */
+    val accountFingerprint: String get() = usableAccounts.joinToString(",") { it.fingerprint }.ifEmpty { "none" }
+
+    /** The accounts that can fetch a release, in your order. */
+    val fetchAccounts: List<DebridLink> get() = usableAccounts.filter { it.service.canFetch }
 
     /** Every settings key that belongs in a backup. */
     companion object {
+        private const val ACCOUNTS = "debrid.accounts"
         val backupPrefixes = listOf(
-            "debrid.service", "debrid.secondaryService", "torrentio.", "player.", "playback.", "sources.", "subtitles.", "appearance.", "home.",
+            "debrid.accounts", "torrentio.", "player.", "playback.", "sources.", "subtitles.", "appearance.", "home.",
             "prefer.", "downloads.", "notify.", "browse.", "explore.", "library.", "search.", "setup.",
         )
     }

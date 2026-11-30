@@ -1,7 +1,7 @@
 # Reel-Media-Center
 
 - **[`app/`](app/README.md): Reel**, an iOS app (iPhone, iPad, iPhone Duo) for browsing films and
-  series and streaming them through Torrentio, Stremio addons and your debrid service. Install it from the
+  series and streaming them through the Stremio addons you add and your debrid services. Install it from the
   SideStore / AltStore source:
   `https://github.com/mustafabshakimuddin-cloud/Reel-Media-Center/releases/download/latest/source.json`
 - **[Reel for Apple TV](app/README.md#apple-tv)**, the same Swift code built for tvOS, with a Siri

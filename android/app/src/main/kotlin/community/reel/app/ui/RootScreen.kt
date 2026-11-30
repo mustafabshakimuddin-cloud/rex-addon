@@ -174,7 +174,7 @@ fun RootOverlays() {
         }
     }
     playback.session?.let { session -> FullScreen(dark = true) { PlayerScreen(session) } }
-    // A release Real-Debrid is still fetching: Reel's own waiting screen, until "Play when ready".
+    // A release a debrid service is still fetching: Reel's own waiting screen, until "Play when ready".
     playback.fetching?.takeIf { !it.hidden && playback.session == null }?.let { fetching -> FullScreen(dark = true) { FetchingScreen(fetching) } }
     LaunchedEffect(playback.session) { if (playback.session == null) playback.playerDismissed() }
 
@@ -183,8 +183,8 @@ fun RootOverlays() {
             confirmButton = { TextButton({ playback.errorMessage = null }) { Text("OK".tr()) } })
     }
     if (playback.needsDebridSetup) {
-        AlertDialog(onDismissRequest = { playback.needsDebridSetup = false }, title = { Text("Add a debrid service".tr()) },
-            text = { Text("Streams play through a debrid service such as Real-Debrid, or through a Stremio addon you add.".tr()) },
+        AlertDialog(onDismissRequest = { playback.needsDebridSetup = false }, title = { Text("Add a source".tr()) },
+            text = { Text("Releases come from the Stremio addons you add, and play through your debrid service. Add an addon in Settings → Sources.".tr()) },
             confirmButton = { TextButton({ playback.needsDebridSetup = false; router.openSetup() }) { Text("Set Up".tr()) } },
             dismissButton = {
                 Row {

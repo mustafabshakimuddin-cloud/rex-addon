@@ -28,7 +28,7 @@ import community.reel.core.PlaybackCenter
 import community.reel.core.formatBytes
 
 /**
- * Reel's own waiting screen while Real-Debrid fetches a release that wasn't cached: the episode,
+ * Reel's own waiting screen while a debrid service fetches a release that wasn't cached: the episode,
  * how far along it is, and what to do meanwhile. Playback starts by itself when it's ready.
  */
 @Composable
@@ -53,7 +53,7 @@ fun FetchingScreen(fetching: PlaybackCenter.Fetching) {
                     CircularProgressIndicator(modifier = Modifier.size(120.dp), color = Theme.accent, strokeWidth = 8.dp)
                 }
             }
-            Text(headline(state), fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+            Text(headline(state, fetching.service.title), fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
             detail(state)?.let { Text(it, color = Theme.secondaryText, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center) }
             val release = AnimeRelease.parse(fetching.source.release, fetching.source.file)
             Text(listOfNotNull(release.group, fetching.source.quality, fetching.source.size).joinToString(" · "),
@@ -68,10 +68,10 @@ fun FetchingScreen(fetching: PlaybackCenter.Fetching) {
     }
 }
 
-private fun headline(state: DebridFetch.State): String = when (state) {
-    DebridFetch.State.Adding -> "Sending the release to Real-Debrid".tr()
-    is DebridFetch.State.Waiting -> (if (state.status == "queued") "Queued on Real-Debrid" else "Real-Debrid is getting ready").tr()
-    is DebridFetch.State.Downloading -> "Real-Debrid is fetching this episode".tr()
+private fun headline(state: DebridFetch.State, service: String): String = when (state) {
+    DebridFetch.State.Adding -> "Sending the release to %s".tr(service)
+    is DebridFetch.State.Waiting -> (if (state.status == "queued") "Queued on %s" else "%s is getting ready").tr(service)
+    is DebridFetch.State.Downloading -> "%s is fetching this".tr(service)
     is DebridFetch.State.Ready -> "Ready".tr()
 }
 

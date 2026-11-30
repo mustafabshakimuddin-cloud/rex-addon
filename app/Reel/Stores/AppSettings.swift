@@ -10,14 +10,59 @@ import AetherEngine
 final class AppSettings {
     private let defaults = UserDefaults.standard
 
-    var debridService: DebridService { didSet { defaults.set(debridService.rawValue, forKey: Keys.service) } }
-    var debridKey: String { didSet { Keychain.write(debridKey.trimmingCharacters(in: .whitespacesAndNewlines), for: Keys.debridKey) } }
-    /// A second debrid service whose cached releases fill in what the first hasn't got.
-    var secondaryService: DebridService { didSet { defaults.set(secondaryService.rawValue, forKey: Keys.secondaryService) } }
-    var secondaryKey: String { didSet { Keychain.write(secondaryKey.trimmingCharacters(in: .whitespacesAndNewlines), for: Keys.secondaryKey) } }
-    var providers: [String] { didSet { defaults.set(providers, forKey: Keys.providers) } }
+    /// Your debrid accounts, in order: the first that has a release ready plays it, and the first
+    /// that can fetch one fetches it. The services are kept with the settings; each key is kept in
+    /// the Keychain, under its service.
+    var debridAccounts: [DebridLink] {
+        didSet {
+            var seen = Set<DebridService>()
+            let kept = debridAccounts.filter { $0.service != .none && seen.insert($0.service).inserted }
+                .map { DebridLink(service: $0.service, key: $0.key.trimmingCharacters(in: .whitespacesAndNewlines)) }
+            for old in oldValue where !kept.contains(where: { $0.service == old.service }) { Keychain.write("", for: Self.keyName(old.service)) }
+            for account in kept { Keychain.write(account.key, for: Self.keyName(account.service)) }
+            defaults.set(kept.map(\.service.rawValue), forKey: Keys.accounts)
+        }
+    }
+
+    /// The first account's service: what setup chooses, and what the account pages show.
+    var debridService: DebridService {
+        get { debridAccounts.first?.service ?? .none }
+        set {
+            guard newValue != debridService else { return }
+            let rest = debridAccounts.dropFirst().filter { $0.service != newValue }
+            debridAccounts = newValue == .none ? Array(rest) : [DebridLink(service: newValue, key: Keychain.read(Self.keyName(newValue)) ?? "")] + rest
+        }
+    }
+    var debridKey: String {
+        get { debridAccounts.first?.key ?? "" }
+        set {
+            guard let first = debridAccounts.first else { return }
+            debridAccounts = [DebridLink(service: first.service, key: newValue)] + debridAccounts.dropFirst()
+        }
+    }
+
+    private static func keyName(_ service: DebridService) -> String { "debrid.key.\(service.rawValue)" }
+
+    /// Reads the list, or builds it once from the main and second service the app had before.
+    private static func loadDebridAccounts(_ defaults: UserDefaults) -> [DebridLink] {
+        if let saved = defaults.stringArray(forKey: Keys.accounts) {
+            var seen = Set<DebridService>()
+            return saved.compactMap(DebridService.init(rawValue:)).filter { $0 != .none && seen.insert($0).inserted }
+                .map { DebridLink(service: $0, key: Keychain.read(keyName($0)) ?? "") }
+        }
+        var found: [DebridLink] = []
+        if let main = DebridService(rawValue: defaults.string(forKey: "debrid.service") ?? ""), main != .none {
+            found.append(DebridLink(service: main, key: Keychain.read("debrid.key") ?? ""))
+        }
+        if let second = DebridService(rawValue: defaults.string(forKey: "debrid.secondaryService") ?? ""), second != .none, !found.contains(where: { $0.service == second }) {
+            found.append(DebridLink(service: second, key: Keychain.read("debrid.secondaryKey") ?? ""))
+        }
+        for account in found { Keychain.write(account.key.trimmingCharacters(in: .whitespacesAndNewlines), for: keyName(account.service)) }
+        defaults.set(found.map(\.service.rawValue), forKey: Keys.accounts)
+        return found
+    }
+
     var excludedQualities: [String] { didSet { defaults.set(excludedQualities, forKey: Keys.excluded) } }
-    var sort: TorrentioSort { didSet { defaults.set(sort.rawValue, forKey: Keys.sort) } }
     var maxSizeGB: Int { didSet { defaults.set(maxSizeGB, forKey: Keys.maxSize) } }
     var cachedOnly: Bool { didSet { defaults.set(cachedOnly, forKey: Keys.cachedOnly) } }
     var preferredSubtitleLanguage: String { didSet { defaults.set(preferredSubtitleLanguage, forKey: Keys.subtitleLanguage) } }
@@ -25,7 +70,7 @@ final class AppSettings {
     var preferredAudioLanguage: String { didSet { defaults.set(preferredAudioLanguage, forKey: Keys.audioLanguage) } }
     var autoplaySubtitles: Bool { didSet { defaults.set(autoplaySubtitles, forKey: Keys.autoplaySubtitles) } }
     var autoPlayBest: Bool { didSet { defaults.set(autoPlayBest, forKey: Keys.autoPlayBest) } }
-    /// Stremio addons whose streams are merged with Torrentio's.
+    /// The Stremio addons releases come from, and whose catalogues appear in Explore.
     var addons: [StreamAddon] { didSet { defaults.set(try? JSONEncoder().encode(addons), forKey: Keys.addons) } }
     /// Resolve the likely pick on a title page and fetch its first bytes. Adds that release to the
     /// debrid account before Play is pressed, so it is off unless chosen.
@@ -80,11 +125,6 @@ final class AppSettings {
                      loudnessTargetLUFS: liftQuietSources ? -16 : nil)
     }
 
-    // MARK: Torrentio
-    var torrentioServer: String { didSet { defaults.set(torrentioServer, forKey: Keys.torrentioServer) } }
-    /// Torrentio's language names ("french"), listed first in its results.
-    var priorityLanguages: [String] { didSet { defaults.set(priorityLanguages, forKey: Keys.priorityLanguages) } }
-    var perQualityLimit: Int { didSet { defaults.set(perQualityLimit, forKey: Keys.perQualityLimit) } }
     var minSeeders: Int { didSet { defaults.set(minSeeders, forKey: Keys.minSeeders) } }
 
     // MARK: Source preferences
@@ -146,13 +186,8 @@ final class AppSettings {
     private(set) var recentSearches: [String] { didSet { defaults.set(recentSearches, forKey: Keys.recentSearches) } }
 
     init() {
-        debridService = DebridService(rawValue: defaults.string(forKey: Keys.service) ?? "") ?? .none
-        debridKey = Keychain.read(Keys.debridKey) ?? ""
-        secondaryService = DebridService(rawValue: defaults.string(forKey: Keys.secondaryService) ?? "") ?? .none
-        secondaryKey = Keychain.read(Keys.secondaryKey) ?? ""
-        providers = defaults.stringArray(forKey: Keys.providers) ?? []
+        debridAccounts = Self.loadDebridAccounts(defaults)
         excludedQualities = defaults.stringArray(forKey: Keys.excluded) ?? ["scr", "cam"]
-        sort = TorrentioSort(rawValue: defaults.string(forKey: Keys.sort) ?? "") ?? .quality
         maxSizeGB = defaults.object(forKey: Keys.maxSize) as? Int ?? 0
         cachedOnly = defaults.object(forKey: Keys.cachedOnly) as? Bool ?? true
         preferredSubtitleLanguage = defaults.string(forKey: Keys.subtitleLanguage) ?? Languages.deviceDefault
@@ -179,9 +214,6 @@ final class AppSettings {
         toneMapHDR = defaults.object(forKey: Keys.toneMapHDR) as? Bool ?? true
         displayPeakNits = defaults.object(forKey: Keys.displayPeakNits) as? Double ?? 0
         mapDolbyVision = defaults.object(forKey: Keys.mapDolbyVision) as? Bool ?? true
-        torrentioServer = defaults.string(forKey: Keys.torrentioServer) ?? Torrentio.base
-        priorityLanguages = defaults.stringArray(forKey: Keys.priorityLanguages) ?? []
-        perQualityLimit = defaults.object(forKey: Keys.perQualityLimit) as? Int ?? 0
         minSeeders = defaults.object(forKey: Keys.minSeeders) as? Int ?? 0
         preferHDR = Leaning(rawValue: defaults.string(forKey: Keys.preferHDR) ?? "") ?? .neutral
         preferDolbyVision = Leaning(rawValue: defaults.string(forKey: Keys.preferDV) ?? "") ?? .neutral
@@ -226,7 +258,7 @@ final class AppSettings {
         animeHomeHidden = Set((defaults.stringArray(forKey: Keys.animeHomeHidden) ?? []).compactMap(AnimeHomeSection.init(rawValue:)))
         recentSearches = defaults.stringArray(forKey: Keys.recentSearches) ?? []
         // Someone who already set the app up before setup existed shouldn't be walked through it.
-        let configured = DebridService(rawValue: defaults.string(forKey: Keys.service) ?? "").map { $0 != .none } ?? false
+        let configured = !debridAccounts.isEmpty
         setupFinished = defaults.object(forKey: Keys.setupFinished) as? Bool ?? (configured || !savedAddons.isEmpty)
     }
 
@@ -254,13 +286,9 @@ final class AppSettings {
     func forgetSearch(_ text: String) { recentSearches.removeAll { $0 == text } }
     func clearRecentSearches() { recentSearches = [] }
 
-    var torrentio: TorrentioConfig {
-        TorrentioConfig(
-            service: debridService, key: debridKey, providers: providers,
-            excludedQualities: excludedQualities, sort: sort, maxSizeGB: maxSizeGB, cachedOnly: cachedOnly,
-            server: torrentioServer, priorityLanguages: priorityLanguages, perQualityLimit: perQualityLimit,
-            minSeeders: minSeeders
-        )
+    /// Reel's rules for which releases are listed, for every addon alike.
+    var rules: SourceRules {
+        SourceRules(excludedQualities: excludedQualities, maxSizeGB: maxSizeGB, cachedOnly: cachedOnly, minSeeders: minSeeders)
     }
 
     /// What decides between releases of the same quality.
@@ -287,37 +315,35 @@ final class AppSettings {
 
     /// The rules for a download: the same as streaming, with its own size ceiling when one is set.
     var downloadQuery: SourceQuery {
-        var config = torrentio
-        if downloadMaxSizeGB > 0 { config.maxSizeGB = config.maxSizeGB > 0 ? min(config.maxSizeGB, downloadMaxSizeGB) : downloadMaxSizeGB }
-        var secondary = secondaryTorrentio
-        secondary?.maxSizeGB = config.maxSizeGB
-        return SourceQuery(torrentio: config, addons: addons, secondary: secondary)
+        var rules = rules
+        if downloadMaxSizeGB > 0 { rules.maxSizeGB = rules.maxSizeGB > 0 ? min(rules.maxSizeGB, downloadMaxSizeGB) : downloadMaxSizeGB }
+        // A download needs a file that's ready now.
+        rules.cachedOnly = true
+        return SourceQuery(rules: rules, addons: addons, accounts: usableAccounts)
     }
 
-    var isDebridConfigured: Bool { torrentio.hasDebrid }
+    /// Accounts with a key.
+    var usableAccounts: [DebridLink] { debridAccounts.filter(\.isSet) }
 
-    /// Torrentio needs a debrid service to give playable links; an addon may not.
-    var canFindSources: Bool { isDebridConfigured || addons.contains { $0.enabled && $0.hasStreams } }
+    var isDebridConfigured: Bool { !usableAccounts.isEmpty }
 
-    var sourceQuery: SourceQuery { SourceQuery(torrentio: torrentio, addons: addons, secondary: secondaryTorrentio) }
+    /// Releases come from addons: with none on, nothing can be found.
+    var canFindSources: Bool { addons.contains { $0.enabled && $0.hasStreams } }
 
-    /// The first service's rules with the second service's key, when one is set and differs.
-    var secondaryTorrentio: TorrentioConfig? {
-        guard secondaryService != .none, secondaryService != debridService else { return nil }
-        var config = torrentio
-        config.service = secondaryService
-        config.key = secondaryKey
-        return config.hasDebrid ? config : nil
+    var sourceQuery: SourceQuery { SourceQuery(rules: rules, addons: addons, accounts: usableAccounts) }
+
+    /// Identifies the accounts in use, so a link resolved through one set is never reused with another.
+    var accountFingerprint: String {
+        let joined = usableAccounts.map(\.fingerprint).joined(separator: ",")
+        return joined.isEmpty ? "none" : joined
     }
+
+    /// The accounts that can fetch a release, in your order.
+    var fetchAccounts: [DebridLink] { usableAccounts.filter(\.service.canFetch) }
 
     private enum Keys {
-        static let service = "debrid.service"
-        static let debridKey = "debrid.key"
-        static let secondaryService = "debrid.secondaryService"
-        static let secondaryKey = "debrid.secondaryKey"
-        static let providers = "torrentio.providers"
+        static let accounts = "debrid.accounts"
         static let excluded = "torrentio.excludedQualities"
-        static let sort = "torrentio.sort"
         static let maxSize = "torrentio.maxSizeGB"
         static let cachedOnly = "torrentio.cachedOnly"
         static let subtitleLanguage = "player.subtitleLanguage"
@@ -358,9 +384,6 @@ final class AppSettings {
         static let mapDolbyVision = "player.mapDolbyVision"
         static let dialogueBoost = "player.dialogueBoost"
         static let liftQuiet = "player.liftQuiet"
-        static let torrentioServer = "torrentio.server"
-        static let priorityLanguages = "torrentio.languages"
-        static let perQualityLimit = "torrentio.limit"
         static let minSeeders = "torrentio.minSeeders"
         static let preferHDR = "prefer.hdr"
         static let preferDV = "prefer.dolbyVision"

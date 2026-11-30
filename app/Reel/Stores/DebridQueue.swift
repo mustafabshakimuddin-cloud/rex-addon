@@ -1,9 +1,10 @@
 import Foundation
 import Observation
 
-/// Releases sent to Real-Debrid without playing them: it fetches each in turn, and an alert says
-/// when one is ready to play instantly. Two at a time; the rest wait. Kept on disk, and picked up
-/// again after a restart (Real-Debrid keeps fetching meanwhile, and the same torrent is found again).
+/// Releases sent to a debrid account without playing them: it fetches each in turn, and an alert
+/// says when one is ready to play instantly. Two at a time; the rest wait. Kept on disk, and picked
+/// up again after a restart (the service keeps fetching meanwhile, and the same torrent is found
+/// again). Each goes to the first account that can fetch, unless it's already cached on another.
 @MainActor
 @Observable
 final class DebridQueue {
@@ -19,6 +20,8 @@ final class DebridQueue {
         var speed: Int64?
         var error: String?
         var addedAt = Date()
+        /// The account fetching it, chosen when it starts.
+        var service: DebridService?
     }
 
     static let maxAtOnce = 2
@@ -28,28 +31,33 @@ final class DebridQueue {
     /// Told when an item is ready to play.
     @ObservationIgnored var onReady: ((Item) -> Void)?
 
-    @ObservationIgnored private let api: @Sendable (String) -> DebridTorrents
+    @ObservationIgnored private let fetcher: @Sendable (DebridLink) -> TorrentFetcher?
     @ObservationIgnored private let sleep: @Sendable (TimeInterval) async throws -> Void
     @ObservationIgnored private let defaults: UserDefaults
-    @ObservationIgnored private var debridKey = ""
+    @ObservationIgnored private var accounts: [DebridLink] = []
     @ObservationIgnored private var tasks: [String: Task<Void, Never>] = [:]
     @ObservationIgnored private var fetches: [String: DebridFetch] = [:]
 
     var active: [Item] { items.filter { $0.status == .waiting || $0.status == .fetching } }
 
-    init(api: @escaping @Sendable (String) -> DebridTorrents = { RealDebridTorrents(key: $0) },
+    init(fetcher: @escaping @Sendable (DebridLink) -> TorrentFetcher? = { Fetchers.make($0) },
          sleep: @escaping @Sendable (TimeInterval) async throws -> Void = { try await Task.sleep(nanoseconds: UInt64($0 * 1_000_000_000)) },
          defaults: UserDefaults = .standard) {
-        self.api = api
+        self.fetcher = fetcher
         self.sleep = sleep
         self.defaults = defaults
         items = defaults.data(forKey: Self.key).flatMap { try? JSONDecoder().decode([Item].self, from: $0) } ?? []
     }
 
-    /// Starts any waiting items (after launch, or once a key is set).
-    func resume(debridKey: String) {
-        self.debridKey = debridKey.trimmingCharacters(in: .whitespacesAndNewlines)
+    /// Starts any waiting items (after launch, or once an account is set), with these accounts.
+    func resume(accounts: [DebridLink]) {
+        self.accounts = accounts.filter { $0.isSet && $0.service.canFetch }
         pump()
+    }
+
+    /// The account a release would go to: one that has it cached, else the first.
+    func account(for source: StreamSource) -> DebridLink? {
+        accounts.first { source.cachedOn.contains($0.service) } ?? accounts.first
     }
 
     /// Adds a release; the same file twice is one item.
@@ -84,7 +92,7 @@ final class DebridQueue {
     }
 
     private func pump() {
-        guard !debridKey.isEmpty else { return }
+        guard !accounts.isEmpty else { return }
         let running = items.filter { $0.status == .fetching && tasks[$0.id] != nil }.count
         let startable = items.filter { ($0.status == .waiting || $0.status == .fetching) && tasks[$0.id] == nil }
             .sorted { $0.addedAt < $1.addedAt }
@@ -93,9 +101,15 @@ final class DebridQueue {
     }
 
     private func start(_ item: Item) {
-        update(item.id) { $0.status = .fetching; $0.error = nil }
+        // An item keeps the account it started on, so a restart finds the same torrent again.
+        let account = item.service.flatMap { service in accounts.first { $0.service == service } } ?? account(for: item.source)
+        guard let account, let api = fetcher(account) else {
+            update(item.id) { $0.status = .failed; $0.error = "\(item.service?.name ?? "The debrid service") isn't set up any more." }
+            return
+        }
+        update(item.id) { $0.status = .fetching; $0.error = nil; $0.service = account.service }
         // Nobody is waiting at a screen: a slow release gets half an hour before it counts as stalled.
-        let fetch = DebridFetch(api: api(debridKey), source: item.source, episode: item.target.episode?.number,
+        let fetch = DebridFetch(fetcher: api, source: item.source, episode: item.target.episode?.number,
                                 stallAfter: 30 * 60, interval: 10, sleep: sleep)
         fetches[item.id] = fetch
         let id = item.id

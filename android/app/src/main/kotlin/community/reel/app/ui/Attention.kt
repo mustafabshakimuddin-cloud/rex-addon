@@ -31,7 +31,7 @@ class Attention(settings: AppSettings, library: Library, trakt: TraktStore, upco
 
     init {
         val list = mutableListOf<Item>()
-        if (!settings.canFindSources) list += Item("setup", "Finish setting up".tr(), "Choose a debrid service or an addon so titles can play.".tr(),
+        if (!settings.canFindSources) list += Item("setup", "Finish setting up".tr(), "Add a Stremio addon so titles can play.".tr(),
             Icons.SETUP, Theme.attention, true, Action.Setup)
         val days = settings.debridAccount?.daysLeft
         if (settings.isDebridConfigured && days != null && days <= 7) list += Item("debrid.plan",
