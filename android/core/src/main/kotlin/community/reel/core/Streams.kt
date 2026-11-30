@@ -270,9 +270,22 @@ data class StreamAddon(
     /** null for addons saved before catalogues were read: those were stream addons. */
     val providesStreams: Boolean? = null,
     val catalogs: List<AddonCatalog>? = null,
+    /** Your debrid keys go to this addon with each search (Torrentio-style addons only; off unless chosen). */
+    val useDebrid: Boolean? = null,
 ) {
     val hasStreams: Boolean get() = providesStreams ?: true
     fun supports(kind: MediaKind) = types.isEmpty() || kind.raw in types
+
+    /**
+     * Torrentio, or a copy of it, at its plain address: it reads options from the first path
+     * segment (`realdebrid=KEY|…`), so Reel can hand it your debrid key the way its configure page
+     * would. An address that already carries options was set up there, and is left as it is.
+     */
+    val takesDebridKey: Boolean
+        get() = id.contains("torrentio", ignoreCase = true) && !base.trimEnd('/').substringAfterLast('/').contains('=')
+
+    /** Whether searches send your keys: chosen, and the addon takes them. */
+    val sendsDebridKey: Boolean get() = useDebrid == true && takesDebridKey
 }
 
 class AddonException(message: String) : IOException(message) {
@@ -307,8 +320,21 @@ object Addons {
         return Cinemeta.items("${addon.base}/catalog/${catalog.type}/$id$skip.json", catalog.kind ?: MediaKind.MOVIE)
     }
 
-    suspend fun streams(addon: StreamAddon, kind: MediaKind, videoID: String): List<StreamSource> =
-        StremioStreams.fetch("${addon.base}/stream/${kind.raw}/${HTTP.idValue(videoID)}.json", addon = addon.name)
+    suspend fun streams(addon: StreamAddon, kind: MediaKind, videoID: String, account: DebridLink? = null, cachedOnly: Boolean = false): List<StreamSource> {
+        val options = account?.let { "/" + keySegment(it, cachedOnly) } ?: ""
+        return StremioStreams.fetch("${addon.base}$options/stream/${kind.raw}/${HTTP.idValue(videoID)}.json", addon = addon.name)
+    }
+
+    /**
+     * The options segment a Torrentio-style addon reads, with one account's key: `realdebrid=KEY`,
+     * plus `debridoptions=nodownloadlinks` when only ready releases are wanted. `|` is encoded, as
+     * the addon's own links do.
+     */
+    fun keySegment(account: DebridLink, cachedOnly: Boolean): String {
+        val key = account.key.trim().filter { it != '|' && it != '=' && it != '/' }
+        val parts = listOfNotNull(if (cachedOnly) "debridoptions=nodownloadlinks" else null, "${account.service.raw}=${HTTP.pathValue(key)}")
+        return parts.joinToString("%7C")
+    }
 
     internal data class Manifest(
         val id: String,
@@ -378,11 +404,17 @@ object SourceFinder {
                      checkCache: suspend (List<String>, DebridLink) -> Set<String> = DebridCache::check): List<StreamSource> = coroutineScope {
         val addons = query.addons.filter { it.enabled && it.hasStreams && it.supports(kind) }
         if (addons.isEmpty()) throw NoAddonsException()
-        val jobs = addons.map { addon ->
+        // An addon that takes your keys is asked once per account, in your order: each answer marks
+        // what that service has ready, and the merge keeps a ready copy over one that isn't.
+        val keyed = query.accounts.filter { it.isSet }
+        val asks = addons.flatMap { addon ->
+            if (addon.sendsDebridKey && keyed.isNotEmpty()) keyed.map { addon to it } else listOf(addon to null)
+        }
+        val jobs = asks.map { (addon, account) ->
             async {
                 runCatchingIO {
                     try {
-                        withTimeout(20_000) { Addons.streams(addon, kind, videoID) }
+                        withTimeout(20_000) { Addons.streams(addon, kind, videoID, account, cachedOnly = !query.includesUncached && query.rules.cachedOnly) }
                     } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
                         throw TimeoutError()
                     }

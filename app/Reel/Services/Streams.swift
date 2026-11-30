@@ -224,8 +224,8 @@ struct AddonCatalog: Codable, Hashable, Identifiable, Sendable {
     var kind: MediaKind? { MediaKind(rawValue: type) }
 }
 
-/// A Stremio addon the user added by its manifest address: its streams join Torrentio's, and its
-/// catalogues appear in Explore.
+/// A Stremio addon the user added by its manifest address: its streams are where releases come
+/// from, and its catalogues appear in Explore. Reel ships none; every source is one you add.
 struct StreamAddon: Identifiable, Codable, Hashable {
     var id: String
     var name: String
@@ -235,13 +235,28 @@ struct StreamAddon: Identifiable, Codable, Hashable {
     /// nil for addons saved before catalogues were read: those were stream addons.
     var providesStreams: Bool?
     var catalogs: [AddonCatalog]?
+    /// Your debrid keys go to this addon with each search (Torrentio-style addons only; off unless chosen).
+    var useDebrid: Bool?
 
     var hasStreams: Bool { providesStreams ?? true }
+
+    /// Torrentio, or a copy of it, at its plain address: it reads options from the first path
+    /// segment (`realdebrid=KEY|…`), so Reel can hand it your debrid key the way its configure page
+    /// would. An address that already carries options was set up there, and is left as it is.
+    var takesDebridKey: Bool {
+        var trimmed = base
+        while trimmed.hasSuffix("/") { trimmed.removeLast() }
+        let last = trimmed.split(separator: "/").last.map(String.init) ?? ""
+        return id.localizedCaseInsensitiveContains("torrentio") && !last.contains("=")
+    }
+
+    /// Whether searches send your keys: chosen, and the addon takes them.
+    var sendsDebridKey: Bool { useDebrid == true && takesDebridKey }
 
     func supports(_ kind: MediaKind) -> Bool { types.isEmpty || types.contains(kind.rawValue) }
 
     init(id: String, name: String, base: String, types: [String], enabled: Bool = true,
-         providesStreams: Bool? = nil, catalogs: [AddonCatalog]? = nil) {
+         providesStreams: Bool? = nil, catalogs: [AddonCatalog]? = nil, useDebrid: Bool? = nil) {
         self.id = id
         self.name = name
         self.base = base
@@ -249,9 +264,10 @@ struct StreamAddon: Identifiable, Codable, Hashable {
         self.enabled = enabled
         self.providesStreams = providesStreams
         self.catalogs = catalogs
+        self.useDebrid = useDebrid
     }
 
-    private enum CodingKeys: String, CodingKey { case id, name, base, types, enabled, providesStreams, catalogs }
+    private enum CodingKeys: String, CodingKey { case id, name, base, types, enabled, providesStreams, catalogs, useDebrid }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -262,6 +278,7 @@ struct StreamAddon: Identifiable, Codable, Hashable {
         enabled = (try? c.decode(Bool.self, forKey: .enabled)) ?? true
         providesStreams = try? c.decodeIfPresent(Bool.self, forKey: .providesStreams)
         catalogs = try? c.decodeIfPresent([AddonCatalog].self, forKey: .catalogs)
+        useDebrid = try? c.decodeIfPresent(Bool.self, forKey: .useDebrid)
     }
 }
 
@@ -302,10 +319,20 @@ enum Addons {
         return try await Cinemeta.items(at: url, fallbackKind: catalog.kind ?? .movie)
     }
 
-    static func streams(from addon: StreamAddon, kind: MediaKind, videoID: String) async throws -> [StreamSource] {
+    static func streams(from addon: StreamAddon, kind: MediaKind, videoID: String, account: DebridLink? = nil, cachedOnly: Bool = false) async throws -> [StreamSource] {
         let id = videoID.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed.subtracting(CharacterSet(charactersIn: "/:"))) ?? videoID
-        let url = try HTTP.url("\(addon.base)/stream/\(kind.rawValue)/\(id).json")
+        let options = account.map { "/" + keySegment($0, cachedOnly: cachedOnly) } ?? ""
+        let url = try HTTP.url("\(addon.base)\(options)/stream/\(kind.rawValue)/\(id).json")
         return try await StremioStreams.fetch(url, addon: addon.name)
+    }
+
+    /// The options segment a Torrentio-style addon reads, with one account's key: `realdebrid=KEY`,
+    /// plus `debridoptions=nodownloadlinks` when only ready releases are wanted. `|` is encoded, as
+    /// the addon's own links do.
+    static func keySegment(_ account: DebridLink, cachedOnly: Bool) -> String {
+        let key = account.key.trimmingCharacters(in: .whitespacesAndNewlines).filter { $0 != "|" && $0 != "=" && $0 != "/" }
+        let encoded = key.addingPercentEncoding(withAllowedCharacters: .alphanumerics.union(CharacterSet(charactersIn: "-._~"))) ?? key
+        return ((cachedOnly ? ["debridoptions=nodownloadlinks"] : []) + ["\(account.service.rawValue)=\(encoded)"]).joined(separator: "%7C")
     }
 
     private struct Manifest: Decodable {
@@ -397,14 +424,22 @@ enum SourceFinder {
                      checkCache: @escaping CacheCheck = { try await DebridCache.check($0, account: $1) }) async throws -> [StreamSource] {
         let addons = query.addons.filter { $0.enabled && $0.hasStreams && $0.supports(kind) }
         guard !addons.isEmpty else { throw NoAddonsError() }
+        // An addon that takes your keys is asked once per account, in your order: each answer marks
+        // what that service has ready, and the merge keeps a ready copy over one that isn't.
+        let keyed = query.accounts.filter(\.isSet)
+        let asks: [(StreamAddon, DebridLink?)] = addons.flatMap { addon -> [(StreamAddon, DebridLink?)] in
+            addon.sendsDebridKey && !keyed.isEmpty ? keyed.map { (addon, $0) } : [(addon, nil)]
+        }
+        let cachedOnly = !query.includesUncached && query.rules.cachedOnly
         var results: [Int: [StreamSource]] = [:]
         var firstError: Error?
         await withTaskGroup(of: (Int, Result<[StreamSource], Error>).self) { group in
-            for (offset, addon) in addons.enumerated() {
+            for (offset, ask) in asks.enumerated() {
+                let (addon, account) = ask
                 group.addTask {
                     do {
                         let streams = try await withTimeout(seconds: 20) {
-                            try await Addons.streams(from: addon, kind: kind, videoID: videoID)
+                            try await Addons.streams(from: addon, kind: kind, videoID: videoID, account: account, cachedOnly: cachedOnly)
                         }
                         return (offset, .success(streams))
                     } catch {

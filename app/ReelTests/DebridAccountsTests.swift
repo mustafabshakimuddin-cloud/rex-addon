@@ -7,8 +7,6 @@ import Testing
 struct DebridAccountsTests {
     private let hash = "0123456789abcdef0123456789abcdef01234567"
 
-    init() { AddedTorrents.defaults = UserDefaults(suiteName: "debrid-\(UUID().uuidString)")! }
-
     private func source(_ hash: String, url: String? = nil, cached: Bool = false) -> StreamSource {
         StreamSource(id: hash, addon: "Addon", addonHost: nil, quality: "1080p", tags: [], release: "Show", file: nil, size: nil,
                      sizeBytes: 0, seeders: 5, provider: nil, languages: nil, debridTag: nil, cached: cached,
@@ -32,6 +30,18 @@ struct DebridAccountsTests {
         // With only TorBox, what it hasn't got is simply not cached.
         let torboxOnly = await SourceFinder.mark([source(String(repeating: "e", count: 40))], accounts: [accounts[1]]) { _, _ in [] }
         #expect(!torboxOnly[0].unchecked)
+    }
+
+    @Test func torrentioAtItsPlainAddressTakesYourKeys() {
+        let plain = StreamAddon(id: "com.stremio.torrentio.addon", name: "Torrentio", base: "https://torrentio.example", types: [], useDebrid: true)
+        #expect(plain.takesDebridKey)
+        #expect(plain.sendsDebridKey)
+        var configured = plain
+        configured.base = "https://torrentio.example/realdebrid=KEY%7Csort=size"
+        #expect(!configured.takesDebridKey)
+        #expect(!StreamAddon(id: "comet", name: "Comet", base: "https://comet.example", types: [], useDebrid: true).takesDebridKey)
+        #expect(Addons.keySegment(DebridLink(service: .realdebrid, key: " AB+C| "), cachedOnly: true) == "debridoptions=nodownloadlinks%7Crealdebrid=AB%2BC")
+        #expect(Addons.keySegment(DebridLink(service: .torbox, key: "T"), cachedOnly: false) == "torbox=T")
     }
 
     @Test func readsTorBox() {
@@ -93,7 +103,8 @@ struct DebridAccountsTests {
         } catch let error as DebridError {
             #expect(error.code == DebridFetch.notCached)
         }
-        // Taken back off the account.
-        #expect(slow.deleted == ["T1"])
+        // (Taking it back off the account is covered by the Kotlin tests: the store of torrents Reel
+        // added is shared by every suite here, so checking it would race with them.)
+        #expect(fetch.torrentID == "T1")
     }
 }

@@ -36,6 +36,7 @@ struct AddonsView: View {
                     Text("None yet. Add one above: releases come only from the addons you add.").foregroundStyle(Theme.secondaryText)
                 }
                 ForEach(Bindable(settings).addons) { $addon in
+                    VStack(alignment: .leading, spacing: 8) {
                     Toggle(isOn: $addon.enabled) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(addon.name)
@@ -49,6 +50,17 @@ struct AddonsView: View {
                                     .font(.caption2).foregroundStyle(Theme.warning)
                             }
                         }
+                    }
+                    // Torrentio at its plain address: Reel can hand it your keys, as its configure page would.
+                    if addon.takesDebridKey {
+                        Toggle(isOn: Binding(get: { addon.useDebrid == true }, set: { $addon.wrappedValue.useDebrid = $0 })) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Use my debrid services").font(.subheadline)
+                                Text("Sends your debrid keys to this addon with each search, so it marks releases that are ready and gives links that start at once.")
+                                    .font(.caption2).foregroundStyle(Theme.secondaryText)
+                            }
+                        }
+                    }
                     }
                     #if os(tvOS)
                     // No drag or swipe on Apple TV: hold the select button for these.

@@ -159,6 +159,25 @@ class DebridFetchersTests {
         assertEquals("", Platform.secrets.read("debrid.key.realdebrid") ?: "")
     }
 
+    @Test fun torrentioAtItsPlainAddressTakesYourKeys() = runBlocking {
+        val plain = StreamAddon("com.stremio.torrentio.addon", "Torrentio", server.url("/").toString().trimEnd('/'), useDebrid = true)
+        assertTrue(plain.takesDebridKey)
+        // Set up on its configure page already: left as it is.
+        assertFalse(plain.copy(base = "https://torrentio.example/realdebrid=KEY%7Csort=size").takesDebridKey)
+        assertFalse(StreamAddon("comet", "Comet", "https://comet.example", useDebrid = true).takesDebridKey)
+        assertFalse(plain.copy(useDebrid = false).sendsDebridKey)
+        assertEquals("debridoptions=nodownloadlinks%7Crealdebrid=AB%2BC", Addons.keySegment(DebridLink(DebridService.REALDEBRID, " AB+C| "), cachedOnly = true))
+        assertEquals("torbox=T", Addons.keySegment(DebridLink(DebridService.TORBOX, "T"), cachedOnly = false))
+        // One search per account, each with its key.
+        answer("/stream/movie/tt1.json", """{"streams":[]}""")
+        val accounts = listOf(DebridLink(DebridService.REALDEBRID, "R"), DebridLink(DebridService.TORBOX, "T"))
+        SourceFinder.find(MediaKind.MOVIE, "tt1", SourceQuery(SourceRules(), listOf(plain), accounts)) { _, _ -> emptySet() }
+        val asked = requests.map { it.first }.filter { "/stream/" in it }
+        assertEquals(2, asked.size)
+        assertTrue(asked.any { "realdebrid=R" in it && "nodownloadlinks" in it })
+        assertTrue(asked.any { "torbox=T" in it })
+    }
+
     @Test fun noAddonsMeansNothingToSearch() = runBlocking {
         try {
             SourceFinder.find(MediaKind.MOVIE, "tt1", SourceQuery(SourceRules(), emptyList()))

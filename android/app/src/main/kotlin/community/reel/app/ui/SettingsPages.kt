@@ -282,6 +282,18 @@ fun AddonsScreen() {
                         Switch(addon.enabled, { on -> settings.addons = settings.addons.map { if (it.id == addon.id) it.copy(enabled = on) else it } },
                             colors = SwitchDefaults.colors(checkedTrackColor = Theme.accent))
                     }
+                    // Torrentio at its plain address: Reel can hand it your keys, as its configure page would.
+                    if (addon.takesDebridKey) {
+                        Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("Use my debrid services".tr(), fontSize = 14.sp)
+                                Text("Sends your debrid keys to this addon with each search, so it marks releases that are ready and gives links that start at once.".tr(),
+                                    fontSize = 11.sp, color = Theme.secondaryText)
+                            }
+                            Switch(addon.useDebrid == true, { on -> settings.addons = settings.addons.map { if (it.id == addon.id) it.copy(useDebrid = on) else it } },
+                                colors = SwitchDefaults.colors(checkedTrackColor = Theme.accent))
+                        }
+                    }
                     if (addon.base.startsWith("http://")) Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Rounded.LockOpen, null, Modifier.size(13.dp), tint = Theme.warning); Spacer(Modifier.width(4.dp))
                         Text("Not encrypted: its links, and any key in them, travel in the clear.".tr(), fontSize = 11.sp, color = Theme.warning)
