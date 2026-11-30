@@ -61,6 +61,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.gestures.BringIntoViewSpec
@@ -80,6 +81,7 @@ import community.reel.core.MediaKind
 import community.reel.core.PlaybackProgress
 import community.reel.core.PlaybackTarget
 import community.reel.core.TraktStore
+import community.reel.core.readable
 import community.reel.core.CalendarEpisode
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -93,6 +95,8 @@ class HomeModel {
     val rows = mutableStateMapOf<HomeSection, List<MediaItem>>()
     var hero by mutableStateOf<List<MediaItem>>(emptyList())
     var error by mutableStateOf<String?>(null)
+    /** Why the catalogue couldn't be read, as the network said it: a blocked host reads differently from no signal. */
+    var failure by mutableStateOf<String?>(null)
     var isLoading by mutableStateOf(false)
 
     /** The featured carousel draws on the popular rows, so those load whenever it is shown. */
@@ -105,7 +109,11 @@ class HomeModel {
         try {
             val results = coroutineScope {
                 missing.map { section ->
-                    async { section to runCatching { section.catalogue!!.let { Cinemeta.catalog(it.kind, it.catalog, it.genre) } }.getOrNull() }
+                    async {
+                        section to runCatching { section.catalogue!!.let { Cinemeta.catalog(it.kind, it.catalog, it.genre) } }
+                            .onFailure { e -> if (e !is kotlinx.coroutines.CancellationException) { failure = e.readable(); community.reel.core.AppLog.record("Catalogue", e) } }
+                            .getOrNull()
+                    }
                 }.awaitAll()
             }
             for ((section, items) in results) if (items != null) rows[section] = items
@@ -122,6 +130,7 @@ class HomeModel {
 
     suspend fun reload(sections: List<HomeSection>, trakt: TraktStore) {
         rows.clear()
+        failure = null
         hero = emptyList()
         load(sections)
         loadTrakt(sections, trakt, force = true)
@@ -190,7 +199,10 @@ fun HomeScreen() {
                     for (section in sections) item(key = section.raw) { SectionView(section, model, metrics, attention, width, height) }
                     model.error?.let { error ->
                         item {
-                            StateMessage("Offline", error, icon = Icons.Rounded.WifiOff, actionTitle = "Retry") {
+                            // "Offline" only when the phone has no connection; otherwise the catalogue itself is out of reach.
+                            val online = community.reel.app.system.Network.isOnline(LocalContext.current)
+                            val reason = model.failure?.let { "\n\n$it" } ?: ""
+                            StateMessage(if (online) "Catalogue unavailable" else "Offline", error.tr() + reason, icon = Icons.Rounded.WifiOff, actionTitle = "Retry") {
                                 scope.launch { model.reload(sections, trakt) }
                             }
                         }
