@@ -149,3 +149,62 @@ sealed class ResolveError {
 }
 
 class ResolveException(val error: ResolveError) : IOException(error.description)
+
+/** The service an addon's tag names: "RD+" and "[RD⚡]" are Real-Debrid, "TB+" TorBox, and so on. */
+fun DebridService.Companion.fromTag(tag: String?): DebridService? {
+    val letters = tag?.trim()?.takeWhile { it.isLetter() }?.uppercase() ?: return null
+    return when (letters) {
+        "RD" -> DebridService.REALDEBRID
+        "AD" -> DebridService.ALLDEBRID
+        "PM" -> DebridService.PREMIUMIZE
+        "TB" -> DebridService.TORBOX
+        "DL" -> DebridService.DEBRIDLINK
+        "ED" -> DebridService.EASYDEBRID
+        "OC" -> DebridService.OFFCLOUD
+        "PO", "PIO", "PUTIO" -> DebridService.PUTIO
+        else -> null
+    }
+}
+
+/**
+ * Which torrents each debrid service had ready, as seen on this device: a release that played at
+ * once, or that an addon marked ready and that then resolved. Real-Debrid and AllDebrid won't say
+ * what they have, so this is how a bare torrent can still show as ready there. Kept for two weeks
+ * (services drop files nobody plays), and forgotten as soon as a remembered one turns out not to be.
+ */
+object ReadyMemory {
+    private const val KEY = "debrid.ready"
+    private const val LIMIT = 3000
+    private val lifetime: java.time.Duration = java.time.Duration.ofDays(14)
+
+    @Synchronized private fun load(): MutableMap<String, Long> = Platform.defaults.string(KEY)?.let { text ->
+        runCatching { ReelJson.decodeFromString<Map<String, Long>>(text).toMutableMap() }.getOrNull()
+    } ?: mutableMapOf()
+
+    @Synchronized private fun save(map: Map<String, Long>) {
+        val kept = map.entries.sortedByDescending { it.value }.take(LIMIT).associate { it.key to it.value }
+        Platform.defaults.putString(KEY, ReelJson.encodeToString(kept))
+    }
+
+    private fun key(hash: String, service: DebridService) = "${hash.lowercase()}|${service.raw}"
+
+    @Synchronized fun note(hash: String, service: DebridService) {
+        val map = load()
+        map[key(hash, service)] = now().epochSecond
+        save(map)
+    }
+
+    @Synchronized fun forget(hash: String, service: DebridService) {
+        val map = load()
+        if (map.remove(key(hash, service)) != null) save(map)
+    }
+
+    /** Every remembered torrent and the services that had it, read once for a whole search. */
+    @Synchronized fun snapshot(): Map<String, Set<DebridService>> {
+        val oldest = now().minus(lifetime).epochSecond
+        return load().filterValues { it >= oldest }.keys.mapNotNull { entry ->
+            val (hash, raw) = entry.split('|').takeIf { it.size == 2 } ?: return@mapNotNull null
+            DebridService.of(raw)?.let { hash to it }
+        }.groupBy({ it.first }, { it.second }).mapValues { it.value.toSet() }
+    }
+}

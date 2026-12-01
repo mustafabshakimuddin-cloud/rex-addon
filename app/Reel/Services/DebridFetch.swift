@@ -299,6 +299,10 @@ final class DebridFetch: @unchecked Sendable {
             let progress: Double
             switch try await fetcher.poll(id, source: source, episode: episode) {
             case let .ready(url):
+                // Ready within moments: the service had it. Remembered for the next search.
+                if clock().timeIntervalSince(started) <= Self.instantWait, let hash = source.infoHash {
+                    ReadyMemory.note(hash, service: fetcher.service)
+                }
                 await onUpdate(.ready(url))
                 return url
             case let .failed(message):
@@ -311,6 +315,7 @@ final class DebridFetch: @unchecked Sendable {
                 progress = value
             }
             if instantOnly && clock().timeIntervalSince(started) >= Self.instantWait {
+                if let hash = source.infoHash { ReadyMemory.forget(hash, service: fetcher.service) }
                 throw DebridError(message: "\(fetcher.service.name) doesn't have this release ready.", code: Self.notCached)
             }
             if progress > lastProgress {

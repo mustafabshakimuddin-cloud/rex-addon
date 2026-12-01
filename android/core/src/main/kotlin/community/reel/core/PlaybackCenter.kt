@@ -95,6 +95,7 @@ class PlaybackCenter(val memory: SourceMemory, val downloads: DownloadStore) : O
 
     companion object {
         private const val MAX_ATTEMPTS = 3
+        private const val READY_RETRIES = 4
         private const val MAX_PREPARING = 2
 
         /**
@@ -163,9 +164,33 @@ class PlaybackCenter(val memory: SourceMemory, val downloads: DownloadStore) : O
         val key = account + "|" + source.fileKey
         val hit = resolvedCache[key]
         if (!fresh && hit != null && Duration.between(hit.second, now()) < RESOLVED_LIFETIME) return hit.first
-        val url = if (source.isBareTorrent) instant(source, fetchAccounts()) else StreamResolver.resolve(source)
+        val url = if (source.isBareTorrent) instant(source, fetchAccounts()) else resolveLink(source)
         resolvedCache[key] = url to now()
         return url
+    }
+
+    /** How long to wait between asks when a ready release is still being moved into the account. */
+    var readyRetryDelay = 2_000L
+
+    /**
+     * An addon's link, followed to the file. A release marked ready can still answer "downloading"
+     * for a moment while the service moves it into the account (Real-Debrid does, now and then):
+     * it is asked again a few times, about 8 seconds in all, before that counts.
+     */
+    private suspend fun resolveLink(source: StreamSource): String {
+        var tries = 0
+        while (true) {
+            try {
+                val url = StreamResolver.resolve(source)
+                // Remembered, so the same torrent shows as ready from an addon that can't say.
+                if (source.isCached) source.infoHash?.let { hash -> DebridService.fromTag(source.debridTag)?.let { ReadyMemory.note(hash, it) } }
+                return url
+            } catch (e: ResolveException) {
+                if (e.error != ResolveError.Downloading || !source.isCached || tries >= READY_RETRIES) throw e
+                tries++
+                delay(readyRetryDelay)
+            }
+        }
     }
 
     /** The accounts that can turn a bare torrent into a link, in your order. The app supplies them from the settings. */
@@ -471,7 +496,8 @@ class PlaybackCenter(val memory: SourceMemory, val downloads: DownloadStore) : O
                 return
             } catch (e: ResolveException) {
                 if (e.error == ResolveError.AccessDenied) throw e  // every source will fail the same way
-                memory.noteFailure(candidate, e.readable())
+                // Not ready yet isn't the release's fault: it says nothing about whether it plays.
+                if (e.error != ResolveError.Downloading) memory.noteFailure(candidate, e.readable())
                 AppLog.record("Resolve ${candidate.releaseGroup ?: candidate.addon}", e)
                 lastError = e
             } catch (e: CancellationException) {

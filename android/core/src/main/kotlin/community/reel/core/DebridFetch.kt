@@ -248,6 +248,8 @@ class DebridFetch(
         while (true) {
             val progress = when (val step = fetcher.poll(id, source, episode)) {
                 is FetchStep.Ready -> {
+                    // Ready within moments: the service had it. Remembered for the next search.
+                    if (Duration.between(started, clock()) <= INSTANT_WAIT) source.infoHash?.let { ReadyMemory.note(it, fetcher.service) }
                     onUpdate(State.Ready(step.url))
                     return step.url
                 }
@@ -256,6 +258,7 @@ class DebridFetch(
                 is FetchStep.Waiting -> { onUpdate(State.Waiting(step.status)); step.progress }
             }
             if (instantOnly && Duration.between(started, clock()) >= INSTANT_WAIT) {
+                source.infoHash?.let { ReadyMemory.forget(it, fetcher.service) }
                 throw DebridError("${fetcher.service.title} doesn't have this release ready.", NOT_CACHED)
             }
             if (progress > lastProgress) {

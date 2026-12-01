@@ -145,9 +145,33 @@ final class PlaybackCenter {
         if !fresh, let hit = resolvedCache[key], Date().timeIntervalSince(hit.at) < Self.resolvedLifetime {
             return hit.url
         }
-        let url = source.isBareTorrent ? try await instant(source, accounts: fetchAccounts()) : try await StreamResolver.resolve(source)
+        let url = source.isBareTorrent ? try await instant(source, accounts: fetchAccounts()) : try await resolveLink(source)
         resolvedCache[key] = (url, Date())
         return url
+    }
+
+    /// How long to wait between asks when a ready release is still being moved into the account.
+    @ObservationIgnored var readyRetryDelay: TimeInterval = 2
+    private static let readyRetries = 4
+
+    /// An addon's link, followed to the file. A release marked ready can still answer "downloading"
+    /// for a moment while the service moves it into the account (Real-Debrid does, now and then): it
+    /// is asked again a few times, about 8 seconds in all, before that counts.
+    private func resolveLink(_ source: StreamSource) async throws -> URL {
+        var tries = 0
+        while true {
+            do {
+                let url = try await StreamResolver.resolve(source)
+                // Remembered, so the same torrent shows as ready from an addon that can't say.
+                if source.isCached, let hash = source.infoHash, let service = DebridService(tag: source.debridTag) {
+                    ReadyMemory.note(hash, service: service)
+                }
+                return url
+            } catch ResolveError.downloading where source.isCached && tries < Self.readyRetries {
+                tries += 1
+                try await Task.sleep(nanoseconds: UInt64(readyRetryDelay * 1_000_000_000))
+            }
+        }
     }
 
     /// A bare torrent that's ready on an account: its link, without waiting for a download.
@@ -477,7 +501,8 @@ final class PlaybackCenter {
                 // No network: the source isn't at fault, and the next one won't fare better.
                 throw error
             } catch {
-                memory.noteFailure(candidate, reason: error.localizedDescription)
+                // Not ready yet isn't the release's fault: it says nothing about whether it plays.
+                if (error as? ResolveError) != .downloading { memory.noteFailure(candidate, reason: error.localizedDescription) }
                 AppLog.record("Resolve \(candidate.releaseGroup ?? candidate.addon)", error)
                 lastError = error
             }

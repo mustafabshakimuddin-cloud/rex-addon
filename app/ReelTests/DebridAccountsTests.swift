@@ -44,6 +44,40 @@ struct DebridAccountsTests {
         #expect(Addons.keySegment(DebridLink(service: .torbox, key: "T"), cachedOnly: false) == "torbox=T")
     }
 
+    @Test func cometGetsEachAccountsKey() throws {
+        let config = #"{"maxSize":0,"debridService":"torrent","debridApiKey":"","debridServices":[],"resolutions":{"r2160p":false}}"#
+        let segment = Data(config.utf8).base64EncodedString()
+        let comet = StreamAddon(id: "comet.elfhosted.com", name: "Comet", base: "https://comet.example/\(segment)", types: [], useDebrid: true)
+        #expect(comet.keyStyle == .comet)
+        // A Comet address without settings in it has nothing to swap the key into.
+        #expect(StreamAddon(id: "comet.elfhosted.com", name: "Comet", base: "https://comet.example", types: []).keyStyle == nil)
+        let keyed = Addons.keyedBase(comet, account: DebridLink(service: .realdebrid, key: " RDKEY "), cachedOnly: true)
+        let out = try #require(Addons.cometConfig(Addons.lastSegment(keyed)))
+        #expect(out["debridService"] as? String == "realdebrid")
+        #expect(out["debridApiKey"] as? String == "RDKEY")
+        #expect(((out["debridServices"] as? [[String: Any]])?.first?["service"] as? String) == "realdebrid")
+        // What was set on Comet's own page stays.
+        #expect(((out["resolutions"] as? [String: Any])?["r2160p"] as? Bool) == false)
+        #expect(!Addons.lastSegment(keyed).contains("/"))
+    }
+
+    @Test func rememberedReadyTorrentsShowAsReady() async {
+        #expect(DebridService(tag: "RD+") == .realdebrid)
+        #expect(DebridService(tag: "TB⚡") == .torbox)
+        #expect(DebridService(tag: "Comet") == nil)
+        let mine = String(repeating: "c", count: 40)
+        ReadyMemory.note(mine.uppercased(), service: .realdebrid)
+        #expect(ReadyMemory.snapshot()[mine] == [.realdebrid])
+        ReadyMemory.forget(mine, service: .realdebrid)
+        #expect(ReadyMemory.snapshot()[mine] == nil)
+        let marked = await SourceFinder.mark([source(hash), source(String(repeating: "e", count: 40))],
+                                             accounts: [DebridLink(service: .realdebrid, key: "R")],
+                                             remembered: [hash: [.realdebrid]]) { _, _ in [] }
+        #expect(marked[0].cachedOn == [.realdebrid])
+        #expect(marked[0].isCached)
+        #expect(marked[1].unchecked)
+    }
+
     @Test func readsTorBox() {
         let step = TorBoxFetcher.step(["download_state": "downloading", "progress": 0.4, "download_speed": 900_000, "seeds": 4])
         #expect(step == .downloading(percent: 40, speed: 900_000, seeders: 4))

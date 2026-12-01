@@ -276,13 +276,23 @@ data class StreamAddon(
     val hasStreams: Boolean get() = providesStreams ?: true
     fun supports(kind: MediaKind) = types.isEmpty() || kind.raw in types
 
-    /**
-     * Torrentio, or a copy of it, at its plain address: it reads options from the first path
-     * segment (`realdebrid=KEY|…`), so Reel can hand it your debrid key the way its configure page
-     * would. An address that already carries options was set up there, and is left as it is.
-     */
-    val takesDebridKey: Boolean
-        get() = id.contains("torrentio", ignoreCase = true) && !base.trimEnd('/').substringAfterLast('/').contains('=')
+    /** How Reel can hand this addon your debrid key, if it can. */
+    val keyStyle: Addons.KeyStyle?
+        get() {
+            val last = base.trimEnd('/').substringAfterLast('/')
+            return when {
+                // Torrentio, or a copy, at its plain address: options go in the first path segment
+                // (`realdebrid=KEY|…`). An address that already carries options is left as it is.
+                id.contains("torrentio", ignoreCase = true) -> if (last.contains('=')) null else Addons.KeyStyle.TORRENTIO
+                // Comet keeps its settings as base64 JSON in the path: the service and key are
+                // swapped in, everything else set on its configure page stays.
+                id.contains("comet", ignoreCase = true) || name.contains("comet", ignoreCase = true) ->
+                    if (Addons.cometConfig(last) != null) Addons.KeyStyle.COMET else null
+                else -> null
+            }
+        }
+
+    val takesDebridKey: Boolean get() = keyStyle != null
 
     /** Whether searches send your keys: chosen, and the addon takes them. */
     val sendsDebridKey: Boolean get() = useDebrid == true && takesDebridKey
@@ -320,9 +330,51 @@ object Addons {
         return Cinemeta.items("${addon.base}/catalog/${catalog.type}/$id$skip.json", catalog.kind ?: MediaKind.MOVIE)
     }
 
+    enum class KeyStyle { TORRENTIO, COMET }
+
     suspend fun streams(addon: StreamAddon, kind: MediaKind, videoID: String, account: DebridLink? = null, cachedOnly: Boolean = false): List<StreamSource> {
-        val options = account?.let { "/" + keySegment(it, cachedOnly) } ?: ""
-        return StremioStreams.fetch("${addon.base}$options/stream/${kind.raw}/${HTTP.idValue(videoID)}.json", addon = addon.name)
+        val base = account?.let { keyedBase(addon, it, cachedOnly) } ?: addon.base
+        return StremioStreams.fetch("$base/stream/${kind.raw}/${HTTP.idValue(videoID)}.json", addon = addon.name)
+    }
+
+    /** The addon's address with one account's key in it, the way its configure page would put it. */
+    fun keyedBase(addon: StreamAddon, account: DebridLink, cachedOnly: Boolean): String {
+        val base = addon.base.trimEnd('/')
+        return when (addon.keyStyle) {
+            KeyStyle.TORRENTIO -> "$base/" + keySegment(account, cachedOnly)
+            KeyStyle.COMET -> cometSegment(base.substringAfterLast('/'), account)?.let { base.substringBeforeLast('/') + "/" + it } ?: base
+            null -> base
+        }
+    }
+
+    /** Comet's settings: base64 JSON with a `debridService` field, or null when the segment isn't that. */
+    fun cometConfig(segment: String): kotlinx.serialization.json.JsonObject? {
+        if (segment.length < 8) return null
+        val text = runCatching { java.net.URLDecoder.decode(segment, "UTF-8") }.getOrDefault(segment)
+        val normal = text.replace('-', '+').replace('_', '/').let { it + "=".repeat((4 - it.length % 4) % 4) }
+        val decoded = runCatching { String(java.util.Base64.getDecoder().decode(normal), Charsets.UTF_8) }.getOrNull() ?: return null
+        return parseJson(decoded).obj()?.takeIf { "debridService" in it }
+    }
+
+    /**
+     * Comet's settings again, with this account's service and key. Newer Comet reads a list of
+     * services, which wins over the single one when set, so that list is set to this account too.
+     * Comet decodes plain base64, and the result goes in a path: a `/` in it would split the path,
+     * so the JSON is shifted by a leading space until there is none.
+     */
+    fun cometSegment(segment: String, account: DebridLink): String? {
+        val config = cometConfig(segment) ?: return null
+        val service = kotlinx.serialization.json.JsonPrimitive(account.service.raw)
+        val key = kotlinx.serialization.json.JsonPrimitive(account.key.trim())
+        val changes = mutableMapOf<String, kotlinx.serialization.json.JsonElement>("debridService" to service, "debridApiKey" to key)
+        if ("debridServices" in config) changes["debridServices"] =
+            kotlinx.serialization.json.JsonArray(listOf(kotlinx.serialization.json.JsonObject(mapOf("service" to service, "apiKey" to key))))
+        val json = kotlinx.serialization.json.JsonObject(config + changes).toString()
+        for (pad in 0..2) {
+            val encoded = java.util.Base64.getEncoder().encodeToString((" ".repeat(pad) + json).toByteArray(Charsets.UTF_8))
+            if ('/' !in encoded) return encoded
+        }
+        return null
     }
 
     /**
@@ -426,16 +478,17 @@ object SourceFinder {
         if (lists.isEmpty()) results.firstNotNullOfOrNull { it.exceptionOrNull() }?.let { throw it }
         // Releases from adult-only trackers or named as hentai never reach the list, whatever the title.
         val merged = merge(lists).filter { !ContentPolicy.isAdultRelease(it) }
-        mark(merged, query.accounts, checkCache).filter { passes(it, query.rules, query.hasDebrid) }
+        mark(merged, query.accounts, checkCache = checkCache).filter { passes(it, query.rules, query.hasDebrid) }
             .filter { !query.includesUncached || it.isCached || (it.seeders ?: 1) > 0 }
     }
 
     /**
-     * Asks TorBox and Premiumize which of the torrents they have, and marks those cached. Torrents
-     * no account can be asked about are marked unchecked when a Real-Debrid or AllDebrid account
-     * could still have them.
+     * Asks TorBox and Premiumize which of the torrents they have, and marks those cached, along
+     * with torrents Real-Debrid or AllDebrid had ready before (see [ReadyMemory]). Other torrents
+     * no account can be asked about are marked unchecked when one of those two could still have them.
      */
     suspend fun mark(sources: List<StreamSource>, accounts: List<DebridLink>,
+                     remembered: Map<String, Set<DebridService>> = ReadyMemory.snapshot(),
                      checkCache: suspend (List<String>, DebridLink) -> Set<String>): List<StreamSource> = coroutineScope {
         val set = accounts.filter { it.isSet }
         val hashes = sources.mapNotNull { it.infoHash }.distinct()
@@ -444,9 +497,13 @@ object SourceFinder {
             async { account.service to (runCatchingIO { checkCache(hashes, account) }.getOrNull() ?: emptySet()) }
         }.awaitAll()
         val blind = set.any { it.service.canFetch && !it.service.canCheckCache }
+        // Services that can't be asked: what they had ready before, as seen on this device.
+        val blindServices = set.filter { it.service.canFetch && !it.service.canCheckCache }.map { it.service }.toSet()
         sources.map { source ->
             val hash = source.infoHash ?: return@map source
-            val on = answers.filter { hash in it.second }.map { it.first }
+            val asked = answers.filter { hash in it.second }.map { it.first }
+            val seen = (remembered[hash] ?: emptySet()).filter { it in blindServices && it !in asked }
+            val on = asked + seen
             when {
                 on.isNotEmpty() -> source.copy(cachedOn = on, cached = source.cached || source.isBareTorrent)
                 source.isBareTorrent && blind -> source.copy(unchecked = true)

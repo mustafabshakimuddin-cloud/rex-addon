@@ -1143,3 +1143,16 @@ here to run them for real.
 **Tests:** Kotlin 167 (new: TorBox, AllDebrid and Premiumize fetches, cache checks, marking,
 account migration, account-versus-release errors, instant-only); Swift 79 in the Linux harness
 (new `DebridAccountsTests`), with the parsing and store tests in CI.
+
+**Follow-ups (2026-12-01).**
+- *Ready releases still being moved.* A release an addon marked ready can answer "downloading"
+  for a moment while Real-Debrid moves it into the account. Reel now asks again every 2 seconds,
+  up to 4 times, before saying so, and no longer counts that as a failure of the release.
+- *Use my debrid services* also works for **Comet**: its settings are base64 JSON in the path, so
+  the service and key (and the newer list of services) are swapped in per account, keeping the
+  rest of what was set on Comet's page. MediaFusion's settings are encrypted by its own server,
+  so it still needs setting up there.
+- *Remembering what was ready.* Torrents that played at once, or that an addon marked ready and
+  that resolved, are remembered per service for two weeks (`ReadyMemory`). A bare torrent from an
+  addon without your key then shows as ready on Real-Debrid or AllDebrid; one that turns out not to
+  be is forgotten. Tests: Kotlin 171, Swift 82.

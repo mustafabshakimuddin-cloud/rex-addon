@@ -134,6 +134,68 @@ enum ResolveError: LocalizedError, Equatable {
     }
 }
 
+extension DebridService {
+    /// The service an addon's tag names: "RD+" and "[RD⚡]" are Real-Debrid, "TB+" TorBox, and so on.
+    init?(tag: String?) {
+        guard let tag else { return nil }
+        switch String(tag.trimmingCharacters(in: .whitespaces).prefix { $0.isLetter }).uppercased() {
+        case "RD": self = .realdebrid
+        case "AD": self = .alldebrid
+        case "PM": self = .premiumize
+        case "TB": self = .torbox
+        case "DL": self = .debridlink
+        case "ED": self = .easydebrid
+        case "OC": self = .offcloud
+        case "PO", "PIO", "PUTIO": self = .putio
+        default: return nil
+        }
+    }
+}
+
+/// Which torrents each debrid service had ready, as seen on this device: a release that played at
+/// once, or that an addon marked ready and that then resolved. Real-Debrid and AllDebrid won't say
+/// what they have, so this is how a bare torrent can still show as ready there. Kept for two weeks
+/// (services drop files nobody plays), and forgotten as soon as a remembered one turns out not to be.
+enum ReadyMemory {
+    private static let key = "debrid.ready"
+    private static let limit = 3000
+    private static let lifetime: TimeInterval = 14 * 86_400
+    nonisolated(unsafe) static var defaults = UserDefaults.standard
+    private static let lock = NSLock()
+
+    private static func load() -> [String: Double] { defaults.dictionary(forKey: key) as? [String: Double] ?? [:] }
+    private static func save(_ map: [String: Double]) {
+        defaults.set(Dictionary(uniqueKeysWithValues: map.sorted { $0.value > $1.value }.prefix(limit).map { ($0.key, $0.value) }), forKey: key)
+    }
+    private static func entry(_ hash: String, _ service: DebridService) -> String { "\(hash.lowercased())|\(service.rawValue)" }
+
+    static func note(_ hash: String, service: DebridService) {
+        lock.lock(); defer { lock.unlock() }
+        var map = load()
+        map[entry(hash, service)] = Date().timeIntervalSince1970
+        save(map)
+    }
+
+    static func forget(_ hash: String, service: DebridService) {
+        lock.lock(); defer { lock.unlock() }
+        var map = load()
+        if map.removeValue(forKey: entry(hash, service)) != nil { save(map) }
+    }
+
+    /// Every remembered torrent and the services that had it, read once for a whole search.
+    static func snapshot() -> [String: Set<DebridService>] {
+        lock.lock(); defer { lock.unlock() }
+        let oldest = Date().timeIntervalSince1970 - lifetime
+        var out: [String: Set<DebridService>] = [:]
+        for (entry, at) in load() where at >= oldest {
+            let parts = entry.split(separator: "|").map(String.init)
+            guard parts.count == 2, let service = DebridService(rawValue: parts[1]) else { continue }
+            out[parts[0], default: []].insert(service)
+        }
+        return out
+    }
+}
+
 private final class RedirectStopper: NSObject, URLSessionTaskDelegate {
     static let shared = RedirectStopper()
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,

@@ -240,15 +240,21 @@ struct StreamAddon: Identifiable, Codable, Hashable {
 
     var hasStreams: Bool { providesStreams ?? true }
 
-    /// Torrentio, or a copy of it, at its plain address: it reads options from the first path
-    /// segment (`realdebrid=KEY|…`), so Reel can hand it your debrid key the way its configure page
-    /// would. An address that already carries options was set up there, and is left as it is.
-    var takesDebridKey: Bool {
-        var trimmed = base
-        while trimmed.hasSuffix("/") { trimmed.removeLast() }
-        let last = trimmed.split(separator: "/").last.map(String.init) ?? ""
-        return id.localizedCaseInsensitiveContains("torrentio") && !last.contains("=")
+    /// How Reel can hand this addon your debrid key, if it can.
+    var keyStyle: Addons.KeyStyle? {
+        let last = Addons.lastSegment(base)
+        // Torrentio, or a copy, at its plain address: options go in the first path segment
+        // (`realdebrid=KEY|…`). An address that already carries options is left as it is.
+        if id.localizedCaseInsensitiveContains("torrentio") { return last.contains("=") ? nil : .torrentio }
+        // Comet keeps its settings as base64 JSON in the path: the service and key are swapped in,
+        // everything else set on its configure page stays.
+        if id.localizedCaseInsensitiveContains("comet") || name.localizedCaseInsensitiveContains("comet") {
+            return Addons.cometConfig(last) == nil ? nil : .comet
+        }
+        return nil
     }
+
+    var takesDebridKey: Bool { keyStyle != nil }
 
     /// Whether searches send your keys: chosen, and the addon takes them.
     var sendsDebridKey: Bool { useDebrid == true && takesDebridKey }
@@ -321,9 +327,60 @@ enum Addons {
 
     static func streams(from addon: StreamAddon, kind: MediaKind, videoID: String, account: DebridLink? = nil, cachedOnly: Bool = false) async throws -> [StreamSource] {
         let id = videoID.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed.subtracting(CharacterSet(charactersIn: "/:"))) ?? videoID
-        let options = account.map { "/" + keySegment($0, cachedOnly: cachedOnly) } ?? ""
-        let url = try HTTP.url("\(addon.base)\(options)/stream/\(kind.rawValue)/\(id).json")
+        let base = account.map { keyedBase(addon, account: $0, cachedOnly: cachedOnly) } ?? addon.base
+        let url = try HTTP.url("\(base)/stream/\(kind.rawValue)/\(id).json")
         return try await StremioStreams.fetch(url, addon: addon.name)
+    }
+
+    enum KeyStyle { case torrentio, comet }
+
+    static func lastSegment(_ base: String) -> String {
+        var trimmed = base
+        while trimmed.hasSuffix("/") { trimmed.removeLast() }
+        return trimmed.split(separator: "/").last.map(String.init) ?? ""
+    }
+
+    /// The addon's address with one account's key in it, the way its configure page would put it.
+    static func keyedBase(_ addon: StreamAddon, account: DebridLink, cachedOnly: Bool) -> String {
+        var base = addon.base
+        while base.hasSuffix("/") { base.removeLast() }
+        switch addon.keyStyle {
+        case .torrentio:
+            return base + "/" + keySegment(account, cachedOnly: cachedOnly)
+        case .comet:
+            guard let slash = base.lastIndex(of: "/"), let segment = cometSegment(String(base[base.index(after: slash)...]), account: account) else { return base }
+            return String(base[..<slash]) + "/" + segment
+        case nil:
+            return base
+        }
+    }
+
+    /// Comet's settings: base64 JSON with a `debridService` field, or nil when the segment isn't that.
+    static func cometConfig(_ segment: String) -> [String: Any]? {
+        guard segment.count >= 8 else { return nil }
+        var text = (segment.removingPercentEncoding ?? segment).replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
+        text += String(repeating: "=", count: (4 - text.count % 4) % 4)
+        guard let data = Data(base64Encoded: text), let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              object["debridService"] != nil else { return nil }
+        return object
+    }
+
+    /// Comet's settings again, with this account's service and key. Newer Comet reads a list of
+    /// services, which wins over the single one when set, so that list is set to this account too.
+    /// Comet decodes plain base64, and the result goes in a path: a `/` in it would split the path,
+    /// so the JSON is shifted by a leading space until there is none.
+    static func cometSegment(_ segment: String, account: DebridLink) -> String? {
+        guard var config = cometConfig(segment) else { return nil }
+        let key = account.key.trimmingCharacters(in: .whitespacesAndNewlines)
+        config["debridService"] = account.service.rawValue
+        config["debridApiKey"] = key
+        if config["debridServices"] != nil { config["debridServices"] = [["service": account.service.rawValue, "apiKey": key]] }
+        guard let json = try? JSONSerialization.data(withJSONObject: config, options: [.sortedKeys]) else { return nil }
+        for pad in 0...2 {
+            let encoded = (Data(repeating: 0x20, count: pad) + json).base64EncodedString()
+            if !encoded.contains("/") { return encoded }
+        }
+        return nil
     }
 
     /// The options segment a Torrentio-style addon reads, with one account's key: `realdebrid=KEY`,
@@ -462,10 +519,11 @@ enum SourceFinder {
             .filter { !query.includesUncached || $0.isCached || ($0.seeders ?? 1) > 0 }
     }
 
-    /// Asks TorBox and Premiumize which of the torrents they have, and marks those cached. Torrents
-    /// no account can be asked about are marked unchecked when a Real-Debrid or AllDebrid account
-    /// could still have them.
-    static func mark(_ sources: [StreamSource], accounts: [DebridLink], checkCache: @escaping CacheCheck) async -> [StreamSource] {
+    /// Asks TorBox and Premiumize which of the torrents they have, and marks those cached, along
+    /// with torrents Real-Debrid or AllDebrid had ready before (see `ReadyMemory`). Other torrents no
+    /// account can be asked about are marked unchecked when one of those two could still have them.
+    static func mark(_ sources: [StreamSource], accounts: [DebridLink], remembered: [String: Set<DebridService>] = ReadyMemory.snapshot(),
+                     checkCache: @escaping CacheCheck) async -> [StreamSource] {
         let set = accounts.filter(\.isSet)
         let hashes = Array(Set(sources.compactMap(\.infoHash)))
         guard !set.isEmpty, !hashes.isEmpty else { return sources }
@@ -477,10 +535,14 @@ enum SourceFinder {
             for await answer in group { answers.append(answer) }
         }
         let blind = set.contains { $0.service.canFetch && !$0.service.canCheckCache }
+        // Services that can't be asked: what they had ready before, as seen on this device.
+        let blindServices = Set(set.filter { $0.service.canFetch && !$0.service.canCheckCache }.map(\.service))
         return sources.map { source in
             guard let hash = source.infoHash else { return source }
             var marked = source
-            let on = set.map(\.service).filter { service in answers.contains { $0.0 == service && $0.1.contains(hash) } }
+            let asked = set.map(\.service).filter { service in answers.contains { $0.0 == service && $0.1.contains(hash) } }
+            let seen = (remembered[hash] ?? []).filter { blindServices.contains($0) && !asked.contains($0) }
+            let on = asked + seen.sorted { $0.rawValue < $1.rawValue }
             if !on.isEmpty {
                 marked.readyOn = on
                 if source.isBareTorrent { marked.cached = true }

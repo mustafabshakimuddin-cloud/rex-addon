@@ -8,6 +8,7 @@ import mockwebserver3.RecordedRequest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -176,6 +177,70 @@ class DebridFetchersTests {
         assertEquals(2, asked.size)
         assertTrue(asked.any { "realdebrid=R" in it && "nodownloadlinks" in it })
         assertTrue(asked.any { "torbox=T" in it })
+    }
+
+    @Test fun cometGetsEachAccountsKey() {
+        val config = """{"maxSize":0,"debridService":"torrent","debridApiKey":"","debridServices":[],"resolutions":{"r2160p":false}}"""
+        val segment = java.util.Base64.getEncoder().encodeToString(config.toByteArray())
+        val comet = StreamAddon("comet.elfhosted.com", "Comet", "https://comet.example/$segment", useDebrid = true)
+        assertEquals(Addons.KeyStyle.COMET, comet.keyStyle)
+        // A Comet address without settings in it has nothing to swap the key into.
+        assertNull(StreamAddon("comet.elfhosted.com", "Comet", "https://comet.example").keyStyle)
+        val keyed = Addons.keyedBase(comet, DebridLink(DebridService.REALDEBRID, " RDKEY "), cachedOnly = true)
+        val out = Addons.cometConfig(keyed.substringAfterLast('/'))!!
+        assertEquals("realdebrid", out["debridService"].string())
+        assertEquals("RDKEY", out["debridApiKey"].string())
+        assertEquals("realdebrid", out["debridServices"].objects().single()["service"].string())
+        // What was set on Comet's own page stays.
+        assertEquals(false, out["resolutions", "r2160p"].bool())
+        assertFalse(keyed.substringAfterLast('/').contains('/'))
+    }
+
+    @Test fun rememberedReadyTorrentsShowAsReady() = runBlocking {
+        assertEquals(DebridService.REALDEBRID, DebridService.fromTag("RD+"))
+        assertEquals(DebridService.TORBOX, DebridService.fromTag("TB⚡"))
+        assertNull(DebridService.fromTag("Comet"))
+        ReadyMemory.note(hash.uppercase(), DebridService.REALDEBRID)
+        assertEquals(setOf(DebridService.REALDEBRID), ReadyMemory.snapshot()[hash])
+        val bare = StreamSource("a", "Addon", quality = "1080p", release = "A", infoHash = hash)
+        val accounts = listOf(DebridLink(DebridService.REALDEBRID, "R"))
+        val marked = SourceFinder.mark(listOf(bare, bare.copy(id = "b", infoHash = "e".repeat(40))), accounts) { _, _ -> emptySet() }
+        assertEquals(listOf(DebridService.REALDEBRID), marked[0].cachedOn)
+        assertTrue(marked[0].isCached)
+        assertTrue(marked[1].unchecked)
+        // A remembered release that turns out not to be ready is forgotten.
+        ReadyMemory.forget(hash, DebridService.REALDEBRID)
+        assertTrue(ReadyMemory.snapshot().isEmpty())
+    }
+
+    @Test fun aReadyReleaseStillBeingMovedIsAskedAgain() = runBlocking {
+        // Twice "downloading", then the file: one tap plays it.
+        answer("/resolve/realdebrid/KEY/$hash/1/Film.mkv", "", "", "")
+        val center = PlaybackCenter(SourceMemory(java.io.File(Platform.folder, "sources.json")), DownloadStore(java.io.File(Platform.folder, "dl")))
+        center.readyRetryDelay = 1
+        var asked = 0
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                asked++
+                val location = if (asked <= 2) server.url("/videos/downloading_v2.mp4").toString() else "https://download.example/Film.mkv"
+                return MockResponse.Builder().code(302).addHeader("Location", location).build()
+            }
+        }
+        val link = server.url("/resolve/realdebrid/KEY/$hash/1/Film.mkv").toString()
+        val ready = StreamSource("r", "Torrentio", addonHost = server.hostName, quality = "1080p", release = "Film", url = link, cached = true, debridTag = "RD+", infoHash = hash)
+        assertEquals("https://download.example/Film.mkv", center.resolve(ready, "acct"))
+        assertEquals(3, asked)
+        // And remembered as ready on Real-Debrid.
+        assertEquals(setOf(DebridService.REALDEBRID), ReadyMemory.snapshot()[hash])
+        // A release that wasn't marked ready says so at once.
+        asked = 0
+        try {
+            center.resolve(ready.copy(id = "u", cached = false, url = "$link?u"), "acct", fresh = true)
+            org.junit.Assert.fail("resolved")
+        } catch (e: ResolveException) {
+            assertEquals(ResolveError.Downloading, e.error)
+        }
+        assertEquals(1, asked)
     }
 
     @Test fun noAddonsMeansNothingToSearch() = runBlocking {
