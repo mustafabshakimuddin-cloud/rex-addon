@@ -109,6 +109,10 @@ final class AppSettings {
     /// Raise sources mixed quietly to a common loudness.
     var liftQuietSources: Bool { didSet { defaults.set(liftQuietSources, forKey: Keys.liftQuiet) } }
 
+    // MARK: Player on the Mac
+    /// Hand streams to IINA rather than Reel's own player window.
+    var playInIINA: Bool { didSet { defaults.set(playInIINA, forKey: Keys.playInIINA) } }
+
     // MARK: HDR on this display (Mac)
     /// Map HDR10 brighter than the display down to its peak, with the engine's BT.2390 tone map,
     /// instead of leaving it to the monitor.
@@ -212,6 +216,7 @@ final class AppSettings {
         dialogueBoostDB = defaults.object(forKey: Keys.dialogueBoost) as? Double ?? 0
         liftQuietSources = defaults.object(forKey: Keys.liftQuiet) as? Bool ?? false
         toneMapHDR = defaults.object(forKey: Keys.toneMapHDR) as? Bool ?? true
+        playInIINA = defaults.object(forKey: Keys.playInIINA) as? Bool ?? true
         displayPeakNits = defaults.object(forKey: Keys.displayPeakNits) as? Double ?? 0
         mapDolbyVision = defaults.object(forKey: Keys.mapDolbyVision) as? Bool ?? true
         minSeeders = defaults.object(forKey: Keys.minSeeders) as? Int ?? 0
@@ -380,6 +385,7 @@ final class AppSettings {
         static let autoSkipRecap = "player.autoSkipRecap"
         static let nightMode = "player.nightMode"
         static let toneMapHDR = "player.toneMapHDR"
+        static let playInIINA = "player.mac.iina"
         static let displayPeakNits = "player.displayPeakNits"
         static let mapDolbyVision = "player.mapDolbyVision"
         static let dialogueBoost = "player.dialogueBoost"

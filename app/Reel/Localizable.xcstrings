@@ -6352,6 +6352,35 @@
         }
       }
     },
+    "Get IINA": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "IINA holen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Obtener IINA"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Obtenir IINA"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "获取 IINA"
+          }
+        }
+      }
+    },
     "Get a free TMDB key": {
       "extractionState": "manual",
       "localizations": {
@@ -7044,6 +7073,35 @@
           "stringUnit": {
             "state": "translated",
             "value": "内容应如何播放？"
+          }
+        }
+      }
+    },
+    "IINA isn't installed": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "IINA ist nicht installiert"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "IINA no está instalado"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "IINA n’est pas installé"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未安装 IINA"
           }
         }
       }
@@ -11601,6 +11659,35 @@
         }
       }
     },
+    "Play in IINA": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In IINA abspielen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reproducir en IINA"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lire dans IINA"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 IINA 中播放"
+          }
+        }
+      }
+    },
     "Play next episode automatically": {
       "extractionState": "manual",
       "localizations": {
@@ -11858,6 +11945,64 @@
           "stringUnit": {
             "state": "translated",
             "value": "播放器"
+          }
+        }
+      }
+    },
+    "Player on This Mac": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Player auf diesem Mac"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reproductor en este Mac"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lecteur sur ce Mac"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本 Mac 上的播放器"
+          }
+        }
+      }
+    },
+    "Playing in Reel's player. Install IINA from iina.io, or turn off Play in IINA in Settings.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wird in Reels Player abgespielt. Installiere IINA von iina.io oder schalte „In IINA abspielen“ in den Einstellungen aus."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se reproduce en el reproductor de Reel. Instala IINA desde iina.io o desactiva Reproducir en IINA en Ajustes."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lecture dans le lecteur de Reel. Installez IINA depuis iina.io, ou désactivez Lire dans IINA dans les Réglages."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在使用 Reel 的播放器播放。请从 iina.io 安装 IINA，或在设置中关闭“在 IINA 中播放”。"
           }
         }
       }
@@ -12786,6 +12931,35 @@
           "stringUnit": {
             "state": "translated",
             "value": "推荐"
+          }
+        }
+      }
+    },
+    "Reel finds the release and its link, and IINA plays it, from where you left off. IINA doesn't tell Reel how far you got, so resume points, watched marks, Trakt scrobbling, Up Next and skipping openings work only in Reel's own player. For HDR in IINA, turn on its HDR option in IINA → Settings → Video/Audio.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reel findet das Release und seinen Link, und IINA spielt es dort weiter, wo du aufgehört hast. IINA meldet Reel nicht, wie weit du gekommen bist, daher funktionieren Fortsetzungspunkte, Gesehen-Markierungen, Trakt-Scrobbling, Als Nächstes und das Überspringen von Intros nur in Reels eigenem Player. Für HDR in IINA schalte dessen HDR-Option unter IINA → Einstellungen → Video/Audio ein."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reel encuentra la versión y su enlace, e IINA la reproduce desde donde lo dejaste. IINA no le dice a Reel hasta dónde llegaste, así que los puntos de reanudación, las marcas de visto, el registro en Trakt, A continuación y saltar las intros solo funcionan en el reproductor de Reel. Para HDR en IINA, activa su opción HDR en IINA → Ajustes → Vídeo/Audio."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reel trouve la version et son lien, et IINA la lit, là où vous vous étiez arrêté. IINA ne dit pas à Reel jusqu’où vous êtes allé : reprise, marques de visionnage, suivi Trakt, épisode suivant et saut des génériques ne marchent que dans le lecteur de Reel. Pour le HDR dans IINA, activez son option HDR dans IINA → Réglages → Vidéo/Audio."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reel 负责找到版本和链接，由 IINA 从上次停下的地方播放。IINA 不会告诉 Reel 你看到了哪里，因此继续播放位置、已看标记、Trakt 记录、接着播放下一集和跳过片头只在 Reel 自己的播放器中有效。要在 IINA 中显示 HDR，请在 IINA → 设置 → 视频/音频中打开 HDR 选项。"
           }
         }
       }

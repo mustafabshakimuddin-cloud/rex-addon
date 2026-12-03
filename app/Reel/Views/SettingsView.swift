@@ -155,6 +155,17 @@ struct SettingsView: View {
 
             #if os(macOS)
             Section {
+                Toggle("Play in IINA", isOn: Bindable(settings).playInIINA)
+                if settings.playInIINA && !IINA.isInstalled {
+                    Link(destination: IINA.download) { Label("Get IINA", systemImage: "arrow.up.right.square") }
+                }
+            } header: {
+                Text("Player on This Mac")
+            } footer: {
+                Text("Reel finds the release and its link, and IINA plays it, from where you left off. IINA doesn't tell Reel how far you got, so resume points, watched marks, Trakt scrobbling, Up Next and skipping openings work only in Reel's own player. For HDR in IINA, turn on its HDR option in IINA → Settings → Video/Audio.")
+            }
+
+            Section {
                 Toggle("Map Dolby Vision to this display", isOn: Bindable(settings).mapDolbyVision)
                 Toggle("Tone map HDR10 to this display", isOn: Bindable(settings).toneMapHDR)
                 if settings.toneMapHDR {

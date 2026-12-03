@@ -176,6 +176,22 @@ struct RootView: View {
     @Environment(UpcomingStore.self) private var upcoming
     @Environment(ProfileStore.self) private var profiles
 
+    #if os(macOS)
+    /// Settings → Player on the Mac: the stream goes to IINA, and Reel's player stays closed. IINA
+    /// starts where you left off; it doesn't report back, so resume points and watched marks
+    /// don't move. Without IINA, Reel's own player opens, once, with a word on where to get it.
+    private func handOff(_ session: PlayerSession) {
+        if IINA.open(session.url, title: session.target.displayTitle, startAt: session.startAt) {
+            playback.playerStarted(session)
+            playback.session = nil
+            playback.playerDismissed()
+        } else {
+            alerts.post("IINA isn't installed", message: "Playing in Reel's player. Install IINA from iina.io, or turn off Play in IINA in Settings.", level: .warning)
+            openWindow(id: "player")
+        }
+    }
+    #endif
+
     var body: some View {
         let attention = Attention(settings: settings, library: library, trakt: trakt, upcoming: upcoming)
         // A system TabView, not a hand-drawn bar: iOS 27 gives it Liquid Glass, and on the
@@ -236,7 +252,8 @@ struct RootView: View {
             SourcesSheet(target: target).frame(minWidth: 680, idealWidth: 760, minHeight: 620, idealHeight: 760)
         }
         .onChange(of: playback.session?.id) { _, id in
-            if id != nil { openWindow(id: "player") }
+            guard id != nil, let session = playback.session else { return }
+            if settings.playInIINA { handOff(session) } else { openWindow(id: "player") }
         }
         // What needs you, on the Dock icon.
         .onChange(of: attention.badgeCount, initial: true) { _, count in
