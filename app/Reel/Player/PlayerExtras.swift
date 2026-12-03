@@ -162,35 +162,59 @@ import AppKit
 // MARK: - Full screen on the Mac
 
 /// The player's own window, for going full screen: the window itself, not the picture's fill, and
-/// not whichever window happens to be in front.
+/// not whichever window happens to be in front. The window is looked up afresh from the player's
+/// view on every press, and its full-screen ability is set again each time, as AppKit and SwiftUI
+/// can rebuild or reset it around a full-screen change; the state shown comes from the window too.
 @MainActor
 @Observable
 final class PlayerWindowState {
-    @ObservationIgnored private weak var window: NSWindow?
+    /// A view inside the player, whose window is the player's window at that moment.
+    @ObservationIgnored private weak var anchor: NSView?
+    @ObservationIgnored private weak var observed: NSWindow?
     @ObservationIgnored nonisolated(unsafe) private var observers: [NSObjectProtocol] = []
     private(set) var isFullScreen = false
 
-    func attach(_ window: NSWindow?) {
-        guard let window, window !== self.window else { return }
-        self.window = window
-        window.collectionBehavior.insert(.fullScreenPrimary)
+    private var window: NSWindow? { anchor?.window ?? observed }
+
+    func attach(_ view: NSView) {
+        anchor = view
+        guard let window = view.window else { return }
+        prepare(window)
         isFullScreen = window.styleMask.contains(.fullScreen)
+        guard window !== observed else { return }
+        observed = window
         observers.forEach(NotificationCenter.default.removeObserver)
         observers = [NSWindow.didEnterFullScreenNotification, NSWindow.didExitFullScreenNotification].map { name in
-            NotificationCenter.default.addObserver(forName: name, object: window, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.isFullScreen = name == NSWindow.didEnterFullScreenNotification }
+            NotificationCenter.default.addObserver(forName: name, object: window, queue: .main) { [weak self] note in
+                MainActor.assumeIsolated {
+                    guard let self, let window = note.object as? NSWindow else { return }
+                    self.isFullScreen = window.styleMask.contains(.fullScreen)
+                    // After the change, the window may need telling again that it can go full screen.
+                    self.prepare(window)
+                }
             }
         }
     }
 
-    func toggle() { window?.toggleFullScreen(nil) }
+    func toggle() {
+        guard let window else { return }
+        prepare(window)
+        if !window.isKeyWindow { window.makeKeyAndOrderFront(nil) }
+        window.toggleFullScreen(nil)
+    }
+
+    private func prepare(_ window: NSWindow) {
+        window.collectionBehavior.remove(.fullScreenNone)
+        window.collectionBehavior.remove(.fullScreenAuxiliary)
+        window.collectionBehavior.insert(.fullScreenPrimary)
+    }
 
     deinit { observers.forEach(NotificationCenter.default.removeObserver) }
 }
 
-/// Hands over the window a view sits in, once it's in one.
+/// Hands over a view inside the player each time it lands in a window, so the window can be found.
 struct WindowReader: NSViewRepresentable {
-    let onWindow: (NSWindow?) -> Void
+    let onWindow: (NSView) -> Void
 
     func makeNSView(context: Context) -> NSView {
         let view = ReaderView()
@@ -201,10 +225,10 @@ struct WindowReader: NSViewRepresentable {
     func updateNSView(_ view: NSView, context: Context) {}
 
     final class ReaderView: NSView {
-        var onWindow: ((NSWindow?) -> Void)?
+        var onWindow: ((NSView) -> Void)?
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
-            onWindow?(window)
+            if window != nil { onWindow?(self) }
         }
     }
 }
