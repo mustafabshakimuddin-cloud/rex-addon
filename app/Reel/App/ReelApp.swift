@@ -415,6 +415,10 @@ struct ReelApp: App {
         Window("Player", id: "player") {
             withStores(PlayerWindow())
         }
+        // No title bar: the picture fills the window, and full screen shows only the picture.
+        // The window still moves by its background and keeps its buttons.
+        .windowStyle(.hiddenTitleBar)
+        .windowBackgroundDragBehavior(.enabled)
         .defaultSize(width: 1280, height: 720)
         .windowResizability(.contentMinSize)
         // A player left open at quit isn't reopened, empty, at the next launch.

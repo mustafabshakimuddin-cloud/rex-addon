@@ -12,8 +12,10 @@ struct PlayerWindow: View {
         ZStack {
             Color.black.ignoresSafeArea()
             if let session = playback.session {
+                // Edge to edge: the window has no title bar, and full screen leaves no strip.
                 PlayerView(session: session)
                     .id(session.id)
+                    .ignoresSafeArea()
             }
         }
         .frame(minWidth: 480, minHeight: 270)

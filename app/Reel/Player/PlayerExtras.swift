@@ -155,3 +155,57 @@ struct ScrubPreview: View {
         .allowsHitTesting(false)
     }
 }
+
+#if os(macOS)
+import AppKit
+
+// MARK: - Full screen on the Mac
+
+/// The player's own window, for going full screen: the window itself, not the picture's fill, and
+/// not whichever window happens to be in front.
+@MainActor
+@Observable
+final class PlayerWindowState {
+    @ObservationIgnored private weak var window: NSWindow?
+    @ObservationIgnored nonisolated(unsafe) private var observers: [NSObjectProtocol] = []
+    private(set) var isFullScreen = false
+
+    func attach(_ window: NSWindow?) {
+        guard let window, window !== self.window else { return }
+        self.window = window
+        window.collectionBehavior.insert(.fullScreenPrimary)
+        isFullScreen = window.styleMask.contains(.fullScreen)
+        observers.forEach(NotificationCenter.default.removeObserver)
+        observers = [NSWindow.didEnterFullScreenNotification, NSWindow.didExitFullScreenNotification].map { name in
+            NotificationCenter.default.addObserver(forName: name, object: window, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.isFullScreen = name == NSWindow.didEnterFullScreenNotification }
+            }
+        }
+    }
+
+    func toggle() { window?.toggleFullScreen(nil) }
+
+    deinit { observers.forEach(NotificationCenter.default.removeObserver) }
+}
+
+/// Hands over the window a view sits in, once it's in one.
+struct WindowReader: NSViewRepresentable {
+    let onWindow: (NSWindow?) -> Void
+
+    func makeNSView(context: Context) -> NSView {
+        let view = ReaderView()
+        view.onWindow = onWindow
+        return view
+    }
+
+    func updateNSView(_ view: NSView, context: Context) {}
+
+    final class ReaderView: NSView {
+        var onWindow: ((NSWindow?) -> Void)?
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            onWindow?(window)
+        }
+    }
+}
+#endif

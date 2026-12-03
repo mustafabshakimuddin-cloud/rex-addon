@@ -43,6 +43,10 @@ struct PlayerView: View {
     /// The fold, when an iPhone Duo stands half-open like a laptop: the picture goes above it and
     /// the controls below, instead of both bending across the crease.
     @State private var fold: CGRect?
+    #if os(macOS)
+    /// The player window, for real full screen.
+    @State private var window = PlayerWindowState()
+    #endif
 
     var body: some View {
         ZStack {
@@ -65,6 +69,7 @@ struct PlayerView: View {
         }
         .onChange(of: controlsVisible) { _, visible in if !visible { NSCursor.setHiddenUntilMouseMoves(true) } }
         .frame(minWidth: 480, minHeight: 270)
+        .background(WindowReader { window.attach($0) })
         #endif
         .preferredColorScheme(.dark)
         .animation(.easeInOut(duration: 0.22), value: controlsVisible)
@@ -497,15 +502,15 @@ struct PlayerView: View {
         } else {
             #if os(macOS)
             // As in every Mac player, a double click in the middle goes full screen and back.
-            NSApplication.shared.keyWindow?.toggleFullScreen(nil)
+            window.toggle()
             #else
             model.fillsScreen.toggle()
             #endif
         }
     }
 
-    /// A hardware keyboard: space plays and pauses, arrows skip, F fills, C turns subtitles on
-    /// and off, Esc closes. Hidden buttons, so they work without focus and show in the ⌘ overlay.
+    /// A hardware keyboard: space plays and pauses, arrows skip, F fills (full screen on the Mac),
+    /// C turns subtitles on and off, Esc closes. Hidden buttons, so they work without focus and show in the ⌘ overlay.
     private var keyboardShortcuts: some View {
         ZStack {
             Button("Play or Pause") { model.togglePlay(); scheduleHide() }.keyboardShortcut(.space, modifiers: [])
@@ -513,9 +518,18 @@ struct PlayerView: View {
             Button("Ahead 10 Seconds") { model.skip(10) }.keyboardShortcut(.rightArrow, modifiers: [])
             Button("Back 1 Minute") { model.skip(-60) }.keyboardShortcut(.leftArrow, modifiers: [.shift])
             Button("Ahead 1 Minute") { model.skip(60) }.keyboardShortcut(.rightArrow, modifiers: [.shift])
+            #if os(macOS)
+            // The Mac: F is full screen, as in other Mac players; Shift-F fills or fits the picture.
+            // Esc leaves full screen first, then closes.
+            Button("Full Screen") { window.toggle() }.keyboardShortcut("f", modifiers: [])
+            Button("Fill Screen") { model.fillsScreen.toggle() }.keyboardShortcut("f", modifiers: [.shift])
+            Button("Subtitles") { toggleSubtitles() }.keyboardShortcut("c", modifiers: [])
+            Button("Close Player") { if window.isFullScreen { window.toggle() } else { dismiss() } }.keyboardShortcut(.escape, modifiers: [])
+            #else
             Button("Fill Screen") { model.fillsScreen.toggle() }.keyboardShortcut("f", modifiers: [])
             Button("Subtitles") { toggleSubtitles() }.keyboardShortcut("c", modifiers: [])
             Button("Close Player") { dismiss() }.keyboardShortcut(.escape, modifiers: [])
+            #endif
         }
         .opacity(0)
         .frame(width: 0, height: 0)
@@ -599,6 +613,10 @@ struct PlayerView: View {
             }
             .padding(.horizontal, 20)
             .padding(.vertical, 12)
+            #if os(macOS)
+            // The window's own buttons sit over the top left when it isn't full screen.
+            .padding(.top, window.isFullScreen ? 0 : 24)
+            #endif
         }
     }
 
@@ -696,6 +714,18 @@ struct PlayerView: View {
                         .accessibilityLabel(model.sleepTimer?.title ?? "Sleep timer on")
                 }
                 Spacer(minLength: 0)
+                #if os(macOS)
+                // The window itself goes full screen; fill and fit are on Shift-F.
+                Button {
+                    window.toggle()
+                    scheduleHide()
+                } label: {
+                    Image(systemName: window.isFullScreen ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
+                        .font(.headline)
+                }
+                .buttonStyle(.glass)
+                .accessibilityLabel(window.isFullScreen ? "Exit Full Screen" : "Full Screen")
+                #else
                 Button {
                     model.fillsScreen.toggle()
                     scheduleHide()
@@ -705,6 +735,7 @@ struct PlayerView: View {
                 }
                 .buttonStyle(.glass)
                 .accessibilityLabel(model.fillsScreen ? "Fit to screen" : "Fill screen")
+                #endif
             }
         }
         .padding(16)
