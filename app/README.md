@@ -17,7 +17,7 @@ your own debrid services. "Reel" is a working name: change `AppConfig.name` and 
 **SideStore, AltStore or Feather (recommended).** Add this source, then install Reel from it:
 
 ```
-https://github.com/mustafabshakimuddin-cloud/Reel-Media-Center/releases/download/latest/source.json
+https://github.com/mustafabshakimuddin-cloud/rex-addon/releases/download/latest/source.json
 ```
 
 The store shows each new build as an update. Every push to `main` publishes one: a release
@@ -25,7 +25,7 @@ The store shows each new build as an update. Every push to `main` publishes one:
 release holding only `source.json`. Only the newest build is ever listed. `tools/make_source.py` writes the source, listing just that version.
 
 **By hand.** Download the newest build,
-<https://github.com/mustafabshakimuddin-cloud/Reel-Media-Center/releases/latest/download/Reel.ipa>, and
+<https://github.com/mustafabshakimuddin-cloud/rex-addon/releases/latest/download/Reel.ipa>, and
 install it with Sideloadly.
 
 With a free Apple ID a signature lasts 7 days; SideStore and AltStore refresh it in the background.
@@ -115,7 +115,7 @@ message instead of playing that clip.
 `ReelTV` is the same app for tvOS 26: the stores, services and screens in `Reel/` are shared, with
 tvOS branches where the platform differs (`Views/PlatformSupport.swift`), and `ReelTV/` holds what
 only Apple TV has. Every release carries `ReelTV.ipa`
-(<https://github.com/mustafabshakimuddin-cloud/Reel-Media-Center/releases/latest/download/ReelTV.ipa>);
+(<https://github.com/mustafabshakimuddin-cloud/rex-addon/releases/latest/download/ReelTV.ipa>);
 install it with Sideloadly, which signs it with your Apple ID (a free one lasts 7 days).
 
 - **Remote**: in the player, Select shows the controls, and held it plays at double speed. With
@@ -139,7 +139,7 @@ install it with Sideloadly, which signs it with your Apple ID (a free one lasts 
 
 `ReelMac` is the same app for macOS 26 on Apple silicon: the screens in `Reel/` with macOS
 branches, plus `ReelMac/`. Every release carries `Reel-macOS.zip`
-(<https://github.com/mustafabshakimuddin-cloud/Reel-Media-Center/releases/latest/download/Reel-macOS.zip>).
+(<https://github.com/mustafabshakimuddin-cloud/rex-addon/releases/latest/download/Reel-macOS.zip>).
 Unzip it and move Reel to Applications. It is signed ad hoc rather than by a developer ID, so the
 first time, right-click it and choose Open (or allow it under System Settings → Privacy &
 Security).

@@ -8,7 +8,7 @@ your debrid services, with releases from the Stremio addons you add (none are bu
 
 Download the newest build and open it on the device:
 
-<https://github.com/mustafabshakimuddin-cloud/Reel-Media-Center/releases/download/android-latest/Reel.apk>
+<https://github.com/mustafabshakimuddin-cloud/rex-addon/releases/download/android-latest/Reel.apk>
 
 Android asks once to allow installs from your browser or file manager. On **Android TV**, copy
 the APK over with a file manager app (or `adb install Reel.apk`); Reel then appears among the
