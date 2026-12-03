@@ -25,6 +25,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Error
@@ -225,6 +226,20 @@ fun SettingsScreen() {
                 PickerRow("Dialogue boost", settings.dialogueBoostDB, listOf(0.0, 3.0, 6.0, 9.0, 12.0), { if (it == 0.0) "Off".tr() else "+${it.toInt()} dB" }) { settings.dialogueBoostDB = it }
                 FormDivider()
                 ToggleRow("Lift quiet films", settings.liftQuietSources) { settings.liftQuietSources = it }
+                FormDivider()
+                // Apple's sample in Dolby Vision and HDR10: how HDR looks in the player on this screen.
+                FormRow("Play HDR test video", icon = Icons.Rounded.PlayCircle, titleColor = Theme.accent,
+                    subtitle = "Apple's sample in Dolby Vision, HDR10 and Dolby Atmos".tr(), onClick = {
+                        router.showingSettings = false
+                        stores.playback.playCloudFile(community.reel.core.HDRTest.TITLE.tr(), 0, community.reel.core.HDRTest.URL)
+                    })
+                FormDivider()
+                // The same stream in another player, to compare.
+                FormRow("Copy test video link", titleColor = Theme.accent, onClick = {
+                    context.getSystemService(android.content.ClipboardManager::class.java)
+                        ?.setPrimaryClip(android.content.ClipData.newPlainText("HDR test", community.reel.core.HDRTest.URL))
+                    stores.alerts.post("Link copied".tr(), "Open it in another player to compare.".tr())
+                })
             }
 
             FormSection("Subtitle Appearance") {

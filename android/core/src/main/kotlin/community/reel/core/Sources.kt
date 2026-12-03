@@ -208,3 +208,12 @@ object ReadyMemory {
         }.groupBy({ it.first }, { it.second }).mapValues { it.value.toSet() }
     }
 }
+
+/**
+ * Apple's public sample stream: real footage in Dolby Vision (profile 5) and HDR10, with Dolby
+ * Atmos, for checking how HDR looks in the player on this screen. Settings → Player plays it.
+ */
+object HDRTest {
+    const val URL = "https://devstreaming-cdn.apple.com/videos/streaming/examples/adv_dv_atmos/main.m3u8"
+    const val TITLE = "HDR test video"
+}

@@ -196,6 +196,13 @@ enum ReadyMemory {
     }
 }
 
+/// Apple's public sample stream: real footage in Dolby Vision (profile 5) and HDR10, with Dolby
+/// Atmos, for checking how HDR looks in the player on this screen. Settings → Player plays it.
+enum HDRTest {
+    static let url = URL(string: "https://devstreaming-cdn.apple.com/videos/streaming/examples/adv_dv_atmos/main.m3u8")!
+    static let title = "HDR test video"
+}
+
 private final class RedirectStopper: NSObject, URLSessionTaskDelegate {
     static let shared = RedirectStopper()
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,

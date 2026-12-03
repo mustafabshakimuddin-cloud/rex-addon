@@ -1,4 +1,9 @@
 import SwiftUI
+#if os(macOS)
+import AppKit
+#elseif os(iOS)
+import UIKit
+#endif
 
 struct SettingsView: View {
     @Environment(AppSettings.self) private var settings
@@ -8,6 +13,7 @@ struct SettingsView: View {
     @Environment(SourceMemory.self) private var memory
     @Environment(AlertCenter.self) private var alerts
     @Environment(AppRouter.self) private var router
+    @Environment(PlaybackCenter.self) private var playback
     @Environment(ProfileStore.self) private var profiles
     @Environment(Library.self) private var library
     @State private var confirmForget = false
@@ -147,6 +153,30 @@ struct SettingsView: View {
                     ForEach([3.0, 6.0, 9.0, 12.0], id: \.self) { Text("+\(Int($0)) dB").tag($0) }
                 }
                 Toggle("Lift quiet films", isOn: Bindable(settings).liftQuietSources)
+                // Apple's sample in Dolby Vision and HDR10: how HDR looks in the player on this screen.
+                // On the Mac it goes to the player chosen below, so Reel's and IINA's can be compared.
+                Button {
+                    router.closeSettings { playback.playCloudFile(name: HDRTest.title.localized, size: 0, url: HDRTest.url) }
+                } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Label("Play HDR test video", systemImage: "play.circle")
+                        Text("Apple's sample in Dolby Vision, HDR10 and Dolby Atmos").font(.caption).foregroundStyle(Theme.secondaryText)
+                    }
+                }
+                #if !os(tvOS)
+                // The same stream in another player (Safari, QuickTime, IINA), to compare.
+                Button {
+                    #if os(macOS)
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(HDRTest.url.absoluteString, forType: .string)
+                    #else
+                    UIPasteboard.general.string = HDRTest.url.absoluteString
+                    #endif
+                    alerts.post("Link copied", message: "Open it in another player to compare.")
+                } label: {
+                    Label("Copy test video link", systemImage: "doc.on.doc")
+                }
+                #endif
             } header: {
                 Text("Player")
             } footer: {

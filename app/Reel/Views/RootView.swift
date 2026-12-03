@@ -74,8 +74,8 @@ final class AppRouter {
 
     func didScrollToTop() { scrollToTop = nil }
 
-    /// Closes Settings, then runs `next` once it is off screen.
-    private func closeSettings(then next: @escaping () -> Void) {
+    /// Closes Settings, then runs `next` once it is off screen (a player can't open over it).
+    func closeSettings(then next: @escaping () -> Void) {
         guard showingSettings else { next(); return }
         afterSettings = next
         showingSettings = false
