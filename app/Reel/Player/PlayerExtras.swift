@@ -185,9 +185,10 @@ final class PlayerWindowState {
         observed = window
         observers.forEach(NotificationCenter.default.removeObserver)
         observers = [NSWindow.didEnterFullScreenNotification, NSWindow.didExitFullScreenNotification].map { name in
-            NotificationCenter.default.addObserver(forName: name, object: window, queue: .main) { [weak self] note in
+            NotificationCenter.default.addObserver(forName: name, object: window, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated {
-                    guard let self, let window = note.object as? NSWindow else { return }
+                    // The player's own window, read here rather than from the notification.
+                    guard let self, let window = self.window else { return }
                     self.isFullScreen = window.styleMask.contains(.fullScreen)
                     // After the change, the window may need telling again that it can go full screen.
                     self.prepare(window)
