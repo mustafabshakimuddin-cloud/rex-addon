@@ -91,11 +91,13 @@ struct ExtensionTests {
     // MARK: Script
 
     @Test func turnsModuleExportsIntoAGlobal() throws {
-        #expect(try ExtensionRunner.prepare("export default new A();").contains("globalThis.__reelExtension = new A();"))
+        let plain = try ExtensionRunner.prepare("export default new A();")
+        #expect(plain.contains("globalThis.__reelExtension = new A();"))
         let listed = try ExtensionRunner.prepare("var a = 1; class B {}; export { B as default, a };")
         #expect(listed.contains("globalThis.__reelExtension = B;"))
         #expect(!listed.contains("export"))
-        #expect(try ExtensionRunner.prepare("export const x = 1;").hasPrefix("const x = 1;"))
+        let constant = try ExtensionRunner.prepare("export const x = 1;")
+        #expect(constant.hasPrefix("const x = 1;"))
         #expect(throws: ExtensionError.self) { try ExtensionRunner.prepare("import x from './x.js';\nexport default x;") }
     }
 
@@ -195,7 +197,8 @@ struct ExtensionTests {
                                   URL(string: "https://lists.example.invalid/reel/sample.js")!: Data(Self.script.utf8)])
         let installed = try await ExtensionInstaller.install(from: Self.listURL.absoluteString, loader: { try await served.get($0) }, folder: folder)
         #expect(installed.map(\.id) == ["sample-finder"])
-        #expect(try ExtensionStore.code(for: "sample-finder", in: folder).contains("SampleFinder"))
+        let saved = try ExtensionStore.code(for: "sample-finder", in: folder)
+        #expect(saved.contains("SampleFinder"))
 
         var mine = try #require(installed.first)
         mine.enabled = false
