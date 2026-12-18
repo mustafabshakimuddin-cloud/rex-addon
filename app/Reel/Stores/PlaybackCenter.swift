@@ -128,8 +128,14 @@ final class PlaybackCenter {
         let lookup = target.sourceLookup
         let extensionQuery = query.extensions.isEmpty ? nil : ExtensionQuery.make(target)
         let services = fetchAccounts().map(\.service)
-        let partial: SourceFinder.Partial? = onUpdate.map { report in
-            { found in await report(RefusedReleases.filter(found, fetchServices: services)) }
+        var partial: SourceFinder.Partial?
+        if let report = onUpdate {
+            partial = { @Sendable (found: [StreamSource]) async -> Void in
+                await MainActor.run {
+                    let kept = RefusedReleases.filter(found, fetchServices: services)
+                    report(kept)
+                }
+            }
         }
         let found = try await SourceFinder.find(kind: lookup.kind, videoID: lookup.videoID, query: query, extensionQuery: extensionQuery, onUpdate: partial)
         sourceCache[target.videoID] = CachedSources(query: query, sources: found, at: Date())
