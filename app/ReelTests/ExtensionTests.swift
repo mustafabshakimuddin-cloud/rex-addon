@@ -1,0 +1,270 @@
+import Foundation
+import Testing
+@testable import Reel
+
+/// Source extensions, tested with a made-up extension that talks to a made-up host. Nothing here
+/// reaches the network.
+struct ExtensionTests {
+    private static let listURL = URL(string: "https://lists.example.invalid/reel/manifest.json")!
+    private static let hash = "0123456789abcdef0123456789abcdef01234567"
+
+    private static let manifest = """
+    [
+      {
+        "manifestVersion": 2, "id": "sample-finder", "name": "Sample Finder", "version": "1.2.0",
+        "description": "A test extension.", "type": "torrent", "accuracy": "high", "media": "sub",
+        "languages": ["en", "ja"], "code": "sample.js", "icon": "https://lists.example.invalid/icon.png",
+        "options": {
+          "quality": { "type": "select", "description": "Quality", "values": ["1080", "720"], "default": "1080" },
+          "strict": { "type": "boolean", "description": "Strict", "default": true },
+          "limit": { "type": "number", "description": "Limit", "default": 1 }
+        }
+      },
+      { "id": "usenet-thing", "name": "Not torrents", "version": "1", "type": "nzb", "code": "other.js" }
+    ]
+    """
+
+    /// The made-up extension: asks the made-up host, answers with one result per item.
+    private static let script = """
+    class SampleFinder {
+      async single(query, options) {
+        const url = new URL('https://search.example.invalid/api');
+        url.searchParams.set('anilist', String(query.anilistId));
+        url.searchParams.set('episode', String(query.episode));
+        url.searchParams.set('quality', options.quality);
+        const response = await query.fetch(url.toString());
+        const items = await response.json();
+        return items.map(item => ({ title: item.name, link: item.magnet, hash: item.hash, size: item.bytes, seeders: item.seeds, accuracy: 'high', type: 'best' }));
+      }
+      async batch() { return []; }
+      async movie() { return []; }
+      async test() { return true; }
+    }
+    export default new SampleFinder();
+    """
+
+    private static func folder() -> URL {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("ext-tests-\(UUID().uuidString)", isDirectory: true)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        return folder
+    }
+
+    private static func extensionItem(version: String = "1.2.0") throws -> SourceExtension {
+        let found = try ExtensionManifest.parse(Data(manifest.utf8), from: listURL)
+        var item = try #require(found.first)
+        item.version = version
+        return item
+    }
+
+    private static let query = ExtensionQuery(anilistID: 101, titles: ["Example Show"], episode: 3, methods: [.single])
+
+    // MARK: Manifest
+
+    @Test func readsOnlyTorrentExtensions() throws {
+        let found = try ExtensionManifest.parse(Data(Self.manifest.utf8), from: Self.listURL)
+        #expect(found.count == 1)
+        let item = try #require(found.first)
+        #expect(item.id == "sample-finder")
+        #expect(item.code.absoluteString == "https://lists.example.invalid/reel/sample.js")
+        #expect(item.accuracy == "high")
+        #expect(item.media == "sub")
+        #expect(item.options.map(\.key) == ["limit", "quality", "strict"])
+        #expect(item.effectiveSettings["strict"] == .flag(true))
+        #expect(item.effectiveSettings["limit"] == .number(1))
+        #expect(item.effectiveSettings["quality"] == .text("1080"))
+        #expect(item.languageFlags == "🇬🇧 🇯🇵")
+    }
+
+    @Test func refusesListsWithoutTorrentExtensions() {
+        let other = #"[{"id": "x", "name": "X", "version": "1", "type": "nzb", "code": "x.js"}]"#
+        #expect(throws: ExtensionError.noTorrentExtensions) { try ExtensionManifest.parse(Data(other.utf8), from: Self.listURL) }
+        #expect(throws: ExtensionError.notAList) { try ExtensionManifest.parse(Data("{}".utf8), from: Self.listURL) }
+        #expect(throws: ExtensionError.invalidAddress) { try ExtensionManifest.address("not a link") }
+    }
+
+    @Test func comparesVersions() {
+        #expect(ExtensionManifest.isNewer("1.10.0", than: "1.9.3"))
+        #expect(!ExtensionManifest.isNewer("1.2", than: "1.2.0"))
+        #expect(!ExtensionManifest.isNewer("1.0.0", than: "1.0.1"))
+    }
+
+    // MARK: Script
+
+    @Test func turnsModuleExportsIntoAGlobal() throws {
+        #expect(try ExtensionRunner.prepare("export default new A();").contains("globalThis.__reelExtension = new A();"))
+        let listed = try ExtensionRunner.prepare("var a = 1; class B {}; export { B as default, a };")
+        #expect(listed.contains("globalThis.__reelExtension = B;"))
+        #expect(!listed.contains("export"))
+        #expect(try ExtensionRunner.prepare("export const x = 1;").hasPrefix("const x = 1;"))
+        #expect(throws: ExtensionError.self) { try ExtensionRunner.prepare("import x from './x.js';\nexport default x;") }
+    }
+
+    @Test func readsHashesFromResults() {
+        #expect(ExtensionResults.infoHash(["hash": Self.hash.uppercased()]) == Self.hash)
+        #expect(ExtensionResults.infoHash(["link": "magnet:?xt=urn:btih:\(Self.hash)&dn=x"]) == Self.hash)
+        // The same hash in base32.
+        #expect(ExtensionResults.infoHash(["link": "magnet:?xt=urn:btih:AERUKZ4JVPG66AJDIVTYTK6N54ASGRLH&dn=x"]) == Self.hash)
+        #expect(ExtensionResults.infoHash(["link": "https://files.example.invalid/x.torrent"]) == nil)
+    }
+
+    // MARK: Running
+
+    @Test func runsTheExtensionAndGivesTorrentsForDebrid() async throws {
+        let folder = Self.folder()
+        let item = try Self.extensionItem()
+        try ExtensionStore.save(Data(Self.script.utf8), for: item.id, in: folder)
+        let seen = RequestLog()
+        let host = ExtensionHost(folder: folder, fetcher: { request in
+            await seen.add(request)
+            let body = """
+            [{"name": "Example Show - 03 [1080p].mkv", "magnet": "magnet:?xt=urn:btih:\(Self.hash)", "bytes": 1400000000, "seeds": 12}]
+            """
+            let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: ["Content-Type": "application/json"])!
+            return (Data(body.utf8), response)
+        }, records: false)
+        let sources = try await host.search(item, query: Self.query, timeout: 10)
+        let source = try #require(sources.first)
+        #expect(sources.count == 1)
+        #expect(source.infoHash == Self.hash)
+        #expect(source.isBareTorrent)
+        #expect(source.addon == "Sample Finder")
+        #expect(source.quality == "1080p")
+        #expect(source.seeders == 12)
+        let request = try #require(await seen.requests.first)
+        #expect(request.url?.host == "search.example.invalid")
+        let asked = URLComponents(url: request.url!, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        #expect(asked.contains(URLQueryItem(name: "anilist", value: "101")))
+        #expect(asked.contains(URLQueryItem(name: "episode", value: "3")))
+        #expect(asked.contains(URLQueryItem(name: "quality", value: "1080")))
+    }
+
+    @Test func stopsAnExtensionThatNeverAnswers() async throws {
+        let folder = Self.folder()
+        let item = try Self.extensionItem()
+        try ExtensionStore.save(Data("export default { single() { return new Promise(() => {}); } };".utf8), for: item.id, in: folder)
+        let host = ExtensionHost(folder: folder, fetcher: { _ in throw URLError(.notConnectedToInternet) }, records: false)
+        let started = Date()
+        await #expect(throws: ExtensionError.timedOut) { try await host.search(item, query: Self.query, timeout: 1) }
+        #expect(Date().timeIntervalSince(started) < 5)
+    }
+
+    @Test func keepsTheExtensionLockedDown() async throws {
+        let folder = Self.folder()
+        let item = try Self.extensionItem()
+        // Reports what it can see as a result title.
+        let probe = """
+        export default {
+          async single(query) {
+            let local = 'refused';
+            try { await fetch('http://127.0.0.1:8080/'); local = 'reached'; } catch (e) {}
+            const seen = [typeof __reelFetch, typeof __reelSetTimer, typeof require, typeof process, local, Object.keys(query).sort().join(',')].join('|');
+            return [{ title: seen, hash: '\(Self.hash)' }];
+          }
+        };
+        """
+        try ExtensionStore.save(Data(probe.utf8), for: item.id, in: folder)
+        let host = ExtensionHost(folder: folder, fetcher: { request in
+            Issue.record("the local address should never be asked: \(request)")
+            throw URLError(.cancelled)
+        }, records: false)
+        let sources = try await host.search(item, query: Self.query, timeout: 10)
+        let seen = try #require(sources.first?.release).components(separatedBy: "|")
+        #expect(seen[0] == "undefined")
+        #expect(seen[1] == "undefined")
+        #expect(seen[2] == "undefined")
+        #expect(seen[3] == "undefined")
+        #expect(seen[4] == "refused")
+        #expect(!seen[5].localizedCaseInsensitiveContains("key"))
+        #expect(!seen[5].localizedCaseInsensitiveContains("debrid"))
+    }
+
+    @Test func refusesTheLocalNetwork() {
+        #expect(!ExtensionNetwork.isAllowed(URL(string: "http://localhost/")!))
+        #expect(!ExtensionNetwork.isAllowed(URL(string: "http://192.168.1.20/")!))
+        #expect(!ExtensionNetwork.isAllowed(URL(string: "http://10.0.0.2/")!))
+        #expect(!ExtensionNetwork.isAllowed(URL(string: "http://[::1]/")!))
+        #expect(!ExtensionNetwork.isAllowed(URL(string: "file:///etc/hosts")!))
+        #expect(ExtensionNetwork.isAllowed(URL(string: "https://search.example.invalid/api")!))
+    }
+
+    // MARK: Installing
+
+    @Test func installsAndUpdatesKeepingYourChoices() async throws {
+        let folder = Self.folder()
+        let served = ServedFiles([Self.listURL: Data(Self.manifest.utf8),
+                                  URL(string: "https://lists.example.invalid/reel/sample.js")!: Data(Self.script.utf8)])
+        let installed = try await ExtensionInstaller.install(from: Self.listURL.absoluteString, loader: { try await served.get($0) }, folder: folder)
+        #expect(installed.map(\.id) == ["sample-finder"])
+        #expect(try ExtensionStore.code(for: "sample-finder", in: folder).contains("SampleFinder"))
+
+        var mine = try #require(installed.first)
+        mine.enabled = false
+        mine.settings["quality"] = .text("720")
+        await served.set(Self.listURL, Data(Self.manifest.replacingOccurrences(of: "\"1.2.0\"", with: "\"1.3.0\"").utf8))
+        let result = await ExtensionInstaller.update([mine], loader: { try await served.get($0) }, folder: folder)
+        #expect(result.updated == 1)
+        #expect(result.extensions.first?.version == "1.3.0")
+        #expect(result.extensions.first?.enabled == false)
+        #expect(result.extensions.first?.settings["quality"] == .text("720"))
+
+        let again = await ExtensionInstaller.update(result.extensions, loader: { try await served.get($0) }, folder: folder)
+        #expect(again.updated == 0)
+    }
+
+    // MARK: Finding sources
+
+    @Test func extensionsNeedADebridServiceThatFetches() async throws {
+        let item = try Self.extensionItem()
+        let calls = RequestLog()
+        let search: SourceFinder.ExtensionSearch = { _, _ in
+            await calls.count()
+            return [StreamSource(id: "ext:x:\(Self.hash)", addon: "Sample Finder", quality: "1080p", tags: [], release: "Example Show - 03",
+                                 sizeBytes: 1, seeders: 5, cached: false, infoHash: Self.hash)]
+        }
+        var query = SourceQuery(rules: SourceRules(cachedOnly: false), addons: [], accounts: [], includesUncached: true, extensions: [item])
+        await #expect(throws: NoAddonsError.self) {
+            try await SourceFinder.find(kind: .series, videoID: "anilist:101:3", query: query, extensionQuery: Self.query,
+                                        checkCache: { _, _ in [] }, searchExtension: search)
+        }
+        #expect(await calls.calls == 0)
+
+        query.accounts = [DebridLink(service: .realdebrid, key: "test-key")]
+        let found = try await SourceFinder.find(kind: .series, videoID: "anilist:101:3", query: query, extensionQuery: Self.query,
+                                                checkCache: { _, _ in [] }, searchExtension: search)
+        #expect(await calls.calls == 1)
+        #expect(found.map(\.infoHash) == [Self.hash])
+        #expect(found.allSatisfy(\.isBareTorrent))
+    }
+
+    @Test func asksWithAniListNumbering() {
+        let item = MediaItem(id: "anilist:101", kind: .series, name: "Example Show",
+                             anime: AnimeInfo(anilistID: 101, malID: 55, format: "TV", status: "FINISHED", episodes: 12, titleRomaji: "Example Show"))
+        let target = PlaybackTarget(item: item, episode: Episode(id: "anilist:101:3", season: 1, number: 3, title: "E3"))
+        let query = ExtensionQuery.make(target, index: nil)
+        #expect(query?.anilistID == 101)
+        #expect(query?.episode == 3)
+        #expect(query?.methods == [.single, .batch])
+        #expect(query?.jsonObject["anilistId"] as? Int == 101)
+
+        let film = MediaItem(id: "anilist:202", kind: .movie, name: "Example Film", anime: AnimeInfo(anilistID: 202, format: "MOVIE"))
+        #expect(ExtensionQuery.make(PlaybackTarget(item: film, episode: nil), index: nil)?.methods == [.movie])
+        #expect(ExtensionQuery.make(PlaybackTarget(item: MediaItem(id: "tt0000001", kind: .series, name: "Not anime"), episode: nil), index: nil) == nil)
+    }
+}
+
+private actor RequestLog {
+    var requests: [URLRequest] = []
+    var calls = 0
+    func add(_ request: URLRequest) { requests.append(request) }
+    func count() { calls += 1 }
+}
+
+private actor ServedFiles {
+    var files: [URL: Data]
+    init(_ files: [URL: Data]) { self.files = files }
+    func set(_ url: URL, _ data: Data) { files[url] = data }
+    func get(_ url: URL) throws -> Data {
+        guard let data = files[url] else { throw URLError(.fileDoesNotExist) }
+        return data
+    }
+}

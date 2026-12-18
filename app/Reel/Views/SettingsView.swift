@@ -73,6 +73,9 @@ struct SettingsView: View {
                 NavigationLink(value: SettingsPage.addons) {
                     LabeledContent("Stremio addons", value: settings.addons.isEmpty ? "None" : "\(settings.addons.filter(\.enabled).count) on")
                 }
+                NavigationLink(value: SettingsPage.extensions) {
+                    LabeledContent("Source extensions", value: settings.sourceExtensions.isEmpty ? "None" : "\(settings.enabledExtensions.count) on")
+                }
                 NavigationLink(value: SettingsPage.debrid) {
                     LabeledContent("Debrid services", value: debridSummary)
                 }
@@ -317,6 +320,7 @@ struct SettingsView: View {
             case .status: StatusView()
             case .pickRules: PickRulesView()
             case .addons: AddonsView()
+            case .extensions: ExtensionsView()
             case .debrid: DebridAccountsView()
             case .trakt: TraktSettingsView()
             case .anilist: TrackerSettingsView(tracker: .anilist)

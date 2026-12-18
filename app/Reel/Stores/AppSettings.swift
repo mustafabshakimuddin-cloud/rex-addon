@@ -72,6 +72,12 @@ final class AppSettings {
     var autoPlayBest: Bool { didSet { defaults.set(autoPlayBest, forKey: Keys.autoPlayBest) } }
     /// The Stremio addons releases come from, and whose catalogues appear in Explore.
     var addons: [StreamAddon] { didSet { defaults.set(try? JSONEncoder().encode(addons), forKey: Keys.addons) } }
+    /// Source extensions you installed. They find torrents that your debrid service fetches and plays.
+    var sourceExtensions: [SourceExtension] { didSet { defaults.set(try? JSONEncoder().encode(sourceExtensions), forKey: Keys.sourceExtensions) } }
+    /// The extension lists you added, by address.
+    var extensionRepositories: [ExtensionRepository] {
+        didSet { defaults.set(try? JSONEncoder().encode(extensionRepositories), forKey: Keys.extensionRepositories) }
+    }
     /// Resolve the likely pick on a title page and fetch its first bytes. Adds that release to the
     /// debrid account before Play is pressed, so it is off unless chosen.
     var prepareAhead: Bool { didSet { defaults.set(prepareAhead, forKey: Keys.prepareAhead) } }
@@ -200,6 +206,9 @@ final class AppSettings {
         autoPlayBest = defaults.object(forKey: Keys.autoPlayBest) as? Bool ?? false
         let savedAddons = (defaults.data(forKey: Keys.addons)).flatMap { try? JSONDecoder().decode([StreamAddon].self, from: $0) } ?? []
         addons = savedAddons
+        sourceExtensions = defaults.data(forKey: Keys.sourceExtensions).flatMap { try? JSONDecoder().decode([SourceExtension].self, from: $0) } ?? []
+        extensionRepositories = defaults.data(forKey: Keys.extensionRepositories)
+            .flatMap { try? JSONDecoder().decode([ExtensionRepository].self, from: $0) } ?? []
         prepareAhead = defaults.object(forKey: Keys.prepareAhead) as? Bool ?? false
         subtitleScale = defaults.object(forKey: Keys.subtitleScale) as? Double ?? 1
         subtitleStyle = SubtitleStyle(rawValue: defaults.string(forKey: Keys.subtitleStyle) ?? "") ?? .outline
@@ -324,7 +333,7 @@ final class AppSettings {
         if downloadMaxSizeGB > 0 { rules.maxSizeGB = rules.maxSizeGB > 0 ? min(rules.maxSizeGB, downloadMaxSizeGB) : downloadMaxSizeGB }
         // A download needs a file that's ready now.
         rules.cachedOnly = true
-        return SourceQuery(rules: rules, addons: addons, accounts: usableAccounts)
+        return SourceQuery(rules: rules, addons: addons, accounts: usableAccounts, extensions: enabledExtensions)
     }
 
     /// Accounts with a key.
@@ -332,10 +341,12 @@ final class AppSettings {
 
     var isDebridConfigured: Bool { !usableAccounts.isEmpty }
 
-    /// Releases come from addons: with none on, nothing can be found.
-    var canFindSources: Bool { addons.contains { $0.enabled && $0.hasStreams } }
+    /// Releases come from addons, and from source extensions when a debrid service can fetch what they find.
+    var canFindSources: Bool { addons.contains { $0.enabled && $0.hasStreams } || (!fetchAccounts.isEmpty && !enabledExtensions.isEmpty) }
 
-    var sourceQuery: SourceQuery { SourceQuery(rules: rules, addons: addons, accounts: usableAccounts) }
+    var sourceQuery: SourceQuery { SourceQuery(rules: rules, addons: addons, accounts: usableAccounts, extensions: enabledExtensions) }
+
+    var enabledExtensions: [SourceExtension] { sourceExtensions.filter(\.enabled) }
 
     /// Identifies the accounts in use, so a link resolved through one set is never reused with another.
     var accountFingerprint: String {
@@ -356,6 +367,8 @@ final class AppSettings {
         static let autoplaySubtitles = "player.autoplaySubtitles"
         static let autoPlayBest = "playback.autoPlayBest"
         static let addons = "sources.addons"
+        static let sourceExtensions = "sources.extensions"
+        static let extensionRepositories = "sources.extensionLists"
         static let prepareAhead = "playback.prepareAhead"
         static let subtitleScale = "subtitles.scale"
         static let subtitleStyle = "subtitles.style"

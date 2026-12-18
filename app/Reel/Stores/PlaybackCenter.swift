@@ -123,7 +123,8 @@ final class PlaybackCenter {
     func sources(for target: PlaybackTarget, query: SourceQuery, refresh: Bool = false) async throws -> [StreamSource] {
         if !refresh, let cached = cachedSources(for: target, query: query) { return cached }
         let lookup = target.sourceLookup
-        let found = try await SourceFinder.find(kind: lookup.kind, videoID: lookup.videoID, query: query)
+        let extensionQuery = query.extensions.isEmpty ? nil : ExtensionQuery.make(target)
+        let found = try await SourceFinder.find(kind: lookup.kind, videoID: lookup.videoID, query: query, extensionQuery: extensionQuery)
         sourceCache[target.videoID] = CachedSources(query: query, sources: found, at: Date())
         if sourceCache.count > 40, let oldest = sourceCache.min(by: { $0.value.at < $1.value.at })?.key {
             sourceCache[oldest] = nil

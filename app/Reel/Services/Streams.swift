@@ -463,8 +463,12 @@ struct SourceQuery: Sendable, Equatable {
     var accounts: [DebridLink] = []
     /// Releases no service has cached are listed too, to be fetched; those no one shares are left out.
     var includesUncached = false
+    /// Source extensions that are on. They are only asked when an account can fetch what they find.
+    var extensions: [SourceExtension] = []
 
     var hasDebrid: Bool { accounts.contains { $0.isSet } }
+    /// Extensions find torrents only, so they need a debrid service that can fetch one.
+    var canUseExtensions: Bool { accounts.contains { $0.isSet && $0.service.canFetch } }
 }
 
 struct NoAddonsError: LocalizedError {
@@ -473,14 +477,19 @@ struct NoAddonsError: LocalizedError {
 
 enum SourceFinder {
     typealias CacheCheck = @Sendable ([String], DebridLink) async throws -> Set<String>
+    typealias ExtensionSearch = @Sendable (SourceExtension, ExtensionQuery) async throws -> [StreamSource]
 
     /// Every enabled addon at once, merged. One addon failing or timing out never hides the
     /// others' results; only when every one of them fails is that an error. Bare torrents are then
     /// checked against the debrid accounts that can say what they have cached.
-    static func find(kind: MediaKind, videoID: String, query: SourceQuery,
-                     checkCache: @escaping CacheCheck = { try await DebridCache.check($0, account: $1) }) async throws -> [StreamSource] {
+    /// Source extensions are asked alongside, when the title is anime they can search for and an
+    /// account can fetch what they find: they only ever answer with torrents for debrid to fetch.
+    static func find(kind: MediaKind, videoID: String, query: SourceQuery, extensionQuery: ExtensionQuery? = nil,
+                     checkCache: @escaping CacheCheck = { try await DebridCache.check($0, account: $1) },
+                     searchExtension: @escaping ExtensionSearch = { try await ExtensionHost.shared.search($0, query: $1) }) async throws -> [StreamSource] {
         let addons = query.addons.filter { $0.enabled && $0.hasStreams && $0.supports(kind) }
-        guard !addons.isEmpty else { throw NoAddonsError() }
+        let extensions = extensionQuery != nil && query.canUseExtensions ? query.extensions.filter(\.enabled) : []
+        guard !addons.isEmpty || !extensions.isEmpty else { throw NoAddonsError() }
         // An addon that takes your keys is asked once per account, in your order: each answer marks
         // what that service has ready, and the merge keeps a ready copy over one that isn't.
         let keyed = query.accounts.filter(\.isSet)
@@ -501,6 +510,19 @@ enum SourceFinder {
                         return (offset, .success(streams))
                     } catch {
                         return (offset, .failure(error))
+                    }
+                }
+            }
+            if let extensionQuery {
+                let first = asks.count
+                for (offset, item) in extensions.enumerated() {
+                    group.addTask {
+                        do {
+                            let streams = try await withTimeout(seconds: 25) { try await searchExtension(item, extensionQuery) }
+                            return (first + offset, .success(streams))
+                        } catch {
+                            return (first + offset, .failure(error))
+                        }
                     }
                 }
             }
