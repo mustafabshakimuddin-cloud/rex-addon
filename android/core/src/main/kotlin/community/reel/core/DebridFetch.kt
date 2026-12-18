@@ -43,6 +43,14 @@ class DebridError(message: String, val code: Int? = null) : IOException(message)
      */
     val isAccountProblem: Boolean
         get() = code in setOf(401, 403, 429, 8, 9, 21, 34, 36) || message?.contains("limit", ignoreCase = true) == true
+
+    /**
+     * Real-Debrid's "infringing file": the release was taken down after a copyright claim, and the
+     * service won't serve it on any account. Nothing to retry; the next release is tried.
+     */
+    val isRefusedFile: Boolean get() = code == REFUSED_CODE || message?.contains("infring", ignoreCase = true) == true
+
+    companion object { const val REFUSED_CODE = 35 }
 }
 
 class RealDebridTorrents(private val key: String) : DebridTorrents {
@@ -74,8 +82,11 @@ class RealDebridTorrents(private val key: String) : DebridTorrents {
         if (!answer.ok) {
             val json = parseJson(answer.body)
             val message = json["error"].string()?.replace('_', ' ') ?: "Real-Debrid answered ${answer.status}."
-            throw DebridError(if (answer.status == 401 || answer.status == 403) "Real-Debrid refused the API key ($message)." else "Real-Debrid: $message",
-                json["error_code"].int())
+            val code = json["error_code"].int()
+            if (code == DebridError.REFUSED_CODE || message.contains("infring", ignoreCase = true)) {
+                throw DebridError("Real-Debrid won't serve this release: it was taken down after a copyright claim.", DebridError.REFUSED_CODE)
+            }
+            throw DebridError(if (answer.status == 401 || answer.status == 403) "Real-Debrid refused the API key ($message)." else "Real-Debrid: $message", code)
         }
         return answer
     }

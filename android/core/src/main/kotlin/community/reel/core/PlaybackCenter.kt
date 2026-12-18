@@ -86,7 +86,7 @@ class PlaybackCenter(val memory: SourceMemory, val downloads: DownloadStore) : O
 
     private var work: Job? = null
     private val prefetchJobs = mutableMapOf<String, Job>()
-    private data class CachedSources(val query: SourceQuery, val sources: List<StreamSource>, val at: Instant)
+    private data class CachedSources(val query: SourceQuery, var sources: List<StreamSource>, val at: Instant)
     private val sourceCache = mutableMapOf<String, CachedSources>()
     private val resolvedCache = mutableMapOf<String, Pair<String, Instant>>()
     /** Run once the player has finished closing, instead of guessing how long that takes. */
@@ -131,6 +131,10 @@ class PlaybackCenter(val memory: SourceMemory, val downloads: DownloadStore) : O
 
         /** Whether this play should wait for releases to download, or only take ones ready now. */
         fun fetchesUncached(query: SourceQuery) = !query.rules.cachedOnly
+
+        /** A debrid service won't serve the release because it was taken down after a copyright claim. */
+        fun isRefusal(e: Throwable): Boolean =
+            (e is DebridError && e.isRefusedFile) || (e is ResolveException && e.error == ResolveError.Infringement)
         private val SOURCE_LIFETIME = Duration.ofMinutes(10)
         private val RESOLVED_LIFETIME = Duration.ofMinutes(30)
     }
@@ -140,12 +144,20 @@ class PlaybackCenter(val memory: SourceMemory, val downloads: DownloadStore) : O
 
     // Sources
 
-    /** Every source for a title, from a ten-minute cache when the same search ran recently. */
-    suspend fun sources(target: PlaybackTarget, query: SourceQuery, refresh: Boolean = false): List<StreamSource> {
+    /**
+     * Every source for a title, from a ten-minute cache when the same search ran recently. With
+     * [onUpdate], the list so far is passed on as each addon or extension answers. Releases every
+     * service that could play them has refused are left out.
+     */
+    suspend fun sources(target: PlaybackTarget, query: SourceQuery, refresh: Boolean = false,
+                        onUpdate: (suspend (List<StreamSource>) -> Unit)? = null): List<StreamSource> {
         if (!refresh) cachedSources(target, query)?.let { return it }
         val lookup = target.sourceLookup
         val extensionQuery = if (query.extensions.isEmpty()) null else ExtensionQuery.make(target)
-        val found = SourceFinder.find(lookup.kind, lookup.videoID, query, extensionQuery)
+        val partial: (suspend (List<StreamSource>) -> Unit)? = onUpdate?.let { report ->
+            { list -> report(withoutRefused(list)) }
+        }
+        val found = withoutRefused(SourceFinder.find(lookup.kind, lookup.videoID, query, extensionQuery, onUpdate = partial))
         sourceCache[target.videoID] = CachedSources(query, found, now())
         if (sourceCache.size > 40) sourceCache.minByOrNull { it.value.at }?.key?.let { sourceCache.remove(it) }
         return found
@@ -154,7 +166,24 @@ class PlaybackCenter(val memory: SourceMemory, val downloads: DownloadStore) : O
     fun cachedSources(target: PlaybackTarget, query: SourceQuery): List<StreamSource>? {
         val cached = sourceCache[target.videoID] ?: return null
         if (cached.query != query || Duration.between(cached.at, now()) >= SOURCE_LIFETIME) return null
-        return cached.sources
+        return withoutRefused(cached.sources)
+    }
+
+    private fun withoutRefused(list: List<StreamSource>) = RefusedReleases.filter(list, fetchAccounts().map { it.service })
+
+    /** A debrid service refused this release over a copyright claim: it isn't offered on that service again. */
+    private fun noteRefused(source: StreamSource, service: DebridService?) {
+        val hash = source.infoHash ?: return
+        service ?: return
+        RefusedReleases.note(hash, service)
+        refusedHere()
+    }
+
+    /** Takes refused releases out of the lists already found, so the source list doesn't offer them again. */
+    private fun refusedHere() {
+        val refused = RefusedReleases.snapshot()
+        val services = fetchAccounts().map { it.service }
+        sourceCache.values.forEach { it.sources = RefusedReleases.filter(it.sources, services, refused) }
     }
 
     /**
@@ -187,6 +216,7 @@ class PlaybackCenter(val memory: SourceMemory, val downloads: DownloadStore) : O
                 if (source.isCached) source.infoHash?.let { hash -> DebridService.fromTag(source.debridTag)?.let { ReadyMemory.note(hash, it) } }
                 return url
             } catch (e: ResolveException) {
+                if (e.error == ResolveError.Infringement) noteRefused(source, DebridService.fromTag(source.debridTag))
                 if (e.error != ResolveError.Downloading || !source.isCached || tries >= READY_RETRIES) throw e
                 tries++
                 delay(readyRetryDelay)
@@ -208,6 +238,7 @@ class PlaybackCenter(val memory: SourceMemory, val downloads: DownloadStore) : O
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                if (isRefusal(e)) noteRefused(source, account.service)
                 last = e
             }
         }
@@ -351,20 +382,32 @@ class PlaybackCenter(val memory: SourceMemory, val downloads: DownloadStore) : O
         val accountsFor = { candidate: StreamSource -> accountsFor(candidate, settings) }
         val waitForDownloads = fetchesUncached(query)
         work = scope.launch {
-            try {
-                val candidates = if (source != null) listOf(source) else {
-                    val all = sources(target, query)
-                    SourceRanker.rank(all, memory, preferGroup, preferences, preferPack).ifEmpty { throw NoSourcesException(any = all.isNotEmpty()) }
-                }
+            suspend fun start(candidates: List<StreamSource>, picked: Boolean, notice: String? = null) {
                 val first = candidates.first()
                 if (fetchable(first)) {
                     // A torrent for a debrid account: Reel adds it and plays it when ready, with its own
                     // waiting screen when it has to download first.
                     setPreparing(null)
-                    fetch(target, candidates.filter(fetchable).take(if (source == null) MAX_ATTEMPTS else 1), startAt, accountsFor,
-                        instantOnly = !waitForDownloads && source == null)
+                    fetch(target, candidates.filter(fetchable).take(if (!picked) MAX_ATTEMPTS else 1), startAt, accountsFor,
+                        instantOnly = !waitForDownloads && !picked, firstNotice = notice)
                 } else {
-                    open(target, candidates.filterNot(fetchable), startAt, account, if (source == null) MAX_ATTEMPTS else 1, keepAlternates = source == null)
+                    if (notice != null) setNotice(notice)
+                    open(target, candidates.filterNot(fetchable), startAt, account, if (!picked) MAX_ATTEMPTS else 1, keepAlternates = !picked)
+                }
+            }
+            try {
+                val candidates = if (source != null) listOf(source) else {
+                    val all = sources(target, query)
+                    SourceRanker.rank(all, memory, preferGroup, preferences, preferPack).ifEmpty { throw NoSourcesException(any = all.isNotEmpty()) }
+                }
+                try {
+                    start(candidates, picked = source != null)
+                } catch (e: Exception) {
+                    // The release you picked was refused over a copyright claim: go on to the best of the rest.
+                    if (source == null || e is CancellationException || !isRefusal(e)) throw e
+                    val rest = SourceRanker.rank(sources(target, query), memory, preferGroup, preferences, preferPack)
+                        .filter { it.id != source.id }.ifEmpty { throw e }
+                    start(rest, picked = false, notice = "%s Trying the next release.".format(e.readable()))
                 }
             } catch (e: CancellationException) {
                 setPreparing(null)
@@ -385,8 +428,9 @@ class PlaybackCenter(val memory: SourceMemory, val downloads: DownloadStore) : O
      * releases an account has ready play; the rest are passed over.
      */
     private suspend fun fetch(target: PlaybackTarget, candidates: List<StreamSource>, startAt: Double?,
-                              accountsFor: (StreamSource) -> List<DebridLink>, instantOnly: Boolean = false) {
-        var notice: String? = null
+                              accountsFor: (StreamSource) -> List<DebridLink>, instantOnly: Boolean = false,
+                              firstNotice: String? = null) {
+        var notice: String? = firstNotice
         var lastError: Throwable? = null
         val refused = mutableSetOf<DebridService>()
         for (candidate in candidates) {
@@ -409,6 +453,15 @@ class PlaybackCenter(val memory: SourceMemory, val downloads: DownloadStore) : O
                     if (HTTP.isOffline(e)) { fetching = null; throw e }
                     lastError = e
                     AppLog.record("Fetch ${candidate.releaseGroup ?: candidate.addon} on ${account.service.title}", e)
+                    if (isRefusal(e)) {
+                        // Taken down after a copyright claim: Reel doesn't try to get round it. The
+                        // release isn't offered on this service again; another service may still have it.
+                        noteRefused(candidate, account.service)
+                        val next = accountsFor(candidate).firstOrNull { it.service !in refused && it.service != account.service && it != account }
+                        notice = "%s Trying %s.".format(e.readable(), next?.service?.title ?: "the next release")
+                        if (next != null) continue
+                        break
+                    }
                     if (e is DebridError && e.isAccountProblem) {
                         // The account, not the release: try the same release on the next account.
                         refused += account.service

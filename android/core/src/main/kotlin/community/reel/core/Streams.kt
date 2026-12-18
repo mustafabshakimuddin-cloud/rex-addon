@@ -1,5 +1,8 @@
 package community.reel.core
 
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -461,6 +464,7 @@ object SourceFinder {
      * account can fetch what they find: they only ever answer with torrents for debrid to fetch.
      */
     suspend fun find(kind: MediaKind, videoID: String, query: SourceQuery, extensionQuery: ExtensionQuery? = null,
+                     onUpdate: (suspend (List<StreamSource>) -> Unit)? = null,
                      searchExtension: suspend (SourceExtension, ExtensionQuery) -> List<StreamSource> = { item, q -> ExtensionHost.shared.search(item, q) },
                      checkCache: suspend (List<String>, DebridLink) -> Set<String> = DebridCache::check): List<StreamSource> = coroutineScope {
         val addons = query.addons.filter { it.enabled && it.hasStreams && it.supports(kind) }
@@ -486,17 +490,64 @@ object SourceFinder {
         val extensionJobs = if (extensionQuery == null) emptyList() else extensions.map { item ->
             async {
                 runCatchingIO {
-                    withTimeoutOrNull(25_000) { searchExtension(item, extensionQuery) } ?: throw ExtensionException.TimedOut()
+                    withTimeoutOrNull(EXTENSION_TIME_LIMIT) { searchExtension(item, extensionQuery) } ?: throw ExtensionException.TimedOut()
                 }
             }
         }
-        val results = jobs.awaitAll() + extensionJobs.awaitAll()
+        // The same torrent is asked about once per account, however many times the list is put together.
+        val answers = CacheAnswers(checkCache)
+        suspend fun finish(lists: List<List<StreamSource>>): List<StreamSource> {
+            // Releases from adult-only trackers or named as hentai never reach the list, whatever the title.
+            val merged = merge(lists).filter { !ContentPolicy.isAdultRelease(it) }
+            return mark(merged, query.accounts, checkCache = answers::check).filter { passes(it, query.rules, query.hasDebrid) }
+                .filter { !query.includesUncached || it.isCached || (it.seeders ?: 1) > 0 }
+        }
+        val all = jobs + extensionJobs
+        if (onUpdate != null && all.size > 1) {
+            // The list so far goes out as each addon or extension answers, so a slow one holds nothing up.
+            val lock = Mutex()
+            val got = mutableListOf<List<StreamSource>>()
+            var answered = 0
+            all.forEach { job ->
+                launch {
+                    val list = job.await().getOrNull()
+                    lock.withLock {
+                        answered++
+                        if (!list.isNullOrEmpty()) {
+                            got += list
+                            if (answered < all.size) onUpdate(finish(got.toList()))
+                        }
+                    }
+                }
+            }
+        }
+        val results = all.awaitAll()
         val lists = results.mapNotNull { it.getOrNull() }
         if (lists.isEmpty()) results.firstNotNullOfOrNull { it.exceptionOrNull() }?.let { throw it }
-        // Releases from adult-only trackers or named as hentai never reach the list, whatever the title.
-        val merged = merge(lists).filter { !ContentPolicy.isAdultRelease(it) }
-        mark(merged, query.accounts, checkCache = checkCache).filter { passes(it, query.rules, query.hasDebrid) }
-            .filter { !query.includesUncached || it.isCached || (it.seeders ?: 1) > 0 }
+        finish(lists)
+    }
+
+    /** How long one extension may take before the list goes on without it. */
+    const val EXTENSION_TIME_LIMIT = 12_000L
+
+    /** Each account's answers about torrents, so the list can be put together again without asking twice. */
+    private class CacheAnswers(private val ask: suspend (List<String>, DebridLink) -> Set<String>) {
+        private val lock = Mutex()
+        private val asked = mutableMapOf<String, MutableSet<String>>()
+        private val found = mutableMapOf<String, MutableSet<String>>()
+
+        suspend fun check(hashes: List<String>, account: DebridLink): Set<String> {
+            val key = account.fingerprint
+            val fresh = lock.withLock { hashes.filter { it !in asked[key].orEmpty() } }
+            if (fresh.isNotEmpty()) {
+                val got = ask(fresh, account)
+                lock.withLock {
+                    asked.getOrPut(key) { mutableSetOf() } += fresh
+                    found.getOrPut(key) { mutableSetOf() } += got
+                }
+            }
+            return lock.withLock { hashes.filter { it in found[key].orEmpty() }.toSet() }
+        }
     }
 
     /**

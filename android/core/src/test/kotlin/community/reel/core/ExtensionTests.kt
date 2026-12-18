@@ -260,12 +260,12 @@ class ExtensionTests {
                                 sizeBytes = 1.0, seeders = 5, cached = false, infoHash = hash))
         }
         val withoutDebrid = SourceQuery(SourceRules(cachedOnly = false), emptyList(), emptyList(), includesUncached = true, extensions = listOf(item))
-        val error = thrown { SourceFinder.find(MediaKind.SERIES, "anilist:101:3", withoutDebrid, query, search) { _, _ -> emptySet() } }
+        val error = thrown { SourceFinder.find(MediaKind.SERIES, "anilist:101:3", withoutDebrid, query, searchExtension = search) { _, _ -> emptySet() } }
         assertTrue(error is NoAddonsException)
         assertEquals(0, calls)
 
         val withDebrid = withoutDebrid.copy(accounts = listOf(DebridLink(DebridService.REALDEBRID, "test-key")))
-        val found = SourceFinder.find(MediaKind.SERIES, "anilist:101:3", withDebrid, query, search) { _, _ -> emptySet() }
+        val found = SourceFinder.find(MediaKind.SERIES, "anilist:101:3", withDebrid, query, searchExtension = search) { _, _ -> emptySet() }
         assertEquals(1, calls)
         assertEquals(listOf(hash), found.map { it.infoHash })
         assertTrue(found.all { it.isBareTorrent })
@@ -284,5 +284,41 @@ class ExtensionTests {
         val film = MediaItem(id = "anilist:202", kind = MediaKind.MOVIE, name = "Example Film", anime = AnimeInfo(anilistID = 202, format = "MOVIE"))
         assertEquals(listOf("movie"), ExtensionQuery.make(PlaybackTarget(film, null), index = null)?.methods)
         assertNull(ExtensionQuery.make(PlaybackTarget(MediaItem(id = "tt0000001", kind = MediaKind.SERIES, name = "Not anime"), null), index = null))
+    }
+
+    @Test fun listShowsEachExtensionAsItAnswers() = runBlocking {
+        val fast = extensionItem()
+        val slow = fast.copy(id = "slow-finder", name = "Slow Finder")
+        val other = "fedcba9876543210fedcba9876543210fedcba98"
+        val search: suspend (SourceExtension, ExtensionQuery) -> List<StreamSource> = { item, _ ->
+            val found = if (item.id == slow.id) other else hash
+            if (item.id == slow.id) kotlinx.coroutines.delay(300)
+            listOf(StreamSource(id = "ext:${item.id}:$found", addon = item.name, quality = "1080p", release = "Example Show - 03",
+                                sizeBytes = 1.0, seeders = 5, cached = false, infoHash = found))
+        }
+        val sourceQuery = SourceQuery(SourceRules(cachedOnly = false), emptyList(), listOf(DebridLink(DebridService.REALDEBRID, "test-key")),
+                                      includesUncached = true, extensions = listOf(fast, slow))
+        val updates = Collections.synchronizedList(mutableListOf<List<String?>>())
+        val found = SourceFinder.find(MediaKind.SERIES, "anilist:101:3", sourceQuery, query, onUpdate = { list -> updates += list.map { it.infoHash } },
+                                      searchExtension = search) { _, _ -> emptySet() }
+        assertEquals(listOf(listOf<String?>(hash)), updates.toList())
+        assertEquals(setOf(hash, other), found.mapNotNull { it.infoHash }.toSet())
+    }
+
+    @Test fun refusedReleasesAreLeftOutWhereRefused() {
+        val other = "fedcba9876543210fedcba9876543210fedcba98"
+        val bare = StreamSource(id = "ext:x:$hash", addon = "Sample Finder", quality = "1080p", release = "Example Show - 03",
+                                sizeBytes = 1.0, seeders = 5, cached = false, infoHash = hash)
+        val second = bare.copy(id = "ext:x:$other", infoHash = other)
+        RefusedReleases.note(hash, DebridService.REALDEBRID)
+        // Real-Debrid alone: the refused release is left out.
+        assertEquals(listOf(other), RefusedReleases.filter(listOf(bare, second), listOf(DebridService.REALDEBRID)).map { it.infoHash })
+        // Another service that hasn't refused it can still play it.
+        assertEquals(2, RefusedReleases.filter(listOf(bare, second), listOf(DebridService.REALDEBRID, DebridService.TORBOX)).size)
+        RefusedReleases.note(hash, DebridService.TORBOX)
+        assertEquals(1, RefusedReleases.filter(listOf(bare, second), listOf(DebridService.REALDEBRID, DebridService.TORBOX)).size)
+        assertTrue(PlaybackCenter.isRefusal(DebridError("taken down", DebridError.REFUSED_CODE)))
+        assertTrue(PlaybackCenter.isRefusal(ResolveException(ResolveError.Infringement)))
+        assertFalse(PlaybackCenter.isRefusal(DebridError("full", 9)))
     }
 }

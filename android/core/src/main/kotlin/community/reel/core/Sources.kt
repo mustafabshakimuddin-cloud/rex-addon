@@ -204,8 +204,55 @@ object ReadyMemory {
         val oldest = now().minus(lifetime).epochSecond
         return load().filterValues { it >= oldest }.keys.mapNotNull { entry ->
             val (hash, raw) = entry.split('|').takeIf { it.size == 2 } ?: return@mapNotNull null
-            DebridService.of(raw)?.let { hash to it }
+            DebridService.entries.firstOrNull { it.raw == raw }?.let { hash to it }
         }.groupBy({ it.first }, { it.second }).mapValues { it.value.toSet() }
+    }
+}
+
+/**
+ * Releases a debrid service refused to serve, as seen on this device: Real-Debrid answers
+ * "infringing file" for a torrent taken down after a copyright claim. Reel doesn't try to get
+ * around that; it leaves the release out of lists for that service and moves on. Kept for a month.
+ */
+object RefusedReleases {
+    private const val KEY = "debrid.refused"
+    private const val LIMIT = 2000
+    private val lifetime: java.time.Duration = java.time.Duration.ofDays(30)
+
+    private fun load(): MutableMap<String, Long> = Platform.defaults.string(KEY)?.let { text ->
+        runCatching { ReelJson.decodeFromString<Map<String, Long>>(text).toMutableMap() }.getOrNull()
+    } ?: mutableMapOf()
+
+    private fun key(hash: String, service: DebridService) = "${hash.lowercase()}|${service.raw}"
+
+    @Synchronized fun note(hash: String, service: DebridService) {
+        val map = load()
+        map[key(hash, service)] = now().epochSecond
+        val kept = map.entries.sortedByDescending { it.value }.take(LIMIT).associate { it.key to it.value }
+        Platform.defaults.putString(KEY, ReelJson.encodeToString(kept))
+    }
+
+    /** Every refused torrent and the services that refused it, read once for a whole list. */
+    @Synchronized fun snapshot(): Map<String, Set<DebridService>> {
+        val oldest = now().minus(lifetime).epochSecond
+        return load().filterValues { it >= oldest }.keys.mapNotNull { entry ->
+            val (hash, raw) = entry.split('|').takeIf { it.size == 2 } ?: return@mapNotNull null
+            DebridService.entries.firstOrNull { it.raw == raw }?.let { hash to it }
+        }.groupBy({ it.first }, { it.second }).mapValues { it.value.toSet() }
+    }
+
+    /** The services that could play this source: any that can fetch for a bare torrent, else the one its link names. */
+    fun services(source: StreamSource, fetchServices: List<DebridService>): List<DebridService> =
+        if (source.isBareTorrent) fetchServices else listOfNotNull(DebridService.fromTag(source.debridTag))
+
+    /** Leaves out releases that every service able to play them has refused. */
+    fun filter(sources: List<StreamSource>, fetchServices: List<DebridService>, refused: Map<String, Set<DebridService>> = snapshot()): List<StreamSource> {
+        if (refused.isEmpty()) return sources
+        return sources.filter { source ->
+            val gone = source.infoHash?.lowercase()?.let { refused[it] } ?: return@filter true
+            val able = services(source, fetchServices)
+            able.isEmpty() || !able.all { it in gone }
+        }
     }
 }
 

@@ -79,6 +79,8 @@ import kotlinx.coroutines.launch
 class SourcesModel {
     var sources by mutableStateOf<List<StreamSource>>(emptyList())
     var isLoading by mutableStateOf(true)
+    /** Some addons or extensions haven't answered yet: the list shows what came in so far. */
+    var isSearching by mutableStateOf(false)
     var error by mutableStateOf<String?>(null)
     val verifying = mutableStateMapOf<String, Boolean>()
     val verifyErrors = mutableStateMapOf<String, String>()
@@ -86,14 +88,18 @@ class SourcesModel {
     suspend fun load(target: PlaybackTarget, playback: PlaybackCenter, query: SourceQuery, refresh: Boolean = false) {
         if (!refresh) playback.cachedSources(target, query)?.let { sources = it; isLoading = false; return }
         isLoading = sources.isEmpty()
+        isSearching = true
         try {
-            sources = playback.sources(target, query, refresh)
+            sources = playback.sources(target, query, refresh) { partial ->
+                if (isSearching) { sources = partial; isLoading = false }
+            }
             error = null
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
             error = PlaybackErrors.describe(e)
         } finally {
+            isSearching = false
             isLoading = false
         }
     }
@@ -261,7 +267,7 @@ fun SourcesSheet(target: PlaybackTarget) {
                         if (isFiltering) item { TextButton({ required = emptySet(); addon = null; quality = "All"; text = "" }) { Text("Clear".tr()) } }
                     }
                 }
-                item { Text(foundSummary(model.sources, filtered.size, isFiltering, settings), style = MaterialTheme.typography.bodySmall, color = Theme.secondaryText) }
+                item { Text(foundSummary(model.sources, filtered.size, isFiltering, settings, model.isSearching), style = MaterialTheme.typography.bodySmall, color = Theme.secondaryText) }
                 if (recommended != null && !isFiltering && order == SourceOrder.BEST) {
                     item {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -295,12 +301,13 @@ private fun rulesSummary(settings: AppSettings): String {
     return if (parts.isEmpty()) "No filters".tr() else parts.joinToString(" · ")
 }
 
-private fun foundSummary(sources: List<StreamSource>, shown: Int, filtering: Boolean, settings: AppSettings): String {
+private fun foundSummary(sources: List<StreamSource>, shown: Int, filtering: Boolean, settings: AppSettings, searching: Boolean = false): String {
     var text = "%d found".tr(sources.size)
     if (settings.isDebridConfigured) text += " · " + "%d instant".tr(sources.count { it.isCached })
     val addons = sources.map { it.addon }.toSet().size
     if (addons > 1) text += " · " + "from %d addons".tr(addons)
     if (filtering) text += " · " + "%d shown".tr(shown)
+    if (searching) text += " · " + "still searching…".tr()
     return text
 }
 
