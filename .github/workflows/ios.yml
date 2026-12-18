@@ -538,7 +538,12 @@ jobs:
           if [ -z "$UDID" ]; then echo "::warning::No iPhone 17 simulator; tests skipped"; exit 0; fi
           xcodebuild test -project Reel.xcodeproj -scheme Reel -destination "id=$UDID" -derivedDataPath build \
             -skipPackagePluginValidation CODE_SIGNING_ALLOWED=NO | tee test.log | grep -E "error:|in expansion of macro|✘|✔ Test run|recorded an issue|\*\* TEST" || true
-          grep -q "\*\* TEST SUCCEEDED \*\*" test.log
+          if ! grep -q "\*\* TEST SUCCEEDED \*\*" test.log; then
+            # Compiler errors inside a macro (like #expect) only name the macro, so show each
+            # error with the source lines around it.
+            grep -n -B3 -A20 "error:" test.log | head -400 || true
+            exit 1
+          fi
 
       - name: Launch and screenshot
         # About two minutes a screen across both simulators, plus booting and installing.
