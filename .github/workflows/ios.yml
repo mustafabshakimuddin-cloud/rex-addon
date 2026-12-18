@@ -32,7 +32,7 @@ jobs:
       - name: Select Xcode
         run: |
           ls -d /Applications/Xcode*.app | sort -V
-          XCODE=$(ls -d /Applications/Xcode_27*.app 2>/dev/null | grep -viE "beta|release_candidate|_rc" | sort -V | tail -1)
+          XCODE=$(for x in /Applications/Xcode_27*.app; do [ -d "$x" ] || continue; case "$(cd "$x" && pwd -P)" in *[Bb]eta*|*Release_Candidate*|*_RC*) ;; *) echo "$x" ;; esac; done | sort -V | tail -1)
           [ -z "$XCODE" ] && XCODE=$(ls -d /Applications/Xcode_27*.app 2>/dev/null | sort -V | tail -1)
           if [ -z "$XCODE" ]; then
             echo "::warning::No Xcode 27 on this runner; falling back to the newest Xcode (no iPhone Duo support)."
@@ -141,7 +141,7 @@ jobs:
 
       - name: Select Xcode
         run: |
-          XCODE=$(ls -d /Applications/Xcode_27*.app 2>/dev/null | grep -viE "beta|release_candidate|_rc" | sort -V | tail -1)
+          XCODE=$(for x in /Applications/Xcode_27*.app; do [ -d "$x" ] || continue; case "$(cd "$x" && pwd -P)" in *[Bb]eta*|*Release_Candidate*|*_RC*) ;; *) echo "$x" ;; esac; done | sort -V | tail -1)
           [ -z "$XCODE" ] && XCODE=$(ls -d /Applications/Xcode_27*.app 2>/dev/null | sort -V | tail -1)
           [ -z "$XCODE" ] && XCODE=$(ls -d /Applications/Xcode*.app | sort -V | tail -1)
           sudo xcode-select -s "$XCODE/Contents/Developer"
@@ -221,7 +221,7 @@ jobs:
 
       - name: Select Xcode
         run: |
-          XCODE=$(ls -d /Applications/Xcode_27*.app 2>/dev/null | grep -viE "beta|release_candidate|_rc" | sort -V | tail -1)
+          XCODE=$(for x in /Applications/Xcode_27*.app; do [ -d "$x" ] || continue; case "$(cd "$x" && pwd -P)" in *[Bb]eta*|*Release_Candidate*|*_RC*) ;; *) echo "$x" ;; esac; done | sort -V | tail -1)
           [ -z "$XCODE" ] && XCODE=$(ls -d /Applications/Xcode_27*.app 2>/dev/null | sort -V | tail -1)
           [ -z "$XCODE" ] && XCODE=$(ls -d /Applications/Xcode*.app | sort -V | tail -1)
           sudo xcode-select -s "$XCODE/Contents/Developer"
@@ -322,7 +322,7 @@ jobs:
 
       - name: Select Xcode
         run: |
-          XCODE=$(ls -d /Applications/Xcode_27*.app 2>/dev/null | grep -viE "beta|release_candidate|_rc" | sort -V | tail -1)
+          XCODE=$(for x in /Applications/Xcode_27*.app; do [ -d "$x" ] || continue; case "$(cd "$x" && pwd -P)" in *[Bb]eta*|*Release_Candidate*|*_RC*) ;; *) echo "$x" ;; esac; done | sort -V | tail -1)
           [ -z "$XCODE" ] && XCODE=$(ls -d /Applications/Xcode_27*.app 2>/dev/null | sort -V | tail -1)
           [ -z "$XCODE" ] && XCODE=$(ls -d /Applications/Xcode*.app | sort -V | tail -1)
           sudo xcode-select -s "$XCODE/Contents/Developer"
@@ -500,7 +500,7 @@ jobs:
 
       - name: Select Xcode
         run: |
-          XCODE=$(ls -d /Applications/Xcode_27*.app 2>/dev/null | grep -viE "beta|release_candidate|_rc" | sort -V | tail -1)
+          XCODE=$(for x in /Applications/Xcode_27*.app; do [ -d "$x" ] || continue; case "$(cd "$x" && pwd -P)" in *[Bb]eta*|*Release_Candidate*|*_RC*) ;; *) echo "$x" ;; esac; done | sort -V | tail -1)
           [ -z "$XCODE" ] && XCODE=$(ls -d /Applications/Xcode_27*.app 2>/dev/null | sort -V | tail -1)
           sudo xcode-select -s "$XCODE/Contents/Developer"
           xcodebuild -version
