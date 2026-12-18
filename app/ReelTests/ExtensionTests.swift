@@ -245,7 +245,8 @@ struct ExtensionTests {
         let callsWithDebrid = await calls.calls
         #expect(callsWithDebrid == 1)
         #expect(found.map(\.infoHash) == [Self.hash])
-        #expect(found.allSatisfy(\.isBareTorrent))
+        let allBareTorrents = found.allSatisfy { $0.isBareTorrent }
+        #expect(allBareTorrents)
     }
 
     @Test func asksWithAniListNumbering() {
