@@ -81,6 +81,7 @@ fun SettingsPageScreen(page: SettingsPage) {
     SettingsPage.STATUS -> StatusScreen()
     SettingsPage.PICK_RULES -> PickRulesScreen()
     SettingsPage.ADDONS -> AddonsScreen()
+    SettingsPage.EXTENSIONS -> ExtensionsScreen()
     SettingsPage.DEBRID -> DebridAccountsScreen()
     SettingsPage.TRAKT -> TraktSettingsScreen()
     SettingsPage.ANILIST -> TrackerSettingsScreen(community.reel.core.Tracker.ANILIST)
@@ -154,6 +155,9 @@ fun SettingsScreen() {
             FormSection("Sources", "Releases come from the Stremio addons you add, such as Torrentio, Comet or MediaFusion: %s has none built in. With automatic play off, Play shows every source so you can pick. Pick rules decide which releases are listed and which Play chooses. Getting streams ready resolves the likely pick when you open a title, so Play starts at once; it adds that release to your debrid account before you press Play.".tr(AppConfig.NAME)) {
                 FormRow("Stremio addons", value = if (settings.addons.isEmpty()) "None".tr() else "%d on".tr(settings.addons.count { it.enabled }), chevron = true,
                     onClick = { router.push(Route.Settings(SettingsPage.ADDONS)) })
+                FormDivider()
+                FormRow("Source extensions", value = if (settings.sourceExtensions.isEmpty()) "None".tr() else "%d on".tr(settings.enabledExtensions.size), chevron = true,
+                    onClick = { router.push(Route.Settings(SettingsPage.EXTENSIONS)) })
                 FormDivider()
                 FormRow("Debrid services", value = when (val count = settings.usableAccounts.size) {
                     0 -> "None".tr()

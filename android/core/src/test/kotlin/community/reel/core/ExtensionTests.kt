@@ -1,0 +1,288 @@
+package community.reel.core
+
+import kotlinx.coroutines.runBlocking
+import okhttp3.Request
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Before
+import org.junit.Test
+import java.io.File
+import java.io.IOException
+import java.nio.file.Files
+import java.util.Collections
+
+/**
+ * Source extensions, tested with a made-up extension that talks to a made-up host. Nothing here
+ * reaches the network.
+ */
+class ExtensionTests {
+    private val listURL = "https://lists.example.invalid/reel/manifest.json"
+    private val hash = "0123456789abcdef0123456789abcdef01234567"
+
+    private val manifest = """
+    [
+      {
+        "manifestVersion": 2, "id": "sample-finder", "name": "Sample Finder", "version": "1.2.0",
+        "description": "A test extension.", "type": "torrent", "accuracy": "high", "media": "sub",
+        "languages": ["en", "ja"], "code": "sample.js", "icon": "https://lists.example.invalid/icon.png",
+        "options": {
+          "quality": { "type": "select", "description": "Quality", "values": ["1080", "720"], "default": "1080" },
+          "strict": { "type": "boolean", "description": "Strict", "default": true },
+          "limit": { "type": "number", "description": "Limit", "default": 1 }
+        }
+      },
+      { "id": "usenet-thing", "name": "Not torrents", "version": "1", "type": "nzb", "code": "other.js" }
+    ]
+    """.trimIndent()
+
+    /** The made-up extension: asks the made-up host, answers with one result per item. */
+    private val script = """
+    class SampleFinder {
+      async single(query, options) {
+        const url = new URL('https://search.example.invalid/api');
+        url.searchParams.set('anilist', String(query.anilistId));
+        url.searchParams.set('episode', String(query.episode));
+        url.searchParams.set('quality', options.quality);
+        await new Promise(resolve => setTimeout(resolve, 10));
+        const response = await query.fetch(url.toString());
+        const items = await response.json();
+        return items.map(item => ({ title: item.name, link: item.magnet, hash: item.hash, size: item.bytes, seeders: item.seeds, accuracy: 'high', type: 'best' }));
+      }
+      async batch() { return []; }
+      async movie() { return []; }
+      async test() { return true; }
+    }
+    export default new SampleFinder();
+    """.trimIndent()
+
+    private val query = ExtensionQuery(anilistID = 101, titles = listOf("Example Show"), episode = 3, methods = listOf("single"))
+
+    @Before fun setUp() { freshPlatform() }
+
+    private fun folder(): File = Files.createTempDirectory("ext-tests").toFile()
+
+    private fun extensionItem(): SourceExtension = ExtensionManifest.parse(manifest, listURL).first()
+
+    private fun thrown(body: suspend () -> Unit): Throwable? = try { runBlocking { body() }; null } catch (e: Throwable) { e }
+
+    // Manifest
+
+    @Test fun readsOnlyTorrentExtensions() {
+        val found = ExtensionManifest.parse(manifest, listURL)
+        assertEquals(1, found.size)
+        val item = found.first()
+        assertEquals("sample-finder", item.id)
+        assertEquals("https://lists.example.invalid/reel/sample.js", item.code)
+        assertEquals("high", item.accuracy)
+        assertEquals("sub", item.media)
+        assertEquals(listOf("limit", "quality", "strict"), item.options.map { it.key })
+        assertEquals(ExtensionValue.Flag(true), item.effectiveSettings["strict"])
+        assertEquals(ExtensionValue.Number(1.0), item.effectiveSettings["limit"])
+        assertEquals(ExtensionValue.Text("1080"), item.effectiveSettings["quality"])
+        assertEquals("\uD83C\uDDEC\uD83C\uDDE7 \uD83C\uDDEF\uD83C\uDDF5", item.languageFlags)
+    }
+
+    @Test fun refusesListsWithoutTorrentExtensions() {
+        val other = """[{"id": "x", "name": "X", "version": "1", "type": "nzb", "code": "x.js"}]"""
+        assertTrue(thrown { ExtensionManifest.parse(other, listURL) } is ExtensionException.NoTorrentExtensions)
+        assertTrue(thrown { ExtensionManifest.parse("{}", listURL) } is ExtensionException.NotAList)
+        assertTrue(thrown { ExtensionManifest.address("not a link") } is ExtensionException.InvalidAddress)
+    }
+
+    @Test fun savesAndReadsBackExtensions() {
+        val item = extensionItem().copy(enabled = false, settings = mapOf("quality" to ExtensionValue.Text("720"), "strict" to ExtensionValue.Flag(false)))
+        val text = ReelJson.encodeToString(listOf(item))
+        val back = parseJson(text).lossyList<SourceExtension>()
+        assertEquals(listOf(item), back)
+    }
+
+    @Test fun comparesVersions() {
+        assertTrue(ExtensionManifest.isNewer("1.10.0", "1.9.3"))
+        assertFalse(ExtensionManifest.isNewer("1.2", "1.2.0"))
+        assertFalse(ExtensionManifest.isNewer("1.0.0", "1.0.1"))
+    }
+
+    // Script
+
+    @Test fun turnsModuleExportsIntoAGlobal() {
+        assertTrue(ExtensionRunner.prepare("export default new A();").contains("globalThis.__reelExtension = new A();"))
+        val listed = ExtensionRunner.prepare("var a = 1; class B {}; export { B as default, a };")
+        assertTrue(listed.contains("globalThis.__reelExtension = B;"))
+        assertFalse(listed.contains("export"))
+        assertTrue(ExtensionRunner.prepare("export const x = 1;").startsWith("const x = 1;"))
+        assertTrue(thrown { ExtensionRunner.prepare("import x from './x.js';\nexport default x;") } is ExtensionException)
+    }
+
+    @Test fun readsHashesFromResults() {
+        fun result(key: String, value: String) = kotlinx.serialization.json.JsonObject(mapOf(key to kotlinx.serialization.json.JsonPrimitive(value)))
+        assertEquals(hash, ExtensionResults.infoHash(result("hash", hash.uppercase())))
+        assertEquals(hash, ExtensionResults.infoHash(result("link", "magnet:?xt=urn:btih:$hash&dn=x")))
+        // The same hash in base32.
+        assertEquals(hash, ExtensionResults.infoHash(result("link", "magnet:?xt=urn:btih:AERUKZ4JVPG66AJDIVTYTK6N54ASGRLH&dn=x")))
+        assertNull(ExtensionResults.infoHash(result("link", "https://files.example.invalid/x.torrent")))
+    }
+
+    // Running
+
+    @Test fun runsTheExtensionAndGivesTorrentsForDebrid() = runBlocking {
+        val folder = folder()
+        val item = extensionItem()
+        ExtensionStore.save(script.toByteArray(), item.id, folder)
+        val seen = Collections.synchronizedList(mutableListOf<Request>())
+        val host = ExtensionHost(folder = { folder }, fetcher = { request ->
+            seen += request
+            val body = """[{"name": "Example Show - 03 [1080p].mkv", "magnet": "magnet:?xt=urn:btih:$hash", "bytes": 1400000000, "seeds": 12}]"""
+            ExtensionNetwork.Answer(200, "OK", mapOf("Content-Type" to "application/json"), body, request.url.toString())
+        }, records = false)
+        val sources = host.search(item, query, timeoutMs = 10_000)
+        assertEquals(1, sources.size)
+        val source = sources.first()
+        assertEquals(hash, source.infoHash)
+        assertTrue(source.isBareTorrent)
+        assertEquals("Sample Finder", source.addon)
+        assertEquals("1080p", source.quality)
+        assertEquals(12, source.seeders)
+        val request = seen.first()
+        assertEquals("search.example.invalid", request.url.host)
+        assertEquals("101", request.url.queryParameter("anilist"))
+        assertEquals("3", request.url.queryParameter("episode"))
+        assertEquals("1080", request.url.queryParameter("quality"))
+    }
+
+    @Test fun stopsAnExtensionThatNeverAnswers() {
+        val folder = folder()
+        val item = extensionItem()
+        ExtensionStore.save("export default { single() { return new Promise(() => {}); } };".toByteArray(), item.id, folder)
+        val host = ExtensionHost(folder = { folder }, fetcher = { throw IOException("offline") }, records = false)
+        val started = System.currentTimeMillis()
+        // With nothing left that could answer, the engine reports it at once rather than at the time limit.
+        val error = thrown { host.search(item, query, timeoutMs = 1_000) }
+        assertTrue(error is ExtensionException.TimedOut || error is ExtensionException.SearchFailed)
+        assertTrue(System.currentTimeMillis() - started < 5_000)
+    }
+
+    @Test fun stopsAnExtensionStuckInALoop() {
+        val folder = folder()
+        val item = extensionItem()
+        ExtensionStore.save("export default { single() { while (true) {} } };".toByteArray(), item.id, folder)
+        val host = ExtensionHost(folder = { folder }, fetcher = { throw IOException("offline") }, records = false)
+        val started = System.currentTimeMillis()
+        assertNotNull(thrown { host.search(item, query, timeoutMs = 1_000) })
+        assertTrue(System.currentTimeMillis() - started < 10_000)
+    }
+
+    @Test fun keepsTheExtensionLockedDown() = runBlocking {
+        val folder = folder()
+        val item = extensionItem()
+        // Reports what it can see as a result title.
+        val probe = """
+        export default {
+          async single(query) {
+            let local = 'refused';
+            try { await fetch('http://127.0.0.1:8080/'); local = 'reached'; } catch (e) {}
+            const seen = [typeof __reelFetch, typeof __reelSleep, typeof require, typeof process, local, Object.keys(query).sort().join(','), typeof __reelDone].join('|');
+            return [{ title: seen, hash: '$hash' }];
+          }
+        };
+        """.trimIndent()
+        ExtensionStore.save(probe.toByteArray(), item.id, folder)
+        val host = ExtensionHost(folder = { folder }, fetcher = { request ->
+            fail("the local address should never be asked: $request")
+            throw IOException("never")
+        }, records = false)
+        val seen = host.search(item, query, timeoutMs = 10_000).first().release.split("|")
+        assertEquals("undefined", seen[0])
+        assertEquals("undefined", seen[1])
+        assertEquals("undefined", seen[2])
+        assertEquals("undefined", seen[3])
+        assertEquals("refused", seen[4])
+        assertFalse(seen[5].contains("key", ignoreCase = true))
+        assertFalse(seen[5].contains("debrid", ignoreCase = true))
+        assertEquals("undefined", seen[6])
+    }
+
+    @Test fun refusesTheLocalNetwork() {
+        assertFalse(ExtensionNetwork.isAllowed("http://localhost/"))
+        assertFalse(ExtensionNetwork.isAllowed("http://192.168.1.20/"))
+        assertFalse(ExtensionNetwork.isAllowed("http://10.0.0.2/"))
+        assertFalse(ExtensionNetwork.isAllowed("http://[::1]/"))
+        assertFalse(ExtensionNetwork.isAllowed("file:///etc/hosts"))
+        assertTrue(ExtensionNetwork.isAllowed("https://search.example.invalid/api"))
+    }
+
+    @Test fun readsAddressesLikeABrowser() {
+        val parts = parseJson(ExtensionRunner.parseURL("../b?x=1 2#top", "https://a.example.invalid:8443/one/two"))
+        assertEquals("https:", parts["protocol"].string())
+        assertEquals("a.example.invalid", parts["hostname"].string())
+        assertEquals("8443", parts["port"].string())
+        assertEquals("/b", parts["pathname"].string())
+        assertEquals("?x=1%202", parts["search"].string())
+        assertEquals("#top", parts["hash"].string())
+        assertEquals("", ExtensionRunner.parseURL("not a link", ""))
+    }
+
+    // Installing
+
+    @Test fun installsAndUpdatesKeepingYourChoices() = runBlocking {
+        val folder = folder()
+        val served = Collections.synchronizedMap(mutableMapOf(
+            listURL to manifest.toByteArray(),
+            "https://lists.example.invalid/reel/sample.js" to script.toByteArray(),
+        ))
+        val loader = ExtensionInstaller.Loader { url -> served[url] ?: throw IOException("not found") }
+        val installed = ExtensionInstaller.install(listURL, loader, folder)
+        assertEquals(listOf("sample-finder"), installed.map { it.id })
+        assertTrue(ExtensionStore.code("sample-finder", folder).contains("SampleFinder"))
+
+        val mine = installed.first().copy(enabled = false, settings = mapOf("quality" to ExtensionValue.Text("720")))
+        served[listURL] = manifest.replace("\"1.2.0\"", "\"1.3.0\"").toByteArray()
+        val result = ExtensionInstaller.update(listOf(mine), loader, folder)
+        assertEquals(1, result.updated)
+        assertEquals("1.3.0", result.extensions.first().version)
+        assertFalse(result.extensions.first().enabled)
+        assertEquals(ExtensionValue.Text("720"), result.extensions.first().settings["quality"])
+
+        assertEquals(0, ExtensionInstaller.update(result.extensions, loader, folder).updated)
+    }
+
+    // Finding sources
+
+    @Test fun extensionsNeedADebridServiceThatFetches() = runBlocking {
+        val item = extensionItem()
+        var calls = 0
+        val search: suspend (SourceExtension, ExtensionQuery) -> List<StreamSource> = { _, _ ->
+            calls += 1
+            listOf(StreamSource(id = "ext:x:$hash", addon = "Sample Finder", quality = "1080p", release = "Example Show - 03",
+                                sizeBytes = 1.0, seeders = 5, cached = false, infoHash = hash))
+        }
+        val withoutDebrid = SourceQuery(SourceRules(cachedOnly = false), emptyList(), emptyList(), includesUncached = true, extensions = listOf(item))
+        val error = thrown { SourceFinder.find(MediaKind.SERIES, "anilist:101:3", withoutDebrid, query, search) { _, _ -> emptySet() } }
+        assertTrue(error is NoAddonsException)
+        assertEquals(0, calls)
+
+        val withDebrid = withoutDebrid.copy(accounts = listOf(DebridLink(DebridService.REALDEBRID, "test-key")))
+        val found = SourceFinder.find(MediaKind.SERIES, "anilist:101:3", withDebrid, query, search) { _, _ -> emptySet() }
+        assertEquals(1, calls)
+        assertEquals(listOf(hash), found.map { it.infoHash })
+        assertTrue(found.all { it.isBareTorrent })
+    }
+
+    @Test fun asksWithAniListNumbering() {
+        val item = MediaItem(id = "anilist:101", kind = MediaKind.SERIES, name = "Example Show",
+            anime = AnimeInfo(anilistID = 101, malID = 55, format = "TV", status = "FINISHED", episodes = 12, titleRomaji = "Example Show"))
+        val target = PlaybackTarget(item, Episode(id = "anilist:101:3", season = 1, number = 3, title = "E3"))
+        val made = ExtensionQuery.make(target, index = null)
+        assertEquals(101, made?.anilistID)
+        assertEquals(3, made?.episode)
+        assertEquals(listOf("single", "batch"), made?.methods)
+        assertEquals(101, made?.json?.get("anilistId").int())
+
+        val film = MediaItem(id = "anilist:202", kind = MediaKind.MOVIE, name = "Example Film", anime = AnimeInfo(anilistID = 202, format = "MOVIE"))
+        assertEquals(listOf("movie"), ExtensionQuery.make(PlaybackTarget(film, null), index = null)?.methods)
+        assertNull(ExtensionQuery.make(PlaybackTarget(MediaItem(id = "tt0000001", kind = MediaKind.SERIES, name = "Not anime"), null), index = null))
+    }
+}

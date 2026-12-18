@@ -15,6 +15,7 @@ dependencies {
     api(libs.coroutines.core)
     api(libs.serialization.json)
     api(libs.okhttp)
+    implementation(libs.quickjs)
     testImplementation(libs.junit)
     testImplementation(libs.coroutines.test)
     testImplementation(libs.okhttp.mockwebserver)

@@ -5,6 +5,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 import java.io.IOException
@@ -438,8 +439,12 @@ data class SourceQuery(
     val accounts: List<DebridLink> = emptyList(),
     /** Releases no service has cached are listed too, to be fetched; those no one shares are left out. */
     val includesUncached: Boolean = false,
+    /** Source extensions that are on. They are only asked when an account can fetch what they find. */
+    val extensions: List<SourceExtension> = emptyList(),
 ) {
     val hasDebrid: Boolean get() = accounts.any { it.isSet }
+    /** Extensions find torrents only, so they need a debrid service that can fetch one. */
+    val canUseExtensions: Boolean get() = accounts.any { it.isSet && it.service.canFetch }
 }
 
 class TimeoutError : IOException("The addon took too long to answer.")
@@ -451,11 +456,16 @@ object SourceFinder {
      * Every enabled addon at once, merged. One addon failing or timing out never hides the
      * others' results; only when every one of them fails is that an error. Bare torrents are then
      * checked against the debrid accounts that can say what they have cached.
+     *
+     * Source extensions are asked alongside, when the title is anime they can search for and an
+     * account can fetch what they find: they only ever answer with torrents for debrid to fetch.
      */
-    suspend fun find(kind: MediaKind, videoID: String, query: SourceQuery,
+    suspend fun find(kind: MediaKind, videoID: String, query: SourceQuery, extensionQuery: ExtensionQuery? = null,
+                     searchExtension: suspend (SourceExtension, ExtensionQuery) -> List<StreamSource> = { item, q -> ExtensionHost.shared.search(item, q) },
                      checkCache: suspend (List<String>, DebridLink) -> Set<String> = DebridCache::check): List<StreamSource> = coroutineScope {
         val addons = query.addons.filter { it.enabled && it.hasStreams && it.supports(kind) }
-        if (addons.isEmpty()) throw NoAddonsException()
+        val extensions = if (extensionQuery != null && query.canUseExtensions) query.extensions.filter { it.enabled } else emptyList()
+        if (addons.isEmpty() && extensions.isEmpty()) throw NoAddonsException()
         // An addon that takes your keys is asked once per account, in your order: each answer marks
         // what that service has ready, and the merge keeps a ready copy over one that isn't.
         val keyed = query.accounts.filter { it.isSet }
@@ -473,7 +483,14 @@ object SourceFinder {
                 }
             }
         }
-        val results = jobs.awaitAll()
+        val extensionJobs = if (extensionQuery == null) emptyList() else extensions.map { item ->
+            async {
+                runCatchingIO {
+                    withTimeoutOrNull(25_000) { searchExtension(item, extensionQuery) } ?: throw ExtensionException.TimedOut()
+                }
+            }
+        }
+        val results = jobs.awaitAll() + extensionJobs.awaitAll()
         val lists = results.mapNotNull { it.getOrNull() }
         if (lists.isEmpty()) results.firstNotNullOfOrNull { it.exceptionOrNull() }?.let { throw it }
         // Releases from adult-only trackers or named as hentai never reach the list, whatever the title.

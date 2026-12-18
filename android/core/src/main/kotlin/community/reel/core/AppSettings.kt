@@ -186,6 +186,16 @@ class AppSettings : Observed() {
         runCatching { parseJson(text).lossyList<StreamAddon>() }.getOrNull()
     } ?: emptyList()
         set(value) { field = value; defaults.putString("sources.addons", ReelJson.encodeToString(value)); changed() }
+    /** Source extensions you installed. They find torrents that your debrid service fetches and plays. */
+    var sourceExtensions: List<SourceExtension> = defaults.string("sources.extensions")?.let { text ->
+        runCatching { parseJson(text).lossyList<SourceExtension>() }.getOrNull()
+    } ?: emptyList()
+        set(value) { field = value; defaults.putString("sources.extensions", ReelJson.encodeToString(value)); changed() }
+    /** The extension lists you added, by address. */
+    var extensionRepositories: List<ExtensionRepository> = defaults.string("sources.extensionLists")?.let { text ->
+        runCatching { parseJson(text).lossyList<ExtensionRepository>() }.getOrNull()
+    } ?: emptyList()
+        set(value) { field = value; defaults.putString("sources.extensionLists", ReelJson.encodeToString(value)); changed() }
     /** Resolve the likely pick on a title page and fetch its first bytes. Off unless chosen. */
     var prepareAhead by bool("playback.prepareAhead", false)
     var subtitleScale by double("subtitles.scale", 1.0)
@@ -316,7 +326,7 @@ class AppSettings : Observed() {
             var rules = rules
             if (downloadMaxSizeGB > 0) rules = rules.copy(maxSizeGB = if (rules.maxSizeGB > 0) minOf(rules.maxSizeGB, downloadMaxSizeGB) else downloadMaxSizeGB)
             // A download needs a file that's ready now.
-            return SourceQuery(rules.copy(cachedOnly = true), addons, usableAccounts)
+            return SourceQuery(rules.copy(cachedOnly = true), addons, usableAccounts, extensions = enabledExtensions)
         }
 
     /** Accounts with a key. */
@@ -324,10 +334,12 @@ class AppSettings : Observed() {
 
     val isDebridConfigured: Boolean get() = usableAccounts.isNotEmpty()
 
-    /** Releases come from addons: with none on, nothing can be found. */
-    val canFindSources: Boolean get() = addons.any { it.enabled && it.hasStreams }
+    /** Releases come from addons, and from source extensions when a debrid service can fetch what they find. */
+    val canFindSources: Boolean get() = addons.any { it.enabled && it.hasStreams } || (fetchAccounts.isNotEmpty() && enabledExtensions.isNotEmpty())
 
-    val sourceQuery: SourceQuery get() = SourceQuery(rules, addons, usableAccounts)
+    val sourceQuery: SourceQuery get() = SourceQuery(rules, addons, usableAccounts, extensions = enabledExtensions)
+
+    val enabledExtensions: List<SourceExtension> get() = sourceExtensions.filter { it.enabled }
 
     /** Identifies the accounts in use, so a link resolved through one set is never reused with another. */
     val accountFingerprint: String get() = usableAccounts.joinToString(",") { it.fingerprint }.ifEmpty { "none" }
