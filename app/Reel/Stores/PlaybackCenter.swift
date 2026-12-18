@@ -107,7 +107,7 @@ final class PlaybackCenter {
 
     private struct CachedSources {
         let query: SourceQuery
-        let sources: [StreamSource]
+        var sources: [StreamSource]
         let at: Date
     }
 
@@ -120,22 +120,36 @@ final class PlaybackCenter {
 
     /// Every source for a title, from a ten-minute cache when the same search ran recently, so the
     /// list opens instantly after the title page has looked once.
-    func sources(for target: PlaybackTarget, query: SourceQuery, refresh: Bool = false) async throws -> [StreamSource] {
+    /// With `onUpdate`, the list so far is handed over each time an addon or extension answers, so
+    /// a list can show while slower ones are still searching.
+    func sources(for target: PlaybackTarget, query: SourceQuery, refresh: Bool = false,
+                 onUpdate: (@MainActor @Sendable ([StreamSource]) -> Void)? = nil) async throws -> [StreamSource] {
         if !refresh, let cached = cachedSources(for: target, query: query) { return cached }
         let lookup = target.sourceLookup
         let extensionQuery = query.extensions.isEmpty ? nil : ExtensionQuery.make(target)
-        let found = try await SourceFinder.find(kind: lookup.kind, videoID: lookup.videoID, query: query, extensionQuery: extensionQuery)
+        let services = fetchAccounts().map(\.service)
+        let partial: SourceFinder.Partial? = onUpdate.map { report in
+            { found in await report(RefusedReleases.filter(found, fetchServices: services)) }
+        }
+        let found = try await SourceFinder.find(kind: lookup.kind, videoID: lookup.videoID, query: query, extensionQuery: extensionQuery, onUpdate: partial)
         sourceCache[target.videoID] = CachedSources(query: query, sources: found, at: Date())
         if sourceCache.count > 40, let oldest = sourceCache.min(by: { $0.value.at < $1.value.at })?.key {
             sourceCache[oldest] = nil
         }
-        return found
+        return RefusedReleases.filter(found, fetchServices: services)
     }
 
     func cachedSources(for target: PlaybackTarget, query: SourceQuery) -> [StreamSource]? {
         guard let cached = sourceCache[target.videoID], cached.query == query,
               Date().timeIntervalSince(cached.at) < Self.sourceLifetime else { return nil }
-        return cached.sources
+        return RefusedReleases.filter(cached.sources, fetchServices: fetchAccounts().map(\.service))
+    }
+
+    /// A debrid service refused this release outright (Real-Debrid's "infringing file"). It's
+    /// remembered and left out of lists for that service from now on; nothing tries to get around it.
+    private func noteRefused(_ source: StreamSource, service: DebridService?) {
+        guard let hash = source.infoHash, let service else { return }
+        RefusedReleases.note(hash, service: service)
     }
 
     /// The final address of a source, reused for half an hour on the same debrid account: a
@@ -171,6 +185,9 @@ final class PlaybackCenter {
             } catch ResolveError.downloading where source.isCached && tries < Self.readyRetries {
                 tries += 1
                 try await Task.sleep(nanoseconds: UInt64(readyRetryDelay * 1_000_000_000))
+            } catch ResolveError.infringement {
+                noteRefused(source, service: DebridService(tag: source.debridTag))
+                throw ResolveError.infringement
             }
         }
     }
@@ -186,6 +203,7 @@ final class PlaybackCenter {
             } catch is CancellationError {
                 throw CancellationError()
             } catch {
+                if (error as? DebridError)?.isRefusedFile == true { noteRefused(source, service: account.service) }
                 last = error
             }
         }
@@ -350,15 +368,34 @@ final class PlaybackCenter {
                     candidates = SourceRanker.rank(all, memory: self.memory, preferGroup: preferGroup, preferences: preferences, preferPack: preferPack)
                     guard !candidates.isEmpty else { throw PlaybackError.noSources(any: !all.isEmpty) }
                 }
-                if let first = candidates.first, fetchable(first) {
-                    // A torrent for a debrid account: Reel adds it and plays it when ready, with its own
-                    // waiting screen when it has to download first.
-                    self.preparing = nil
-                    try await self.fetch(target, candidates: Array(candidates.filter(fetchable).prefix(source == nil ? Self.maxAttempts : 1)),
-                                         startAt: startAt, accountsFor: accountsFor, instantOnly: !waitForDownloads && source == nil)
-                } else {
-                    try await self.open(target, candidates: candidates.filter { !fetchable($0) }, startAt: startAt, account: account,
-                                        attempts: source == nil ? Self.maxAttempts : 1, keepAlternates: source == nil)
+                do {
+                    if let first = candidates.first, fetchable(first) {
+                        // A torrent for a debrid account: Reel adds it and plays it when ready, with its own
+                        // waiting screen when it has to download first.
+                        self.preparing = nil
+                        try await self.fetch(target, candidates: Array(candidates.filter(fetchable).prefix(source == nil ? Self.maxAttempts : 1)),
+                                             startAt: startAt, accountsFor: accountsFor, instantOnly: !waitForDownloads && source == nil)
+                    } else {
+                        try await self.open(target, candidates: candidates.filter { !fetchable($0) }, startAt: startAt, account: account,
+                                            attempts: source == nil ? Self.maxAttempts : 1, keepAlternates: source == nil)
+                    }
+                } catch let error where source != nil && Self.isRefusal(error) {
+                    // The release picked from the list was refused by the debrid service: say so and
+                    // carry on with the best of the rest, as Play would.
+                    let refusal = error.localizedDescription
+                    let all = try await self.sources(for: target, query: query)
+                    let rest = SourceRanker.rank(all, memory: self.memory, preferGroup: preferGroup, preferences: preferences, preferPack: preferPack)
+                        .filter { $0.id != source?.id }
+                    guard !rest.isEmpty else { throw error }
+                    if let first = rest.first, fetchable(first) {
+                        self.preparing = nil
+                        try await self.fetch(target, candidates: Array(rest.filter(fetchable).prefix(Self.maxAttempts)), startAt: startAt,
+                                             accountsFor: accountsFor, instantOnly: !waitForDownloads,
+                                             notice: String(format: "%@ Trying the next release.".localized, refusal))
+                    } else {
+                        try await self.open(target, candidates: rest.filter { !fetchable($0) }, startAt: startAt, account: account,
+                                            attempts: Self.maxAttempts, keepAlternates: true)
+                    }
                 }
             } catch is CancellationError {
                 self.preparing = nil
@@ -375,9 +412,14 @@ final class PlaybackCenter {
     /// next one gets the same release. A release that stalls or fails is removed (if Reel added it)
     /// and the next is tried, saying so on the waiting screen. With `instantOnly`, only releases an
     /// account has ready play; the rest are passed over.
+    /// The debrid service refused the release itself (Real-Debrid's "infringing file").
+    static func isRefusal(_ error: Error) -> Bool {
+        (error as? DebridError)?.isRefusedFile == true || (error as? ResolveError) == .infringement
+    }
+
     private func fetch(_ target: PlaybackTarget, candidates: [StreamSource], startAt: Double?,
-                       accountsFor: (StreamSource) -> [DebridLink], instantOnly: Bool = false) async throws {
-        var notice: String?
+                       accountsFor: (StreamSource) -> [DebridLink], instantOnly: Bool = false, notice firstNotice: String? = nil) async throws {
+        var notice = firstNotice
         var lastError: Error?
         var refused = Set<DebridService>()
         for candidate in candidates {
@@ -415,6 +457,14 @@ final class PlaybackCenter {
                         notice = String(format: "%@ Trying %@.".localized, error.localizedDescription, next)
                         continue
                     }
+                    if let problem = error as? DebridError, problem.isRefusedFile {
+                        // The release, on every account of this service: remembered and left out of lists.
+                        noteRefused(candidate, service: account.service)
+                        refusedHere(candidate, target: target)
+                        notice = String(format: "%@ Trying the next release.".localized, error.localizedDescription)
+                        if accountsFor(candidate).contains(where: { $0.service != account.service && !refused.contains($0.service) }) { continue }
+                        break
+                    }
                     if (error as? DebridError)?.code != DebridFetch.notCached { memory.noteFailure(candidate, reason: error.localizedDescription) }
                     notice = String(format: "%@ Trying the next release.".localized, error.localizedDescription)
                     break
@@ -424,6 +474,14 @@ final class PlaybackCenter {
         fetching = nil
         currentFetch = nil
         throw lastError ?? PlaybackError.noSources(any: true)
+    }
+
+    /// Drops a refused release from the remembered list, so the list shown next leaves it out.
+    private func refusedHere(_ source: StreamSource, target: PlaybackTarget) {
+        guard var cached = sourceCache[target.videoID] else { return }
+        let services = fetchAccounts().map(\.service)
+        cached.sources = RefusedReleases.filter(cached.sources, fetchServices: services)
+        sourceCache[target.videoID] = cached
     }
 
     /// "Play when ready": the waiting screen goes, the fetch carries on.

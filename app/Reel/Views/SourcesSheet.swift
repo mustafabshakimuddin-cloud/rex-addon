@@ -5,6 +5,8 @@ import SwiftUI
 final class SourcesModel {
     var sources: [StreamSource] = [] { didSet { ranked = nil } }
     var isLoading = true
+    /// Slower addons or extensions are still being asked, after the first results showed.
+    var isSearching = false
     var error: String?
     var verifying: Set<String> = []
     var verifyErrors: [String: String] = [:]
@@ -18,9 +20,14 @@ final class SourcesModel {
             return
         }
         isLoading = sources.isEmpty
-        defer { isLoading = false }
+        isSearching = true
+        defer { isLoading = false; isSearching = false }
         do {
-            sources = try await playback.sources(for: target, query: query, refresh: refresh)
+            sources = try await playback.sources(for: target, query: query, refresh: refresh) { [weak self] partial in
+                guard let self, self.isSearching else { return }
+                self.sources = partial
+                self.isLoading = false
+            }
             error = nil
         } catch {
             self.error = PlaybackError.describe(error)
@@ -224,6 +231,7 @@ struct SourcesSheet: View {
         if settings.isDebridConfigured { text += " · \(instant) instant" }
         if addons > 1 { text += " · from \(addons) addons" }
         if isFiltering { text += " · \(filtered.count) shown" }
+        if model.isSearching { text += " · " + "still searching…".localized }
         return text
     }
 

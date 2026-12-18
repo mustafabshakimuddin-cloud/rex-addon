@@ -478,6 +478,10 @@ struct NoAddonsError: LocalizedError {
 enum SourceFinder {
     typealias CacheCheck = @Sendable ([String], DebridLink) async throws -> Set<String>
     typealias ExtensionSearch = @Sendable (SourceExtension, ExtensionQuery) async throws -> [StreamSource]
+    typealias Partial = @Sendable ([StreamSource]) async -> Void
+
+    /// How long one extension may take before the list goes on without it.
+    static let extensionTimeLimit: TimeInterval = 12
 
     /// Every enabled addon at once, merged. One addon failing or timing out never hides the
     /// others' results; only when every one of them fails is that an error. Bare torrents are then
@@ -486,7 +490,8 @@ enum SourceFinder {
     /// account can fetch what they find: they only ever answer with torrents for debrid to fetch.
     static func find(kind: MediaKind, videoID: String, query: SourceQuery, extensionQuery: ExtensionQuery? = nil,
                      checkCache: @escaping CacheCheck = { try await DebridCache.check($0, account: $1) },
-                     searchExtension: @escaping ExtensionSearch = { try await ExtensionHost.shared.search($0, query: $1) }) async throws -> [StreamSource] {
+                     searchExtension: @escaping ExtensionSearch = { try await ExtensionHost.shared.search($0, query: $1) },
+                     onUpdate: Partial? = nil) async throws -> [StreamSource] {
         let addons = query.addons.filter { $0.enabled && $0.hasStreams && $0.supports(kind) }
         let extensions = extensionQuery != nil && query.canUseExtensions ? query.extensions.filter(\.enabled) : []
         guard !addons.isEmpty || !extensions.isEmpty else { throw NoAddonsError() }
@@ -497,6 +502,18 @@ enum SourceFinder {
             addon.sendsDebridKey && !keyed.isEmpty ? keyed.map { (addon, $0) } : [(addon, nil)]
         }
         let cachedOnly = !query.includesUncached && query.rules.cachedOnly
+        // Each torrent is asked about once per service, however many times the list is put together.
+        let answers = CacheAnswers(checkCache)
+        let check: CacheCheck = { try await answers.check($0, account: $1) }
+        @Sendable func finish(_ results: [Int: [StreamSource]]) async -> [StreamSource] {
+            // Releases from adult-only trackers or named as hentai never reach the list, whatever the title.
+            let merged = merge(results.keys.sorted().compactMap { results[$0] }).filter { !ContentPolicy.isAdultRelease($0) }
+            return await mark(merged, accounts: query.accounts, checkCache: check)
+                .filter { passes($0, query.rules, hasDebrid: query.hasDebrid) }
+                .filter { !query.includesUncached || $0.isCached || ($0.seeders ?? 1) > 0 }
+        }
+        let total = asks.count + (extensionQuery == nil ? 0 : extensions.count)
+        var answered = 0
         var results: [Int: [StreamSource]] = [:]
         var firstError: Error?
         await withTaskGroup(of: (Int, Result<[StreamSource], Error>).self) { group in
@@ -518,7 +535,7 @@ enum SourceFinder {
                 for (offset, item) in extensions.enumerated() {
                     group.addTask {
                         do {
-                            let streams = try await withTimeout(seconds: 25) { try await searchExtension(item, extensionQuery) }
+                            let streams = try await withTimeout(seconds: extensionTimeLimit) { try await searchExtension(item, extensionQuery) }
                             return (first + offset, .success(streams))
                         } catch {
                             return (first + offset, .failure(error))
@@ -527,18 +544,42 @@ enum SourceFinder {
                 }
             }
             for await (slot, result) in group {
+                answered += 1
                 switch result {
-                case let .success(streams): results[slot] = streams
+                case let .success(streams):
+                    results[slot] = streams
+                    // The list so far, while others are still searching.
+                    if let onUpdate, answered < total, !streams.isEmpty { await onUpdate(await finish(results)) }
                 case let .failure(error): if firstError == nil { firstError = error }
                 }
             }
         }
         if results.isEmpty, let firstError { throw firstError }
-        // Releases from adult-only trackers or named as hentai never reach the list, whatever the title.
-        let merged = merge(results.keys.sorted().compactMap { results[$0] }).filter { !ContentPolicy.isAdultRelease($0) }
-        return await mark(merged, accounts: query.accounts, checkCache: checkCache)
-            .filter { passes($0, query.rules, hasDebrid: query.hasDebrid) }
-            .filter { !query.includesUncached || $0.isCached || ($0.seeders ?? 1) > 0 }
+        return await finish(results)
+    }
+
+    /// The services' cache answers for one search, so a list put together several times asks about
+    /// each torrent only once.
+    actor CacheAnswers {
+        private let checkCache: CacheCheck
+        private var asked: [String: Set<String>] = [:]
+        private var found: [String: Set<String>] = [:]
+        init(_ checkCache: @escaping CacheCheck) { self.checkCache = checkCache }
+
+        func check(_ hashes: [String], account: DebridLink) async throws -> Set<String> {
+            let key = account.fingerprint
+            let fresh = hashes.filter { !(asked[key]?.contains($0) ?? false) }
+            if !fresh.isEmpty {
+                asked[key, default: []].formUnion(fresh)
+                do {
+                    found[key, default: []].formUnion(try await checkCache(fresh, account))
+                } catch {
+                    asked[key]?.subtract(fresh)
+                    throw error
+                }
+            }
+            return (found[key] ?? []).intersection(hashes)
+        }
     }
 
     /// Asks TorBox and Premiumize which of the torrents they have, and marks those cached, along

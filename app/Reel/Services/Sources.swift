@@ -196,6 +196,58 @@ enum ReadyMemory {
     }
 }
 
+/// Releases a debrid service refused to serve, as seen on this device: Real-Debrid answers
+/// "infringing file" for a torrent taken down after a copyright claim. Reel doesn't try to get
+/// around that; it leaves the release out of lists for that service and moves on to the next one.
+/// Kept for a month.
+enum RefusedReleases {
+    private static let key = "debrid.refused"
+    private static let limit = 2000
+    private static let lifetime: TimeInterval = 30 * 86_400
+    nonisolated(unsafe) static var defaults = UserDefaults.standard
+    private static let lock = NSLock()
+
+    private static func load() -> [String: Double] { defaults.dictionary(forKey: key) as? [String: Double] ?? [:] }
+    private static func entry(_ hash: String, _ service: DebridService) -> String { "\(hash.lowercased())|\(service.rawValue)" }
+
+    static func note(_ hash: String, service: DebridService) {
+        lock.lock(); defer { lock.unlock() }
+        var map = load()
+        map[entry(hash, service)] = Date().timeIntervalSince1970
+        defaults.set(Dictionary(uniqueKeysWithValues: map.sorted { $0.value > $1.value }.prefix(limit).map { ($0.key, $0.value) }), forKey: key)
+    }
+
+    /// Every refused torrent and the services that refused it, read once for a whole list.
+    static func snapshot() -> [String: Set<DebridService>] {
+        lock.lock(); defer { lock.unlock() }
+        let oldest = Date().timeIntervalSince1970 - lifetime
+        var out: [String: Set<DebridService>] = [:]
+        for (entry, at) in load() where at >= oldest {
+            let parts = entry.split(separator: "|").map(String.init)
+            guard parts.count == 2, let service = DebridService(rawValue: parts[1]) else { continue }
+            out[parts[0], default: []].insert(service)
+        }
+        return out
+    }
+
+    /// The services that could play this source. A bare torrent goes to any account that can fetch;
+    /// an addon's link names its own service.
+    static func services(for source: StreamSource, fetchServices: [DebridService]) -> [DebridService] {
+        if source.isBareTorrent { return fetchServices }
+        return DebridService(tag: source.debridTag).map { [$0] } ?? []
+    }
+
+    /// Leaves out releases that every service able to play them has refused.
+    static func filter(_ sources: [StreamSource], fetchServices: [DebridService], refused: [String: Set<DebridService>] = snapshot()) -> [StreamSource] {
+        guard !refused.isEmpty else { return sources }
+        return sources.filter { source in
+            guard let hash = source.infoHash?.lowercased(), let gone = refused[hash] else { return true }
+            let able = services(for: source, fetchServices: fetchServices)
+            return able.isEmpty || !able.allSatisfy(gone.contains)
+        }
+    }
+}
+
 /// Apple's public sample stream: real footage in Dolby Vision (profile 5) and HDR10, with Dolby
 /// Atmos, for checking how HDR looks in the player on this screen. Settings → Player plays it.
 enum HDRTest {

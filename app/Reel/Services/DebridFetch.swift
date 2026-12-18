@@ -41,6 +41,11 @@ struct DebridError: LocalizedError, Equatable {
 
     /// The account is the trouble, not the release: a refused key, a full account, a limit. The
     /// same release can still be tried on another account.
+    /// Real-Debrid's "infringing file": the release was taken down after a copyright claim, and
+    /// the service won't serve it on any account. Nothing to retry; the next release is tried.
+    static let refusedCode = 35
+    var isRefusedFile: Bool { code == Self.refusedCode || message.localizedCaseInsensitiveContains("infring") }
+
     var isAccountProblem: Bool {
         [401, 403, 429, 8, 9, 21, 34, 36].contains(code ?? 0) || message.localizedCaseInsensitiveContains("limit")
     }
@@ -84,8 +89,12 @@ struct RealDebridTorrents: DebridTorrents {
         guard (200..<300).contains(status) else {
             let body = json as? [String: Any]
             let message = (body?["error"] as? String)?.replacingOccurrences(of: "_", with: " ") ?? "Real-Debrid answered \(status)."
+            let code = JSONValue.int(body?["error_code"])
+            if code == DebridError.refusedCode || message.localizedCaseInsensitiveContains("infring") {
+                throw DebridError(message: "Real-Debrid won't serve this release: it was taken down after a copyright claim.", code: DebridError.refusedCode)
+            }
             throw DebridError(message: status == 401 || status == 403 ? "Real-Debrid refused the API key (\(message))." : "Real-Debrid: \(message)",
-                              code: JSONValue.int(body?["error_code"]))
+                              code: code)
         }
         return json
     }

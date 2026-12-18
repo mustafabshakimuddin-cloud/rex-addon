@@ -249,6 +249,45 @@ struct ExtensionTests {
         #expect(allBareTorrents)
     }
 
+    @Test func listShowsEachExtensionAsItAnswers() async throws {
+        let fast = try Self.extensionItem()
+        var slow = fast
+        slow.id = "slow-finder"
+        slow.name = "Slow Finder"
+        let otherHash = "89abcdef0123456789abcdef0123456789abcdef"
+        let search: SourceFinder.ExtensionSearch = { item, _ in
+            if item.id == "slow-finder" { try await Task.sleep(nanoseconds: 300_000_000) }
+            let hash = item.id == "slow-finder" ? otherHash : Self.hash
+            return [StreamSource(id: "ext:\(item.id):\(hash)", addon: item.name, quality: "1080p", tags: [], release: "Example Show - 03",
+                                 sizeBytes: 1, seeders: 5, cached: false, infoHash: hash)]
+        }
+        let query = SourceQuery(rules: SourceRules(cachedOnly: false), addons: [], accounts: [DebridLink(service: .realdebrid, key: "test-key")],
+                                includesUncached: true, extensions: [fast, slow])
+        let updates = UpdateLog()
+        let found = try await SourceFinder.find(kind: .series, videoID: "anilist:101:3", query: query, extensionQuery: Self.query,
+                                                checkCache: { _, _ in [] }, searchExtension: search,
+                                                onUpdate: { partial in await updates.add(partial.compactMap { $0.infoHash }) })
+        let seen = await updates.lists
+        #expect(seen == [[Self.hash]])
+        let hashes = Set(found.compactMap { $0.infoHash })
+        #expect(hashes == [Self.hash, otherHash])
+    }
+
+    @Test func refusedReleasesAreLeftOutWhereRefused() {
+        let source = StreamSource(id: "ext:x:\(Self.hash)", addon: "Sample Finder", quality: "1080p", tags: [], release: "Example Show - 03",
+                                  sizeBytes: 1, seeders: 5, cached: false, infoHash: Self.hash)
+        let refused: [String: Set<DebridService>] = [Self.hash: [.realdebrid]]
+        let onlyRealDebrid = RefusedReleases.filter([source], fetchServices: [.realdebrid], refused: refused)
+        #expect(onlyRealDebrid.isEmpty)
+        let alsoTorBox = RefusedReleases.filter([source], fetchServices: [.realdebrid, .torbox], refused: refused)
+        #expect(alsoTorBox.count == 1)
+        let refusal = DebridError(message: "Real-Debrid won't serve this release.", code: DebridError.refusedCode)
+        #expect(refusal.isRefusedFile)
+        #expect(!refusal.isAccountProblem)
+        let other = DebridError(message: "Real-Debrid: too many requests", code: 34)
+        #expect(!other.isRefusedFile)
+    }
+
     @Test func asksWithAniListNumbering() {
         let item = MediaItem(id: "anilist:101", kind: .series, name: "Example Show",
                              anime: AnimeInfo(anilistID: 101, malID: 55, format: "TV", status: "FINISHED", episodes: 12, titleRomaji: "Example Show"))
@@ -280,6 +319,11 @@ private actor RequestLog {
     var calls = 0
     func add(_ request: URLRequest) { requests.append(request) }
     func count() { calls += 1 }
+}
+
+private actor UpdateLog {
+    var lists: [[String]] = []
+    func add(_ list: [String]) { lists.append(list) }
 }
 
 private actor ServedFiles {
