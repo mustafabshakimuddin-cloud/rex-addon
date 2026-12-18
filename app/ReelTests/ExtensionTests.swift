@@ -77,9 +77,12 @@ struct ExtensionTests {
 
     @Test func refusesListsWithoutTorrentExtensions() {
         let other = #"[{"id": "x", "name": "X", "version": "1", "type": "nzb", "code": "x.js"}]"#
-        #expect(throws: ExtensionError.noTorrentExtensions) { try ExtensionManifest.parse(Data(other.utf8), from: Self.listURL) }
-        #expect(throws: ExtensionError.notAList) { try ExtensionManifest.parse(Data("{}".utf8), from: Self.listURL) }
-        #expect(throws: ExtensionError.invalidAddress) { try ExtensionManifest.address("not a link") }
+        let noTorrents = thrownError { _ = try ExtensionManifest.parse(Data(other.utf8), from: Self.listURL) }
+        #expect(noTorrents as? ExtensionError == .noTorrentExtensions)
+        let notAList = thrownError { _ = try ExtensionManifest.parse(Data("{}".utf8), from: Self.listURL) }
+        #expect(notAList as? ExtensionError == .notAList)
+        let badAddress = thrownError { _ = try ExtensionManifest.address("not a link") }
+        #expect(badAddress as? ExtensionError == .invalidAddress)
     }
 
     @Test func comparesVersions() {
@@ -98,7 +101,8 @@ struct ExtensionTests {
         #expect(!listed.contains("export"))
         let constant = try ExtensionRunner.prepare("export const x = 1;")
         #expect(constant.hasPrefix("const x = 1;"))
-        #expect(throws: ExtensionError.self) { try ExtensionRunner.prepare("import x from './x.js';\nexport default x;") }
+        let refused = thrownError { _ = try ExtensionRunner.prepare("import x from './x.js';\nexport default x;") }
+        #expect(refused is ExtensionError)
     }
 
     @Test func readsHashesFromResults() {
@@ -132,7 +136,8 @@ struct ExtensionTests {
         #expect(source.addon == "Sample Finder")
         #expect(source.quality == "1080p")
         #expect(source.seeders == 12)
-        let request = try #require(await seen.requests.first)
+        let firstRequest = await seen.requests.first
+        let request = try #require(firstRequest)
         #expect(request.url?.host == "search.example.invalid")
         let asked = URLComponents(url: request.url!, resolvingAgainstBaseURL: false)?.queryItems ?? []
         #expect(asked.contains(URLQueryItem(name: "anilist", value: "101")))
@@ -146,7 +151,8 @@ struct ExtensionTests {
         try ExtensionStore.save(Data("export default { single() { return new Promise(() => {}); } };".utf8), for: item.id, in: folder)
         let host = ExtensionHost(folder: folder, fetcher: { _ in throw URLError(.notConnectedToInternet) }, records: false)
         let started = Date()
-        await #expect(throws: ExtensionError.timedOut) { try await host.search(item, query: Self.query, timeout: 1) }
+        let stopped = await thrownError { _ = try await host.search(item, query: Self.query, timeout: 1) }
+        #expect(stopped as? ExtensionError == .timedOut)
         #expect(Date().timeIntervalSince(started) < 5)
     }
 
@@ -225,16 +231,19 @@ struct ExtensionTests {
                                  sizeBytes: 1, seeders: 5, cached: false, infoHash: Self.hash)]
         }
         var query = SourceQuery(rules: SourceRules(cachedOnly: false), addons: [], accounts: [], includesUncached: true, extensions: [item])
-        await #expect(throws: NoAddonsError.self) {
-            try await SourceFinder.find(kind: .series, videoID: "anilist:101:3", query: query, extensionQuery: Self.query,
-                                        checkCache: { _, _ in [] }, searchExtension: search)
+        let withoutDebrid = await thrownError {
+            _ = try await SourceFinder.find(kind: .series, videoID: "anilist:101:3", query: query, extensionQuery: Self.query,
+                                            checkCache: { _, _ in [] }, searchExtension: search)
         }
-        #expect(await calls.calls == 0)
+        #expect(withoutDebrid is NoAddonsError)
+        let callsWithoutDebrid = await calls.calls
+        #expect(callsWithoutDebrid == 0)
 
         query.accounts = [DebridLink(service: .realdebrid, key: "test-key")]
         let found = try await SourceFinder.find(kind: .series, videoID: "anilist:101:3", query: query, extensionQuery: Self.query,
                                                 checkCache: { _, _ in [] }, searchExtension: search)
-        #expect(await calls.calls == 1)
+        let callsWithDebrid = await calls.calls
+        #expect(callsWithDebrid == 1)
         #expect(found.map(\.infoHash) == [Self.hash])
         #expect(found.allSatisfy(\.isBareTorrent))
     }
@@ -253,6 +262,16 @@ struct ExtensionTests {
         #expect(ExtensionQuery.make(PlaybackTarget(item: film, episode: nil), index: nil)?.methods == [.movie])
         #expect(ExtensionQuery.make(PlaybackTarget(item: MediaItem(id: "tt0000001", kind: .series, name: "Not anime"), episode: nil), index: nil) == nil)
     }
+}
+
+/// The error a piece of work throws, or nil. Kept outside `#expect` so the test file
+/// compiles the same way under every version of the testing library.
+private func thrownError(_ body: () throws -> Void) -> Error? {
+    do { try body(); return nil } catch { return error }
+}
+
+private func thrownError(_ body: () async throws -> Void) async -> Error? {
+    do { try await body(); return nil } catch { return error }
 }
 
 private actor RequestLog {

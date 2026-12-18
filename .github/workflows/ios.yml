@@ -537,7 +537,7 @@ jobs:
           print(sorted(c, reverse=True)[0][1] if c else '')")
           if [ -z "$UDID" ]; then echo "::warning::No iPhone 17 simulator; tests skipped"; exit 0; fi
           xcodebuild test -project Reel.xcodeproj -scheme Reel -destination "id=$UDID" -derivedDataPath build \
-            -skipPackagePluginValidation CODE_SIGNING_ALLOWED=NO | tee test.log | grep -E "error:|✘|✔ Test run|recorded an issue|\*\* TEST" || true
+            -skipPackagePluginValidation CODE_SIGNING_ALLOWED=NO | tee test.log | grep -E "error:|in expansion of macro|✘|✔ Test run|recorded an issue|\*\* TEST" || true
           grep -q "\*\* TEST SUCCEEDED \*\*" test.log
 
       - name: Launch and screenshot
