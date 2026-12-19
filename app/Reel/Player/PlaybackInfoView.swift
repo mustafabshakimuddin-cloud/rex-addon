@@ -90,7 +90,7 @@ struct PlaybackInfoView: View {
                     if let reason = fake.disabledReason {
                         line("Status", "Off: \(reason)")
                     } else {
-                        line("Status", "On")
+                        line("Status", fake.enabled ? "On" : "Off, ready to switch on instantly")
                     }
                     line("Sent as", fake.signal == .hdr10 ? "HDR10" : "HLG")
                     line("Strength", fake.strength.rawValue.capitalized)

@@ -119,7 +119,8 @@ final class PlayerModel {
     private(set) var activeSubtitle: Int?
     private(set) var videoFormat: VideoFormat = .sdr
     /// Fake HDR for this title: offered when the display shows HDR, on from Settings' default, and
-    /// switched from the player for this title only (a new title starts from the default again).
+    /// switched from the player for this title only (a new title starts from the default again),
+    /// instantly once the title plays through its route.
     private(set) var fakeHDROffered = false
     private(set) var fakeHDROn = false
     /// What the conversion is doing, from the engine; nil until a converted frame is shown.
@@ -478,33 +479,43 @@ final class PlayerModel {
     /// SDR while it converts them, so the switch stays put after it's turned on.
     var fakeHDRApplies: Bool { fakeHDROffered && videoFormat == .sdr }
 
-    /// Turns fake HDR on or off for this title only. The engine rebuilds at the playhead, as for an
-    /// audio change; the next title goes back to Settings' default.
+    /// Turns fake HDR on or off for this title only; the next title goes back to Settings' default.
+    /// Once the title plays through Fake HDR's route, the switch is instant on the playing picture (a
+    /// short fade, no reload), so on and off can be compared directly. A title that started with it
+    /// off has to be reopened at the playhead once, the first time it's turned on.
     func setFakeHDR(_ on: Bool) {
-        guard let engine, let options = fakeHDROptions, on != fakeHDROn else { return }
+        guard let engine, var options = fakeHDROptions, on != fakeHDROn else { return }
         fakeHDROn = on
-        applyFakeHDR(options, engine: engine)
+        if engine.setSDRToHDREnabled(on) {
+            loadOptions.sdrToHDR?.enabled = on
+            return
+        }
+        // Not on the route: turning it off has nothing to undo; turning it on opens the route.
+        guard on else { return }
+        options.enabled = true
+        reloadFakeHDR(options, engine: engine)
     }
 
     /// The Mac: the player's window moved to a screen with another peak. Only a peak from the screen
-    /// itself, not one set in Settings, comes here.
+    /// itself, not one set in Settings, comes here. The curve is set when the title opens, so a title
+    /// on the route reopens at the playhead with the new peak.
     func updateFakeHDRPeak(_ nits: Double) {
         guard let engine, var options = fakeHDROptions, nits > 0,
               abs(nits - options.displayPeakNits) / options.displayPeakNits > 0.1 else { return }
         options.displayPeakNits = nits
         fakeHDROptions = options
-        guard fakeHDROn else { return }
-        applyFakeHDR(options, engine: engine)
+        guard engine.sdrToHDRArmed else { return }
+        options.enabled = fakeHDROn
+        reloadFakeHDR(options, engine: engine)
     }
 
-    private func applyFakeHDR(_ options: SDRToHDROptions, engine: AetherEngine) {
-        let value = fakeHDROn ? options : nil
-        loadOptions.sdrToHDR = value
+    private func reloadFakeHDR(_ options: SDRToHDROptions, engine: AetherEngine) {
+        loadOptions.sdrToHDR = options
         guard started else { return }
         fakeHDRReload?.cancel()
         fakeHDRReload = Task {
             do {
-                try await engine.reloadAtCurrentPosition { $0.sdrToHDR = value }
+                try await engine.reloadAtCurrentPosition { $0.sdrToHDR = options }
             } catch is CancellationError {
             } catch {
                 errorMessage = Self.message(for: error)
