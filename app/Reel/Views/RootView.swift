@@ -281,6 +281,15 @@ struct RootView: View {
                 // First launch: walk through setup before anything else.
                 try? await Task.sleep(nanoseconds: 400_000_000)
                 router.showingSetup = true
+            } else {
+                #if os(iOS)
+                // iOS ended Reel in the background while a video was open: the same file opens
+                // again where it was left, paused, instead of the home screen.
+                if let saved = InterruptedPlayback.take(), saved.profileID == ProfileStore.currentKeySuffix {
+                    try? await Task.sleep(nanoseconds: 400_000_000)
+                    playback.reopen(saved, settings: settings)
+                }
+                #endif
             }
         }
         .task(id: UpcomingStore.followedSeries(library).map(\.id)) {

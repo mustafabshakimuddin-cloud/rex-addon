@@ -10,6 +10,9 @@ import UIKit
 import AppKit
 #endif
 import AetherEngine
+#if os(iOS)
+import Network
+#endif
 
 /// One AetherEngine for the app's lifetime, as its author requires: hosts call `load(url:)` for each
 /// title against the same engine instead of rebuilding the audio session and display criteria.
@@ -21,8 +24,28 @@ enum EngineHost {
         // and answers its play, pause and skip commands. Read at host creation: set before load().
         engine.ownsVideoNowPlayingSession = true
         engine.ownsVideoNowPlayingCommands = true
+        engine.retainsVideoPipelineWhenBackgrounded = retainsPausedVideoInBackground
         return engine
     }()
+
+    /// iPhone and iPad keep a paused video whole when the app goes to the background. The engine's
+    /// default releases it 15 s after the app leaves, so any longer app switch came back to a
+    /// reload that reopened the stream and sought back to the paused frame. Kept, the return is
+    /// the same frame, and Play just plays. If the system did invalidate something meanwhile, the
+    /// stream recovers on its own: the engine reopens a dropped connection at the same byte, a
+    /// loopback port iOS took back is found on return and only then is the video reopened
+    /// (`checkKeptVideoAfterBackground`), and a stream that fails after it played (an expired
+    /// debrid link) is opened again from a fresh link by the player.
+    ///
+    /// The Apple TV keeps the release: its engine author measured multi-hour tvOS suspensions with
+    /// a held decoder wedging the system's media server until a reboot. The Mac never suspends.
+    static var retainsPausedVideoInBackground: Bool {
+        #if os(iOS)
+        true
+        #else
+        false
+        #endif
+    }
 }
 
 /// The position the scrubber shows, kept apart from PlayerModel: the engine's clock ticks ten
@@ -204,6 +227,7 @@ final class PlayerModel {
                audioLanguages: [String], subtitleLanguages: [String], artwork: URL? = nil,
                localSubtitles: [URL] = [], audioShaping: AudioShaping = AudioShaping(),
                hdr: HDRDisplay.Options = HDRDisplay.Options(), styledSubtitles: Bool = false,
+               autoplay: Bool = true,
                onProgress: @escaping (Double, Double) -> Void) {
         guard !started, let engine else { return }
         started = true
@@ -222,8 +246,12 @@ final class PlayerModel {
         options.sdrToHDR = fakeHDROn ? hdr.fakeHDR : nil
         // ASS/SSA tracks arrive as raw event lines for libass; every other kind is unchanged.
         options.preserveASSMarkup = styledSubtitles
+        // A player reopened after iOS ended Reel comes back paused on the frame it was left on.
+        options.autoplay = autoplay
         wantsStyledSubtitles = styledSubtitles
         loadOptions = options
+        // Only the first mount stays paused; a reload for an expired link plays as it always has.
+        loadOptions.autoplay = true
         var info: [String: Any] = [MPMediaItemPropertyTitle: title]
         if let subtitle { info[MPMediaItemPropertyArtist] = subtitle }
         engine.setNowPlayingInfo(info)
@@ -338,13 +366,68 @@ final class PlayerModel {
 
     // MARK: Background
 
-    /// A paused video left in the background for more than 15 s is released by the engine to save
-    /// memory, and the engine leaves reopening it to the app. Without this the player came back to
-    /// a spinner over a stream that no longer existed. Called when the scene becomes active again.
+    /// When the engine did release the video in the background (always on the Apple TV; on iPhone
+    /// and iPad only in the cases it still must, see `EngineHost.retainsPausedVideoInBackground`),
+    /// it leaves reopening it to the app. Without this the player came back to a spinner over a
+    /// stream that no longer existed. Called when the scene becomes active again; a kept session
+    /// has nothing to restore and is left alone.
     func restoreAfterBackground() {
         guard engine?.needsForegroundVideoRestore == true else { return }
         restore(playing: false)
     }
+
+    #if os(iOS)
+    /// A kept paused video plays through the engine's loopback server on this device, and iOS can
+    /// take a suspended app's listening sockets back. Reel's engine fork (7.70) doesn't bind the port
+    /// again after a suspension, so Play would only find a dead address. On return from the
+    /// background the port is knocked on (a bare connection, no request); only if nothing answers
+    /// is the video reopened where it was, paused, as before. A live port costs nothing.
+    func checkKeptVideoAfterBackground() {
+        guard let engine, !restoring, !engine.needsForegroundVideoRestore, hasFirstFrame,
+              let url = (engine.currentAVPlayerItem?.asset as? AVURLAsset)?.url,
+              let host = url.host, ["127.0.0.1", "localhost", "::1"].contains(host),
+              let port = url.port.flatMap({ UInt16(exactly: $0) }) else { return }
+        Task {
+            guard await Self.listens(host: host, port: port) == false else { return }
+            // The same item is still mounted, so a reload is still what's wanted.
+            guard (engine.currentAVPlayerItem?.asset as? AVURLAsset)?.url == url else { return }
+            restore(playing: false)
+        }
+    }
+
+    /// Whether something accepts a connection on the port: true, false when it's refused, nil when
+    /// the answer doesn't come within two seconds (left alone then).
+    nonisolated static func listens(host: String, port: UInt16) async -> Bool? {
+        guard let endpointPort = NWEndpoint.Port(rawValue: port) else { return nil }
+        let connection = NWConnection(host: NWEndpoint.Host(host), port: endpointPort, using: .tcp)
+        let queue = DispatchQueue(label: "reel.loopback-knock")
+        return await withCheckedContinuation { (continuation: CheckedContinuation<Bool?, Never>) in
+            let once = KnockOnce(continuation)
+            connection.stateUpdateHandler = { state in
+                switch state {
+                case .ready: once.finish(true); connection.cancel()
+                case .failed, .waiting: once.finish(false); connection.cancel()
+                default: break
+                }
+            }
+            connection.start(queue: queue)
+            queue.asyncAfter(deadline: .now() + 2) { once.finish(nil); connection.cancel() }
+        }
+    }
+
+    private final class KnockOnce: @unchecked Sendable {
+        private let lock = NSLock()
+        private var continuation: CheckedContinuation<Bool?, Never>?
+        init(_ continuation: CheckedContinuation<Bool?, Never>) { self.continuation = continuation }
+        func finish(_ value: Bool?) {
+            lock.lock()
+            let pending = continuation
+            continuation = nil
+            lock.unlock()
+            pending?.resume(returning: value)
+        }
+    }
+    #endif
 
     private func restore(playing: Bool) {
         guard let engine, !restoring else { return }
