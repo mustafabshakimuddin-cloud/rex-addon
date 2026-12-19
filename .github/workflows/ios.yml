@@ -413,14 +413,36 @@ jobs:
           path: app/shots/
           retention-days: 14
 
+  # No release goes out on an engine fork that lags the original engine: the engine Reel pins must carry
+  # upstream AetherEngine's newest release tag. When it does not, this starts the Engine sync workflow
+  # (engine-sync.yml), which merges and tests the release, moves main to it and releases Reel again.
+  engine-gate:
+    name: Engine fork carries upstream's newest release
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the pinned engine
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! .github/scripts/engine-sync.sh gate; then
+            gh workflow run engine-sync.yml --ref main || echo "::warning::could not start the engine sync"
+            exit 1
+          fi
+
   # Builds from main are also published as GitHub's latest release, which gives the .ipa a
   # permanent direct link that needs no GitHub sign-in and opens straight in AltStore/Sideloadly:
   #   https://github.com/<owner>/rex-addon/releases/latest/download/Reel.ipa
   # (The release tagged "latest" holds only source.json.)
   release:
     name: Publish the release and the SideStore source
-    needs: [ build, tvos, macos ]
-    if: github.ref == 'refs/heads/main'
+    needs: [ build, tvos, macos, engine-gate ]
+    # [skip release] in a commit message lands it on main without a release.
+    if: github.ref == 'refs/heads/main' && !contains(github.event.head_commit.message, '[skip release]')
     runs-on: ubuntu-latest
     permissions:
       contents: write

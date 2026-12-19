@@ -1,0 +1,264 @@
+name: Engine sync
+
+# Keeps Reel's AetherEngine fork (the Fake HDR stage) on the original engine's newest release, and Reel on
+# that fork. Every day, and by hand:
+#   1. If the engine Reel pins already carries upstream's newest release tag, there is nothing to do.
+#   2. If the fork branch already carries it (someone merged it there), test that commit.
+#   3. Otherwise try merging the release into the fork branch. A conflict raises the alert.
+#   4. The engine's own test suite runs on the merged engine.
+#   5. Reel's own builds and tests (ios.yml) run on a branch that points Reel at the new engine commit;
+#      when they pass, that one-line change lands on main and this starts ios.yml on main, which builds
+#      again and publishes the Reel release (every engine update ships, as Mustafa asked). A failure
+#      anywhere lands and releases nothing. Android does not use the engine and is not released.
+# Anything that stops the sync opens (or updates) one issue labelled engine-sync-alert, and a later
+# sync that succeeds closes it. A merge that is clean and tested still needs pushing to the fork, which
+# this repository's token cannot do: that also raises the alert, so Claude pushes it and runs this again.
+on:
+  schedule:
+    - cron: "30 1 * * *" # 07:00 in India
+  workflow_dispatch:
+    inputs:
+      fork_branch:
+        description: "Fork branch to sync from (a branch holding a hand-made merge, for example)"
+        required: false
+        default: "reel/sdr-to-hdr"
+
+permissions:
+  contents: write
+  actions: write
+  issues: write
+
+concurrency:
+  group: engine-sync
+  cancel-in-progress: false
+
+env:
+  FORK: mustafabshakimuddin-cloud/AetherEngine
+  FORK_BRANCH: ${{ inputs.fork_branch || 'reel/sdr-to-hdr' }}
+  UPSTREAM: superuser404notfound/AetherEngine
+  ALERT_LABEL: engine-sync-alert
+
+jobs:
+  plan:
+    name: Compare the fork with upstream
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      action: ${{ steps.plan.outputs.action }}
+      tag: ${{ steps.plan.outputs.tag }}
+      pinned: ${{ steps.plan.outputs.pinned }}
+      tip: ${{ steps.plan.outputs.tip }}
+      conflicts: ${{ steps.plan.outputs.conflicts }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: plan
+        run: .github/scripts/engine-sync.sh plan
+
+  engine-tests:
+    name: Engine tests on the synced engine
+    needs: plan
+    if: needs.plan.outputs.action == 'adopt' || needs.plan.outputs.action == 'merge'
+    # The image the engine's own CI tests on.
+    runs-on: xcode-27
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare the engine
+        run: .github/scripts/engine-sync.sh prepare
+      - uses: actions/cache@v4
+        with:
+          path: ~/Library/Caches/org.swift.swiftpm/repositories
+          key: engine-swiftpm-${{ hashFiles('engine/Package.resolved') }}
+          restore-keys: engine-swiftpm-
+      - name: swift build --build-tests
+        working-directory: engine
+        run: |
+          swift --version
+          swift build --build-tests
+      # swift test runs XCTest and then Swift Testing; the step's exit code covers both.
+      - name: swift test
+        working-directory: engine
+        run: |
+          set -o pipefail
+          if [ -x Scripts/ci-hang-watchdog.sh ]; then
+            Scripts/ci-hang-watchdog.sh 15 swift test --skip-build 2>&1 | tee test.log
+          else
+            swift test --skip-build 2>&1 | tee test.log
+          fi
+      - name: Failed tests
+        if: failure()
+        working-directory: engine
+        run: |
+          grep -E "error: -\[|✘|failed" test.log | head -60 || true
+
+  reel-builds:
+    name: Reel builds on the new engine, then main
+    needs: [plan, engine-tests]
+    if: needs.plan.outputs.action == 'adopt' && needs.engine-tests.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    outputs:
+      run_url: ${{ steps.land.outputs.run_url }}
+      landed: ${{ steps.land.outputs.landed }}
+      released: ${{ steps.release.outputs.released }}
+      release_url: ${{ steps.release.outputs.release_url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 50
+      - id: land
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.plan.outputs.tag }}
+          TIP: ${{ needs.plan.outputs.tip }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          BRANCH="engine-sync/$TAG-${TIP::7}"
+          # This run's own copy of the script, whatever main holds.
+          SYNC="$RUNNER_TEMP/engine-sync.sh"
+          cp .github/scripts/engine-sync.sh "$SYNC"
+          echo "landed=false" >> "$GITHUB_OUTPUT"
+          for ATTEMPT in 1 2 3; do
+            git fetch -q origin main
+            git checkout -q -B "$BRANCH" origin/main
+            "$SYNC" bump "$TIP" "$TAG"
+            if git diff --quiet; then echo "main already pins ${TIP::7}"; echo "landed=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+            git commit -qam "Engine: the fork now carries upstream $TAG (${TIP::7})"
+            git push -q -f origin "$BRANCH"
+            STARTED=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+            gh workflow run ios.yml --ref "$BRANCH"
+            RUN=""
+            for _ in $(seq 1 60); do
+              sleep 10
+              RUN=$(gh run list --workflow ios.yml --branch "$BRANCH" --event workflow_dispatch --limit 5 \
+                --json databaseId,createdAt --jq "[.[] | select(.createdAt >= \"$STARTED\")][0].databaseId // empty")
+              [ -n "$RUN" ] && break
+            done
+            [ -n "$RUN" ] || { echo "::error::the Reel build run did not start"; exit 1; }
+            URL="https://github.com/$GITHUB_REPOSITORY/actions/runs/$RUN"
+            echo "run_url=$URL" >> "$GITHUB_OUTPUT"
+            echo "Reel builds: $URL"
+            if ! gh run watch "$RUN" --interval 60 --exit-status >/dev/null; then
+              echo "::error::Reel's builds or tests failed on the new engine: $URL"
+              exit 1
+            fi
+            # Land only on the main the run tested; if main moved meanwhile, test again on the new main.
+            git fetch -q origin main
+            if [ "$(git rev-parse origin/main)" = "$(git rev-parse HEAD~1)" ]; then
+              git push -q origin "HEAD:main"
+              git push -q origin --delete "$BRANCH" || true
+              # The test run's builds duplicate what the release run uploads; drop them to keep artifact
+              # storage down (its logs stay).
+              for ID in $(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN/artifacts" --jq '.artifacts[].id'); do
+                gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/artifacts/$ID" || true
+              done
+              echo "landed=true" >> "$GITHUB_OUTPUT"
+              echo "pushed=true" >> "$GITHUB_OUTPUT"
+              echo "Main now pins the engine at ${TIP::7} (upstream $TAG)."
+              exit 0
+            fi
+            echo "main moved during the run; testing again on the new main"
+          done
+          echo "::error::main kept moving; the engine change was not landed"
+          exit 1
+      # The push above starts no workflow (this workflow's token), so the release is started here, on
+      # main, and only once the change landed. ios.yml builds again and publishes as for any release.
+      - id: release
+        if: steps.land.outputs.pushed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          echo "released=false" >> "$GITHUB_OUTPUT"
+          STARTED=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          gh workflow run ios.yml --ref main
+          RUN=""
+          for _ in $(seq 1 60); do
+            sleep 10
+            RUN=$(gh run list --workflow ios.yml --branch main --event workflow_dispatch --limit 5 \
+              --json databaseId,createdAt --jq "[.[] | select(.createdAt >= \"$STARTED\")][0].databaseId // empty")
+            [ -n "$RUN" ] && break
+          done
+          [ -n "$RUN" ] || { echo "::error::the release run did not start"; exit 1; }
+          URL="https://github.com/$GITHUB_REPOSITORY/actions/runs/$RUN"
+          echo "release_url=$URL" >> "$GITHUB_OUTPUT"
+          echo "Release run: $URL"
+          gh run watch "$RUN" --interval 60 >/dev/null || true
+          if [ "$(gh run view "$RUN" --json jobs --jq '[.jobs[] | select(.name | startswith("Publish")) | .conclusion][0]')" = success ]; then
+            echo "released=true" >> "$GITHUB_OUTPUT"
+            echo "Released: $URL"
+          else
+            echo "::error::the release did not publish: $URL"
+            exit 1
+          fi
+
+  report:
+    name: Alert or all clear
+    needs: [plan, engine-tests, reel-builds]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          ACTION: ${{ needs.plan.outputs.action }}
+          PLAN_RESULT: ${{ needs.plan.result }}
+          TESTS: ${{ needs.engine-tests.result }}
+          BUILDS: ${{ needs.reel-builds.result }}
+          LANDED: ${{ needs.reel-builds.outputs.landed }}
+          RELEASED: ${{ needs.reel-builds.outputs.released }}
+          RELEASE_URL: ${{ needs.reel-builds.outputs.release_url }}
+          BUILD_URL: ${{ needs.reel-builds.outputs.run_url }}
+          TAG: ${{ needs.plan.outputs.tag }}
+          PINNED: ${{ needs.plan.outputs.pinned }}
+          TIP: ${{ needs.plan.outputs.tip }}
+          CONFLICTS: ${{ needs.plan.outputs.conflicts }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          PROBLEM=""
+          if [ "$PLAN_RESULT" != success ]; then
+            PROBLEM="The sync could not compare the fork with upstream."
+          elif [ "$ACTION" = conflict ]; then
+            PROBLEM="Merging upstream $TAG into $FORK_BRANCH (${TIP::7}) conflicts in: $CONFLICTS"
+          elif [ "$ACTION" = branch-lost-pin ]; then
+            PROBLEM="$FORK_BRANCH (${TIP::7}) does not contain the engine Reel pins (${PINNED::7}), so merging into it would drop changes Reel ships."
+          elif [ "$TESTS" = failure ] || [ "$TESTS" = cancelled ]; then
+            PROBLEM="The engine's own tests failed on $FORK_BRANCH (${TIP::7}) with upstream $TAG merged in."
+          elif [ "$ACTION" = merge ] && [ "$TESTS" = success ]; then
+            PROBLEM="Upstream $TAG merges cleanly into $FORK_BRANCH (${TIP::7}) and the engine's tests pass. The merge needs pushing to the fork, which this workflow cannot do."
+          elif [ "$ACTION" = adopt ] && [ "$LANDED" != true ]; then
+            PROBLEM="The engine at ${TIP::7} (upstream $TAG) passed its tests, but Reel's builds or tests failed on it, or it could not land on main. ${BUILD_URL}"
+          elif [ "$ACTION" = adopt ] && [ "$BUILDS" != success ]; then
+            PROBLEM="Main now pins the engine at ${TIP::7} (upstream $TAG), but the Reel release did not publish. ${RELEASE_URL}"
+          fi
+          gh label create "$ALERT_LABEL" --color B60205 --description "The AetherEngine fork sync needs fixing" 2>/dev/null || true
+          OPEN=$(gh issue list --label "$ALERT_LABEL" --state open --json number --jq '.[0].number // empty')
+          if [ -n "$PROBLEM" ]; then
+            BODY=$(printf '%s\n\n%s\n\n%s\n%s\n%s\n%s\n\n%s\n' \
+              "$PROBLEM" \
+              "Reel releases stay blocked until the engine Reel pins carries the newest upstream release." \
+              "- Upstream release: $TAG" \
+              "- Fork branch: $FORK_BRANCH at ${TIP:-unknown}" \
+              "- Engine Reel pins: ${PINNED:-unknown}" \
+              "- Run: $RUN_URL" \
+              "To fix: merge upstream $TAG into $FORK_BRANCH in $FORK, resolve and test, push it, then run the Engine sync workflow again. This issue closes itself once a sync succeeds.")
+            TITLE="Engine sync needs fixing: upstream $TAG"
+            if [ -n "$OPEN" ]; then
+              gh issue edit "$OPEN" --title "$TITLE" --body "$BODY"
+              gh issue comment "$OPEN" --body "Still failing: $PROBLEM ($RUN_URL)"
+            else
+              gh issue create --title "$TITLE" --label "$ALERT_LABEL" --body "$BODY"
+            fi
+            echo "::error::$PROBLEM"
+            echo "$PROBLEM" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          echo "Engine is current: upstream $TAG."
+          echo "Engine is current: Reel's AetherEngine fork carries upstream $TAG." >> "$GITHUB_STEP_SUMMARY"
+          if [ -n "$OPEN" ]; then
+            gh issue close "$OPEN" --comment "Fixed: Reel's engine now carries upstream $TAG ($RUN_URL)."
+          fi
