@@ -211,9 +211,11 @@ jobs:
               gh issue create --title "$TITLE" --label "$ALERT_LABEL" --body "$BODY"
             fi
             echo "::error::$PROBLEM"
+            echo "$PROBLEM" >> "$GITHUB_STEP_SUMMARY"
             exit 1
           fi
           echo "Engine is current: upstream $TAG."
+          echo "Engine is current: Reel's AetherEngine fork carries upstream $TAG." >> "$GITHUB_STEP_SUMMARY"
           if [ -n "$OPEN" ]; then
             gh issue close "$OPEN" --comment "Fixed: Reel's engine now carries upstream $TAG ($RUN_URL)."
           fi
