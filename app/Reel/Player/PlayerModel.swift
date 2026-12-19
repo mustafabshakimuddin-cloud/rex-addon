@@ -21,8 +21,27 @@ enum EngineHost {
         // and answers its play, pause and skip commands. Read at host creation: set before load().
         engine.ownsVideoNowPlayingSession = true
         engine.ownsVideoNowPlayingCommands = true
+        engine.retainsVideoPipelineWhenBackgrounded = retainsPausedVideoInBackground
         return engine
     }()
+
+    /// iPhone and iPad keep a paused video whole when the app goes to the background. The engine's
+    /// default releases it 15 s after the app leaves, so any longer app switch came back to a
+    /// reload that reopened the stream and sought back to the paused frame. Kept, the return is
+    /// the same frame, and Play just plays. If the system did invalidate something meanwhile, the
+    /// stream recovers on its own: the engine reopens a dropped connection at the same byte, binds
+    /// its loopback port again (or reloads when the port is gone), and a stream that fails after
+    /// it played (an expired debrid link) is opened again from a fresh link by the player.
+    ///
+    /// The Apple TV keeps the release: its engine author measured multi-hour tvOS suspensions with
+    /// a held decoder wedging the system's media server until a reboot. The Mac never suspends.
+    static var retainsPausedVideoInBackground: Bool {
+        #if os(iOS)
+        true
+        #else
+        false
+        #endif
+    }
 }
 
 /// The position the scrubber shows, kept apart from PlayerModel: the engine's clock ticks ten
@@ -338,9 +357,11 @@ final class PlayerModel {
 
     // MARK: Background
 
-    /// A paused video left in the background for more than 15 s is released by the engine to save
-    /// memory, and the engine leaves reopening it to the app. Without this the player came back to
-    /// a spinner over a stream that no longer existed. Called when the scene becomes active again.
+    /// When the engine did release the video in the background (always on the Apple TV; on iPhone
+    /// and iPad only in the cases it still must, see `EngineHost.retainsPausedVideoInBackground`),
+    /// it leaves reopening it to the app. Without this the player came back to a spinner over a
+    /// stream that no longer existed. Called when the scene becomes active again; a kept session
+    /// has nothing to restore and is left alone.
     func restoreAfterBackground() {
         guard engine?.needsForegroundVideoRestore == true else { return }
         restore(playing: false)
