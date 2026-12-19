@@ -420,7 +420,8 @@ jobs:
   release:
     name: Publish the release and the SideStore source
     needs: [ build, tvos, macos ]
-    if: github.ref == 'refs/heads/main'
+    # [skip release] marks a commit that lands on main without a release (the engine sync's pin bump).
+    if: github.ref == 'refs/heads/main' && !contains(github.event.head_commit.message, '[skip release]')
     runs-on: ubuntu-latest
     permissions:
       contents: write
