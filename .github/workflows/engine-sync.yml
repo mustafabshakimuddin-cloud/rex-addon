@@ -45,6 +45,7 @@ jobs:
   plan:
     name: Compare the fork with upstream
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     outputs:
       action: ${{ steps.plan.outputs.action }}
       tag: ${{ steps.plan.outputs.tag }}
@@ -161,6 +162,7 @@ jobs:
     needs: [plan, engine-tests, reel-builds]
     if: always()
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - env:
           GH_TOKEN: ${{ github.token }}
