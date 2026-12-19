@@ -98,6 +98,12 @@ struct PlaybackInfoView: View {
                     line("Highlights up to", "\(Int(fake.highlightPeakNits)) nit")
                     line("Large bright areas", "\(Int(fake.areaPeakNits)) nit")
                 }
+            } else if let note = engine.sdrToHDRRouteNote {
+                // Fake HDR was asked for and didn't run: say why, so "it changes nothing" has an answer.
+                section("Fake HDR") {
+                    line("Status", "Not running")
+                    line("Why", note)
+                }
             }
 
             section("Video") {
