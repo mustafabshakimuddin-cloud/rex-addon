@@ -51,7 +51,14 @@ enum HDRDisplay {
         options.fakeHDROn = settings.fakeHDRDefault
         return options
         #else
-        return Options()
+        // iPhone and iPad: only on a screen with HDR headroom. iOS fits the picture to what the
+        // screen can show at its current brightness, so the curve aims at 1000 nit, about what an
+        // HDR iPhone or iPad Pro reaches.
+        guard offersFakeHDR else { return Options() }
+        var options = Options()
+        options.fakeHDR = SDRToHDROptions(output: .automatic, strength: settings.fakeHDRStrength, displayPeakNits: 1000)
+        options.fakeHDROn = settings.fakeHDRDefault
+        return options
         #endif
     }
 
@@ -59,11 +66,9 @@ enum HDRDisplay {
     static var offersFakeHDR: Bool {
         #if os(macOS)
         return AetherEngine.displayCapabilities.supportsHDR
-        #elseif os(tvOS)
+        #else
         let display = AetherEngine.displayCapabilities
         return display.supportsHDR10 || display.supportsHLG
-        #else
-        return false
         #endif
     }
 

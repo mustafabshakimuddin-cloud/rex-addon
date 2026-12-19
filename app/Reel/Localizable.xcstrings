@@ -12384,6 +12384,35 @@
         }
       }
     },
+    "Plays SDR titles as HDR on an HDR screen, such as recent iPhones and the iPad Pro: shadows and faces stay as graded, and only the brightest parts of the picture are lifted. The player's Fake HDR button changes it for the title that's playing; the next title starts from the default here. While it's on, Picture in Picture and AirPlay of the picture aren't available for the title, and it uses more battery.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spielt SDR-Titel auf einem HDR-Bildschirm als HDR ab, etwa auf neueren iPhones und dem iPad Pro: Schatten und Gesichter bleiben wie gemastert, nur die hellsten Bildteile werden angehoben. Die Fake-HDR-Taste im Player ändert es für den laufenden Titel; der nächste Titel beginnt wieder mit der Voreinstellung hier. Solange es an ist, sind Bild-in-Bild und AirPlay des Bildes für den Titel nicht verfügbar, und es braucht mehr Akku."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reproduce títulos SDR como HDR en una pantalla HDR, como los iPhone recientes y el iPad Pro: las sombras y las caras quedan como se masterizaron y solo se elevan las partes más brillantes de la imagen. El botón HDR simulado del reproductor lo cambia para el título en curso; el siguiente vuelve al valor predeterminado de aquí. Mientras está activado, la imagen en imagen y AirPlay de la imagen no están disponibles para el título, y gasta más batería."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lit les titres SDR en HDR sur un écran HDR, comme les iPhone récents et l'iPad Pro : les ombres et les visages restent tels qu'étalonnés, seules les parties les plus lumineuses de l'image sont rehaussées. Le bouton HDR simulé du lecteur le change pour le titre en cours ; le titre suivant repart du réglage par défaut ici. Tant qu'il est activé, l'image dans l'image et AirPlay de l'image ne sont pas disponibles pour le titre, et il consomme plus de batterie."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 HDR 屏幕（如较新的 iPhone 和 iPad Pro）上以 HDR 播放 SDR 影片：阴影和面部保持原样，只提亮画面中最亮的部分。播放器中的“模拟 HDR”按钮只更改当前影片；下一部影片会恢复此处的默认设置。开启期间，该影片无法使用画中画和 AirPlay 画面，并且更耗电。"
+          }
+        }
+      }
+    },
     "Plays and fetches releases": {
       "extractionState": "manual",
       "localizations": {
