@@ -85,6 +85,21 @@ struct PlaybackInfoView: View {
                 }
             }
 
+            if let fake = engine.activeSDRToHDR {
+                section("Fake HDR") {
+                    if let reason = fake.disabledReason {
+                        line("Status", "Off: \(reason)")
+                    } else {
+                        line("Status", "On")
+                    }
+                    line("Sent as", fake.signal == .hdr10 ? "HDR10" : "HLG")
+                    line("Strength", fake.strength.rawValue.capitalized)
+                    line("SDR white", "\(Int(fake.referenceWhiteNits)) nit")
+                    line("Highlights up to", "\(Int(fake.highlightPeakNits)) nit")
+                    line("Large bright areas", "\(Int(fake.areaPeakNits)) nit")
+                }
+            }
+
             section("Video") {
                 line("Source format", Self.formatName(engine.sourceVideoFormat)
                      + (engine.sourceDVProfile.map { " (Profile \($0))" } ?? ""))

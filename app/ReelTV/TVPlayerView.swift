@@ -233,6 +233,9 @@ struct PlayerView: View {
             HStack(spacing: 10) {
                 PlayerChip(text: session.source.quality)
                 if let format = PlayerView.formatLabel(model.videoFormat) { PlayerChip(text: format, highlighted: true) }
+                if model.fakeHDROn, let status = model.fakeHDRStatus, status.disabledReason == nil {
+                    PlayerChip(text: "Fake HDR", highlighted: true)
+                }
                 if let audio = activeAudioTrack {
                     if audio.isAtmos { PlayerChip(text: "Dolby Atmos", highlighted: true) }
                     else if let layout = TrackLabel.channels(audio.channels), audio.channels > 2 { PlayerChip(text: layout) }
@@ -281,6 +284,11 @@ struct PlayerView: View {
             Button { playback.switchSource(for: session.target) } label: { Label("Sources", systemImage: "list.bullet.rectangle") }
             Button { openPanel(.audio) } label: { Label("Audio & Subtitles", systemImage: "captions.bubble") }
             Button { openPanel(.speed) } label: { Label(PlayerView.rateLabel(model.rate).localized, systemImage: "gauge.with.dots.needle.67percent") }
+            if model.fakeHDRApplies {
+                Button { model.setFakeHDR(!model.fakeHDROn) } label: {
+                    Label((model.fakeHDROn ? "Fake HDR On" : "Fake HDR Off").localized, systemImage: model.fakeHDROn ? "sun.max.fill" : "sun.max")
+                }
+            }
             Button { openPanel(.info) } label: { Image(systemName: "info.circle").font(.headline) }
                 .accessibilityLabel("Playback info")
             if model.sleepTimer != nil {
@@ -476,6 +484,7 @@ struct PlayerView: View {
             artwork: target.episode?.thumbnail ?? target.item.poster,
             localSubtitles: session.localSubtitles,
             audioShaping: settings.audioShaping,
+            hdr: HDRDisplay.options(settings),
             onProgress: { [weak lib = library, isCloud = session.isCloud] position, duration in
                 guard !isCloud else { return }
                 lib?.record(target, position: position, duration: duration, live: true)

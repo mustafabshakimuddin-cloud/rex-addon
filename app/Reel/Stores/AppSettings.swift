@@ -129,6 +129,12 @@ final class AppSettings {
     /// its HDR10 base layer.
     var mapDolbyVision: Bool { didSet { defaults.set(mapDolbyVision, forKey: Keys.mapDolbyVision) } }
 
+    // MARK: Fake HDR (Apple TV and Mac)
+    /// Whether SDR titles start with fake HDR on. The player's switch changes it for one title only.
+    var fakeHDRDefault: Bool { didSet { defaults.set(fakeHDRDefault, forKey: Keys.fakeHDRDefault) } }
+    /// How far fake HDR lifts the highlights.
+    var fakeHDRStrength: SDRToHDRStrength { didSet { defaults.set(fakeHDRStrength.rawValue, forKey: Keys.fakeHDRStrength) } }
+
     /// The engine's audio shaping for these settings; inactive when all are off.
     var audioShaping: AudioShaping {
         AudioShaping(dialogueGainDB: dialogueBoostDB, compressor: nightMode ? .night : nil,
@@ -228,6 +234,8 @@ final class AppSettings {
         playInIINA = defaults.object(forKey: Keys.playInIINA) as? Bool ?? true
         displayPeakNits = defaults.object(forKey: Keys.displayPeakNits) as? Double ?? 0
         mapDolbyVision = defaults.object(forKey: Keys.mapDolbyVision) as? Bool ?? true
+        fakeHDRDefault = defaults.object(forKey: Keys.fakeHDRDefault) as? Bool ?? false
+        fakeHDRStrength = SDRToHDRStrength(rawValue: defaults.string(forKey: Keys.fakeHDRStrength) ?? "") ?? .standard
         minSeeders = defaults.object(forKey: Keys.minSeeders) as? Int ?? 0
         preferHDR = Leaning(rawValue: defaults.string(forKey: Keys.preferHDR) ?? "") ?? .neutral
         preferDolbyVision = Leaning(rawValue: defaults.string(forKey: Keys.preferDV) ?? "") ?? .neutral
@@ -401,6 +409,8 @@ final class AppSettings {
         static let playInIINA = "player.mac.iina"
         static let displayPeakNits = "player.displayPeakNits"
         static let mapDolbyVision = "player.mapDolbyVision"
+        static let fakeHDRDefault = "player.fakeHDRDefault"
+        static let fakeHDRStrength = "player.fakeHDRStrength"
         static let dialogueBoost = "player.dialogueBoost"
         static let liftQuiet = "player.liftQuiet"
         static let minSeeders = "torrentio.minSeeders"

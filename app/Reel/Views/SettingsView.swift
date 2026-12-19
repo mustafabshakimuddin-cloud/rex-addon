@@ -1,4 +1,5 @@
 import SwiftUI
+import AetherEngine
 #if os(macOS)
 import AppKit
 #elseif os(iOS)
@@ -185,6 +186,28 @@ struct SettingsView: View {
             } footer: {
                 Text("The audio language is chosen as the stream opens, so the right track starts straight away. Multichannel and Dolby Atmos tracks play in Spatial Audio on supported headphones. Missing subtitles come from OpenSubtitles. Night mode narrows the gap between whispers and explosions; the dialogue boost raises speech; lifting quiet films evens out releases mixed low. While any of them is on, Atmos plays without its height channels.")
             }
+
+            #if os(tvOS) || os(macOS)
+            Section {
+                Picker("Default", selection: Bindable(settings).fakeHDRDefault) {
+                    Text("Off").tag(false)
+                    Text("On").tag(true)
+                }
+                Picker("Strength", selection: Bindable(settings).fakeHDRStrength) {
+                    Text("Subtle").tag(SDRToHDRStrength.subtle)
+                    Text("Standard").tag(SDRToHDRStrength.standard)
+                    Text("Strong").tag(SDRToHDRStrength.strong)
+                }
+            } header: {
+                Text("Fake HDR")
+            } footer: {
+                #if os(tvOS)
+                Text("Plays SDR titles as HDR on an HDR TV: shadows and faces stay as graded, and only the brightest parts of the picture are lifted. Reel sends the best HDR format the TV takes. Match Dynamic Range has to be on in the Apple TV's settings. The player's Fake HDR button changes it for the title that's playing; the next title starts from the default here. While it's on, Picture in Picture isn't available for the title.")
+                #else
+                Text("Plays SDR titles as HDR on an HDR display: shadows and faces stay as graded, and only the brightest parts of the picture are lifted, up to the peak of the display the player window is on, or the peak set above. The player's Fake HDR button (or H) changes it for the title that's playing; the next title starts from the default here. While it's on, Picture in Picture and AirPlay of the picture aren't available for the title.")
+                #endif
+            }
+            #endif
 
             #if os(macOS)
             Section {

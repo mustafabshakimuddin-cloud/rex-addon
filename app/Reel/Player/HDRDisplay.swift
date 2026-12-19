@@ -21,9 +21,14 @@ enum HDRDisplay {
     struct Options: Equatable {
         var videoProcessing: VideoProcessingOptions?
         var presentsDolbyVision = false
+        /// Fake HDR for an SDR title, nil where this display can't show HDR (and on iPhone and iPad).
+        var fakeHDR: SDRToHDROptions?
+        /// Whether the title starts with fake HDR on (Settings' default).
+        var fakeHDROn = false
     }
 
-    static func options(_ settings: AppSettings) -> Options {
+    /// `screenPeakNits`: on the Mac, the peak of the screen the player's window is on, when known.
+    static func options(_ settings: AppSettings, screenPeakNits: Double? = nil) -> Options {
         #if os(macOS)
         let display = AetherEngine.displayCapabilities
         guard display.supportsHDR else { return Options() }
@@ -32,11 +37,45 @@ enum HDRDisplay {
         if settings.toneMapHDR, let peak = settings.displayPeakNits > 0 ? settings.displayPeakNits : estimatedPeakNits {
             options.videoProcessing = VideoProcessingOptions(targetPeakNits: peak)
         }
+        let peak = settings.displayPeakNits > 0 ? settings.displayPeakNits : (screenPeakNits ?? estimatedPeakNits ?? 1000)
+        options.fakeHDR = SDRToHDROptions(output: .automatic, strength: settings.fakeHDRStrength, displayPeakNits: peak)
+        options.fakeHDROn = settings.fakeHDRDefault
+        return options
+        #elseif os(tvOS)
+        // tvOS can't read a TV's peak brightness; 1000 nit is a fair aim and the TV fits the rest.
+        // The engine picks HDR10 when the TV takes it, else HLG.
+        let display = AetherEngine.displayCapabilities
+        guard display.supportsHDR10 || display.supportsHLG else { return Options() }
+        var options = Options()
+        options.fakeHDR = SDRToHDROptions(output: .automatic, strength: settings.fakeHDRStrength, displayPeakNits: 1000)
+        options.fakeHDROn = settings.fakeHDRDefault
         return options
         #else
         return Options()
         #endif
     }
+
+    /// Whether fake HDR can be offered on this device at all (Apple TV and Mac with an HDR display).
+    static var offersFakeHDR: Bool {
+        #if os(macOS)
+        return AetherEngine.displayCapabilities.supportsHDR
+        #elseif os(tvOS)
+        let display = AetherEngine.displayCapabilities
+        return display.supportsHDR10 || display.supportsHLG
+        #else
+        return false
+        #endif
+    }
+
+    #if os(macOS)
+    /// The peak of a given screen, from its HDR headroom, as `estimatedPeakNits` does for the key window's.
+    static func peakNits(of screen: NSScreen?) -> Double? {
+        guard let screen else { return nil }
+        let headroom = Double(screen.maximumPotentialExtendedDynamicRangeColorComponentValue)
+        guard headroom > 1.05 else { return nil }
+        return min(max(headroom * 100, 300), 2000).rounded()
+    }
+    #endif
 
     /// The display's peak brightness, estimated from how far above SDR white macOS lets it go:
     /// about 1600 nit on a Pro Display XDR or MacBook Pro, 400 to 600 on most HDR10 monitors.

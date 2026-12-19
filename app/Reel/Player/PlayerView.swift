@@ -70,6 +70,10 @@ struct PlayerView: View {
         .onChange(of: controlsVisible) { _, visible in if !visible { NSCursor.setHiddenUntilMouseMoves(true) } }
         .frame(minWidth: 480, minHeight: 270)
         .background(WindowReader { window.attach($0) })
+        // Fake HDR follows the display the window is on, unless a peak is set in Settings.
+        .onChange(of: window.screenPeakNits) { _, nits in
+            if settings.displayPeakNits == 0, let nits { model.updateFakeHDRPeak(nits) }
+        }
         #endif
         .preferredColorScheme(.dark)
         .animation(.easeInOut(duration: 0.22), value: controlsVisible)
@@ -378,7 +382,7 @@ struct PlayerView: View {
             artwork: target.episode?.thumbnail ?? target.item.poster,
             localSubtitles: session.localSubtitles,
             audioShaping: settings.audioShaping,
-            hdr: HDRDisplay.options(settings),
+            hdr: HDRDisplay.options(settings, screenPeakNits: screenPeakNits),
             styledSubtitles: settings.styledSubtitles,
             onProgress: { [weak lib = library, isCloud = session.isCloud] position, duration in
                 guard !isCloud else { return }
@@ -386,6 +390,15 @@ struct PlayerView: View {
             }
         )
         scheduleHide()
+    }
+
+    /// The Mac: the HDR peak of the screen the player's window is on.
+    private var screenPeakNits: Double? {
+        #if os(macOS)
+        window.screenPeakNits
+        #else
+        nil
+        #endif
     }
 
     private func started() {
@@ -523,6 +536,7 @@ struct PlayerView: View {
             // Esc leaves full screen first, then closes.
             Button("Full Screen") { window.toggle() }.keyboardShortcut("f", modifiers: [])
             Button("Fill Screen") { model.fillsScreen.toggle() }.keyboardShortcut("f", modifiers: [.shift])
+            Button("Fake HDR") { if model.fakeHDRApplies { model.setFakeHDR(!model.fakeHDROn) } }.keyboardShortcut("h", modifiers: [])
             Button("Subtitles") { toggleSubtitles() }.keyboardShortcut("c", modifiers: [])
             Button("Close Player") { if window.isFullScreen { window.toggle() } else { dismiss() } }.keyboardShortcut(.escape, modifiers: [])
             #else
@@ -659,6 +673,9 @@ struct PlayerView: View {
         HStack(spacing: 6) {
             PlayerChip(text: session.source.quality)
             if let format = Self.formatLabel(model.videoFormat) { PlayerChip(text: format, highlighted: true) }
+            if model.fakeHDROn, let status = model.fakeHDRStatus, status.disabledReason == nil {
+                PlayerChip(text: "Fake HDR", highlighted: true)
+            }
             if let audio = activeAudioTrack {
                 if audio.isAtmos { PlayerChip(text: "Dolby Atmos", highlighted: true) }
                 else if let layout = TrackLabel.channels(audio.channels), audio.channels > 2 { PlayerChip(text: layout) }
@@ -709,6 +726,12 @@ struct PlayerView: View {
                 barButton("Sources", "list.bullet.rectangle") { playback.switchSource(for: session.target) }
                 barButton("Audio & Subtitles", "captions.bubble") { openPanel(.audio) }
                 barButton(Self.rateLabel(model.rate), "gauge.with.dots.needle.67percent") { openPanel(.speed) }
+                if model.fakeHDRApplies {
+                    barButton(model.fakeHDROn ? "Fake HDR On" : "Fake HDR Off", model.fakeHDROn ? "sun.max.fill" : "sun.max") {
+                        model.setFakeHDR(!model.fakeHDROn)
+                        scheduleHide()
+                    }
+                }
                 if model.sleepTimer != nil {
                     Image(systemName: "moon.zzz.fill").font(.subheadline).foregroundStyle(Theme.accent)
                         .accessibilityLabel(model.sleepTimer?.title ?? "Sleep timer on")

@@ -173,6 +173,8 @@ final class PlayerWindowState {
     @ObservationIgnored private weak var observed: NSWindow?
     @ObservationIgnored nonisolated(unsafe) private var observers: [NSObjectProtocol] = []
     private(set) var isFullScreen = false
+    /// The HDR peak of the screen the player's window is on, for fake HDR; nil on an SDR screen.
+    private(set) var screenPeakNits: Double?
 
     private var window: NSWindow? { anchor?.window ?? observed }
 
@@ -181,10 +183,20 @@ final class PlayerWindowState {
         guard let window = view.window else { return }
         prepare(window)
         isFullScreen = window.styleMask.contains(.fullScreen)
+        screenPeakNits = HDRDisplay.peakNits(of: window.screen)
         guard window !== observed else { return }
         observed = window
         observers.forEach(NotificationCenter.default.removeObserver)
-        observers = [NSWindow.didEnterFullScreenNotification, NSWindow.didExitFullScreenNotification].map { name in
+        // Moved to another display (internal or external): its own HDR peak from now on.
+        observers = [NotificationCenter.default.addObserver(
+            forName: NSWindow.didChangeScreenNotification, object: window, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, let window = self.window else { return }
+                self.screenPeakNits = HDRDisplay.peakNits(of: window.screen)
+            }
+        }]
+        observers += [NSWindow.didEnterFullScreenNotification, NSWindow.didExitFullScreenNotification].map { name in
             NotificationCenter.default.addObserver(forName: name, object: window, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated {
                     // The player's own window, read here rather than from the notification.

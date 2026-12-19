@@ -95,6 +95,14 @@ final class PlayerModel {
     private(set) var activeAudio: Int?
     private(set) var activeSubtitle: Int?
     private(set) var videoFormat: VideoFormat = .sdr
+    /// Fake HDR for this title: offered when the display shows HDR, on from Settings' default, and
+    /// switched from the player for this title only (a new title starts from the default again).
+    private(set) var fakeHDROffered = false
+    private(set) var fakeHDROn = false
+    /// What the conversion is doing, from the engine; nil until a converted frame is shown.
+    private(set) var fakeHDRStatus: SDRToHDRStatus?
+    @ObservationIgnored private var fakeHDROptions: SDRToHDROptions?
+    @ObservationIgnored private var fakeHDRReload: Task<Void, Never>?
     private(set) var hasFirstFrame = false
     private(set) var errorMessage: String?
     private(set) var rate: Float = 1
@@ -155,6 +163,7 @@ final class PlayerModel {
         engine.$activeAudioTrackIndex.removeDuplicates().sinkOnMain { [weak self] in self?.activeAudio = $0 }.store(in: &bag)
         engine.$activeSubtitleTrackIndex.removeDuplicates().sinkOnMain { [weak self] in self?.activeSubtitle = $0; self?.updateStyledTrack() }.store(in: &bag)
         engine.$videoFormat.removeDuplicates().sinkOnMain { [weak self] in self?.videoFormat = $0 }.store(in: &bag)
+        engine.$activeSDRToHDR.removeDuplicates().sinkOnMain { [weak self] in self?.fakeHDRStatus = $0 }.store(in: &bag)
         engine.$hasFirstFrameReadyForDisplay.removeDuplicates().sinkOnMain { [weak self] in
             self?.hasFirstFrame = $0
             if $0 { self?.watchForFonts() }
@@ -207,6 +216,10 @@ final class PlayerModel {
         options.audioShaping = audioShaping
         options.videoProcessing = hdr.videoProcessing
         options.panelPresentsDolbyVision = hdr.presentsDolbyVision
+        fakeHDROptions = hdr.fakeHDR
+        fakeHDROffered = hdr.fakeHDR != nil
+        fakeHDROn = fakeHDROffered && hdr.fakeHDROn
+        options.sdrToHDR = fakeHDROn ? hdr.fakeHDR : nil
         // ASS/SSA tracks arrive as raw event lines for libass; every other kind is unchanged.
         options.preserveASSMarkup = styledSubtitles
         wantsStyledSubtitles = styledSubtitles
@@ -374,6 +387,46 @@ final class PlayerModel {
     func setAudioShaping(_ shaping: AudioShaping) {
         loadOptions.audioShaping = shaping
         engine?.setAudioShaping(shaping)
+    }
+
+    // MARK: Fake HDR
+
+    /// Whether the switch applies to what's playing: an SDR title. The engine reports SDR titles as
+    /// SDR while it converts them, so the switch stays put after it's turned on.
+    var fakeHDRApplies: Bool { fakeHDROffered && videoFormat == .sdr }
+
+    /// Turns fake HDR on or off for this title only. The engine rebuilds at the playhead, as for an
+    /// audio change; the next title goes back to Settings' default.
+    func setFakeHDR(_ on: Bool) {
+        guard let engine, let options = fakeHDROptions, on != fakeHDROn else { return }
+        fakeHDROn = on
+        applyFakeHDR(options, engine: engine)
+    }
+
+    /// The Mac: the player's window moved to a screen with another peak. Only a peak from the screen
+    /// itself, not one set in Settings, comes here.
+    func updateFakeHDRPeak(_ nits: Double) {
+        guard let engine, var options = fakeHDROptions, nits > 0,
+              abs(nits - options.displayPeakNits) / options.displayPeakNits > 0.1 else { return }
+        options.displayPeakNits = nits
+        fakeHDROptions = options
+        guard fakeHDROn else { return }
+        applyFakeHDR(options, engine: engine)
+    }
+
+    private func applyFakeHDR(_ options: SDRToHDROptions, engine: AetherEngine) {
+        let value = fakeHDROn ? options : nil
+        loadOptions.sdrToHDR = value
+        guard started else { return }
+        fakeHDRReload?.cancel()
+        fakeHDRReload = Task {
+            do {
+                try await engine.reloadAtCurrentPosition { $0.sdrToHDR = value }
+            } catch is CancellationError {
+            } catch {
+                errorMessage = Self.message(for: error)
+            }
+        }
     }
 
     // MARK: Subtitles

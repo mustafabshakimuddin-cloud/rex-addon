@@ -5772,6 +5772,93 @@
         }
       }
     },
+    "Fake HDR": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fake-HDR"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "HDR simulado"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "HDR simulé"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "模拟 HDR"
+          }
+        }
+      }
+    },
+    "Fake HDR Off": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fake-HDR aus"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "HDR simulado desactivado"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "HDR simulé désactivé"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "模拟 HDR 已关闭"
+          }
+        }
+      }
+    },
+    "Fake HDR On": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fake-HDR an"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "HDR simulado activado"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "HDR simulé activé"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "模拟 HDR 已开启"
+          }
+        }
+      }
+    },
     "Fall": {
       "extractionState": "manual",
       "localizations": {
@@ -6903,6 +6990,35 @@
         }
       }
     },
+    "Highlights up to": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spitzlichter bis"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Luces altas hasta"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hautes lumières jusqu'à"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "高光最高"
+          }
+        }
+      }
+    },
     "History": {
       "extractionState": "manual",
       "localizations": {
@@ -7682,6 +7798,35 @@
           "stringUnit": {
             "state": "translated",
             "value": "大"
+          }
+        }
+      }
+    },
+    "Large bright areas": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Große helle Flächen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zonas claras grandes"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grandes zones claires"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "大面积亮部"
           }
         }
       }
@@ -12181,6 +12326,64 @@
         }
       }
     },
+    "Plays SDR titles as HDR on an HDR TV: shadows and faces stay as graded, and only the brightest parts of the picture are lifted. Reel sends the best HDR format the TV takes. Match Dynamic Range has to be on in the Apple TV's settings. The player's Fake HDR button changes it for the title that's playing; the next title starts from the default here. While it's on, Picture in Picture isn't available for the title.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spielt SDR-Titel auf einem HDR-Fernseher als HDR ab: Schatten und Gesichter bleiben wie gemastert, nur die hellsten Bildteile werden angehoben. Reel sendet das beste HDR-Format, das der Fernseher annimmt. „Dynamikbereich anpassen“ muss in den Einstellungen des Apple TV eingeschaltet sein. Die Fake-HDR-Taste im Player ändert es für den laufenden Titel; der nächste Titel beginnt wieder mit der Voreinstellung hier. Solange es an ist, ist Bild-in-Bild für den Titel nicht verfügbar."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reproduce títulos SDR como HDR en un televisor HDR: las sombras y las caras quedan como se masterizaron y solo se elevan las partes más brillantes de la imagen. Reel envía el mejor formato HDR que acepta el televisor. «Ajustar rango dinámico» tiene que estar activado en los ajustes del Apple TV. El botón HDR simulado del reproductor lo cambia para el título en curso; el siguiente vuelve al valor predeterminado de aquí. Mientras está activado, la imagen en imagen no está disponible para el título."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lit les titres SDR en HDR sur un téléviseur HDR : les ombres et les visages restent tels qu'étalonnés, seules les parties les plus lumineuses de l'image sont rehaussées. Reel envoie le meilleur format HDR accepté par le téléviseur. « Adapter la plage dynamique » doit être activé dans les réglages de l'Apple TV. Le bouton HDR simulé du lecteur le change pour le titre en cours ; le titre suivant repart du réglage par défaut ici. Tant qu'il est activé, l'image dans l'image n'est pas disponible pour le titre."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 HDR 电视上以 HDR 播放 SDR 影片：阴影和面部保持原样，只提亮画面中最亮的部分。Reel 会发送电视支持的最佳 HDR 格式。需要在 Apple TV 设置中打开“匹配动态范围”。播放器中的“模拟 HDR”按钮只更改当前影片；下一部影片会恢复此处的默认设置。开启期间，该影片无法使用画中画。"
+          }
+        }
+      }
+    },
+    "Plays SDR titles as HDR on an HDR display: shadows and faces stay as graded, and only the brightest parts of the picture are lifted, up to the peak of the display the player window is on, or the peak set above. The player's Fake HDR button (or H) changes it for the title that's playing; the next title starts from the default here. While it's on, Picture in Picture and AirPlay of the picture aren't available for the title.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spielt SDR-Titel auf einem HDR-Display als HDR ab: Schatten und Gesichter bleiben wie gemastert, nur die hellsten Bildteile werden angehoben, bis zur Spitzenhelligkeit des Displays, auf dem das Player-Fenster liegt, oder bis zum oben eingestellten Wert. Die Fake-HDR-Taste im Player (oder H) ändert es für den laufenden Titel; der nächste Titel beginnt wieder mit der Voreinstellung hier. Solange es an ist, sind Bild-in-Bild und AirPlay des Bildes für den Titel nicht verfügbar."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reproduce títulos SDR como HDR en una pantalla HDR: las sombras y las caras quedan como se masterizaron y solo se elevan las partes más brillantes de la imagen, hasta el brillo máximo de la pantalla en la que está la ventana del reproductor o el valor fijado arriba. El botón HDR simulado del reproductor (o H) lo cambia para el título en curso; el siguiente vuelve al valor predeterminado de aquí. Mientras está activado, la imagen en imagen y AirPlay de la imagen no están disponibles para el título."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lit les titres SDR en HDR sur un écran HDR : les ombres et les visages restent tels qu'étalonnés, seules les parties les plus lumineuses de l'image sont rehaussées, jusqu'à la luminosité maximale de l'écran où se trouve la fenêtre du lecteur, ou la valeur réglée ci-dessus. Le bouton HDR simulé du lecteur (ou H) le change pour le titre en cours ; le titre suivant repart du réglage par défaut ici. Tant qu'il est activé, l'image dans l'image et AirPlay de l'image ne sont pas disponibles pour le titre."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 HDR 显示器上以 HDR 播放 SDR 影片：阴影和面部保持原样，只提亮画面中最亮的部分，最高可达播放器窗口所在显示器的峰值亮度，或上方设置的峰值。播放器中的“模拟 HDR”按钮（或 H 键）只更改当前影片；下一部影片会恢复此处的默认设置。开启期间，该影片无法使用画中画和 AirPlay 画面。"
+          }
+        }
+      }
+    },
     "Plays and fetches releases": {
       "extractionState": "manual",
       "localizations": {
@@ -13921,6 +14124,35 @@
         }
       }
     },
+    "SDR white": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SDR-Weiß"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Blanco SDR"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Blanc SDR"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SDR 白色"
+          }
+        }
+      }
+    },
     "SLEEP TIMER": {
       "extractionState": "manual",
       "localizations": {
@@ -14526,6 +14758,35 @@
           "stringUnit": {
             "state": "translated",
             "value": "每次搜索时把你的 Debrid 密钥发送给此插件，让它标记已就绪的版本并提供可立即播放的链接。"
+          }
+        }
+      }
+    },
+    "Sent as": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gesendet als"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enviado como"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Envoyé en"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "输出格式"
           }
         }
       }
@@ -15951,6 +16212,35 @@
         }
       }
     },
+    "Standard": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Standard"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Estándar"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Standard"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "标准"
+          }
+        }
+      }
+    },
     "Status": {
       "extractionState": "manual",
       "localizations": {
@@ -16154,6 +16444,64 @@
         }
       }
     },
+    "Strength": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stärke"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Intensidad"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Intensité"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "强度"
+          }
+        }
+      }
+    },
+    "Strong": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stark"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fuerte"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fort"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "强烈"
+          }
+        }
+      }
+    },
     "Studio: %@": {
       "extractionState": "manual",
       "localizations": {
@@ -16324,6 +16672,35 @@
           "stringUnit": {
             "state": "translated",
             "value": "字幕"
+          }
+        }
+      }
+    },
+    "Subtle": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dezent"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sutil"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Subtil"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "轻微"
           }
         }
       }
