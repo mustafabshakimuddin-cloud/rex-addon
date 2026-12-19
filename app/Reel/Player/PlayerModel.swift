@@ -223,6 +223,7 @@ final class PlayerModel {
                audioLanguages: [String], subtitleLanguages: [String], artwork: URL? = nil,
                localSubtitles: [URL] = [], audioShaping: AudioShaping = AudioShaping(),
                hdr: HDRDisplay.Options = HDRDisplay.Options(), styledSubtitles: Bool = false,
+               autoplay: Bool = true,
                onProgress: @escaping (Double, Double) -> Void) {
         guard !started, let engine else { return }
         started = true
@@ -241,8 +242,12 @@ final class PlayerModel {
         options.sdrToHDR = fakeHDROn ? hdr.fakeHDR : nil
         // ASS/SSA tracks arrive as raw event lines for libass; every other kind is unchanged.
         options.preserveASSMarkup = styledSubtitles
+        // A player reopened after iOS ended Reel comes back paused on the frame it was left on.
+        options.autoplay = autoplay
         wantsStyledSubtitles = styledSubtitles
         loadOptions = options
+        // Only the first mount stays paused; a reload for an expired link plays as it always has.
+        loadOptions.autoplay = true
         var info: [String: Any] = [MPMediaItemPropertyTitle: title]
         if let subtitle { info[MPMediaItemPropertyArtist] = subtitle }
         engine.setNowPlayingInfo(info)

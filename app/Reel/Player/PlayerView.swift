@@ -101,7 +101,14 @@ struct PlayerView: View {
         .onChange(of: model.stallCount) { _, _ in playback.playerStalled(session) }
         .onChange(of: settings.audioShaping) { _, shaping in model.setAudioShaping(shaping) }
         .onChange(of: scenePhase) { _, phase in
+            #if os(iOS)
+            if phase == .background { rememberForRelaunch() }
+            #endif
             guard phase == .active else { return }
+            #if os(iOS)
+            // Reel survived the trip: nothing to reopen at the next launch.
+            InterruptedPlayback.clear()
+            #endif
             model.restoreAfterBackground()
             controlsVisible = true
             scheduleHide()
@@ -368,6 +375,9 @@ struct PlayerView: View {
         } else {
             subtitles = settings.autoplaySubtitles ? Languages.codes(for: settings.preferredSubtitleLanguage) : []
         }
+        // Reopened after iOS ended Reel: the tracks it was left on are picked by number below, so
+        // the anime subtitle pick doesn't move them.
+        if session.reopened != nil { pickedAnimeSubtitle = true }
         if let choice {
             model.fillsScreen = choice.fillsScreen
             if choice.subtitleDelay != 0 { model.setSubtitleDelay(choice.subtitleDelay) }
@@ -384,6 +394,7 @@ struct PlayerView: View {
             audioShaping: settings.audioShaping,
             hdr: HDRDisplay.options(settings, screenPeakNits: screenPeakNits),
             styledSubtitles: settings.styledSubtitles,
+            autoplay: session.reopened == nil,
             onProgress: { [weak lib = library, isCloud = session.isCloud] position, duration in
                 guard !isCloud else { return }
                 lib?.record(target, position: position, duration: duration, live: true)
@@ -405,6 +416,7 @@ struct PlayerView: View {
         guard !reportedStart else { return }
         reportedStart = true
         playback.playerStarted(session)
+        if let tracks = session.reopened { pickTracks(tracks) }
         if let rate = ViewingPreferences.choice(for: session.target.item.id)?.rate, rate != 1 { model.setRate(rate) }
         // With subtitles wanted and none in the file in that language, fetch one from OpenSubtitles.
         if settings.autoplaySubtitles && settings.searchOnlineSubtitles && !settings.preferredSubtitleLanguage.isEmpty {
@@ -454,6 +466,9 @@ struct PlayerView: View {
     }
 
     private func finish() {
+        #if os(iOS)
+        InterruptedPlayback.clear()
+        #endif
         hideTask?.cancel()
         rememberChoices()
         scrobble(.stop)
@@ -468,6 +483,39 @@ struct PlayerView: View {
             dismiss()
         }
     }
+
+    /// The same tracks as before iOS ended Reel, by the file's own stream numbers. A track that
+    /// isn't in the file any more is left to the language choice that already picked one.
+    private func pickTracks(_ tracks: InterruptedPlayback.TrackChoice) {
+        if let audio = tracks.audio, audio != model.activeAudio,
+           let track = model.audioTracks.first(where: { $0.id == audio }) {
+            model.selectAudio(track)
+        }
+        if tracks.subtitleOff {
+            if model.activeSubtitle != nil { model.selectSubtitle(nil) }
+        } else if let subtitle = tracks.subtitle, subtitle != model.activeSubtitle,
+                  let track = model.subtitleTracks.first(where: { $0.id == subtitle && !$0.isExternal }) {
+            model.selectSubtitle(track)
+        }
+    }
+
+    #if os(iOS)
+    /// Leaving the app with a picture up: what the next launch needs to reopen this same file at
+    /// this moment, should iOS end Reel while it's away. The choices are kept as on closing.
+    private func rememberForRelaunch() {
+        guard model.hasFirstFrame, model.errorMessage == nil else { return }
+        rememberChoices()
+        let subtitle = model.subtitleTracks.first { $0.id == model.activeSubtitle }
+        let tracks = InterruptedPlayback.TrackChoice(
+            audio: model.activeAudio,
+            subtitle: subtitle.flatMap { $0.isExternal ? nil : $0.id },
+            subtitleOff: model.activeSubtitle == nil)
+        InterruptedPlayback.save(InterruptedPlayback(
+            target: session.target, source: session.source, url: session.url, position: model.currentTime,
+            isLocal: session.isLocal, isCloud: session.isCloud, tracks: tracks,
+            profileID: ProfileStore.currentKeySuffix, savedAt: Date()))
+    }
+    #endif
 
     /// What the viewer picked here, for the next episode or the next time.
     private func rememberChoices() {

@@ -19,6 +19,9 @@ struct PlayerSession: Identifiable, Equatable {
     /// A file from the debrid account's own list: not a catalogue title, so it leaves no history,
     /// resume point or Trakt scrobble behind.
     var isCloud = false
+    /// Opened again after iOS ended Reel in the background: mounts paused, as it was left, and
+    /// picks the same tracks once the file is open.
+    var reopened: InterruptedPlayback.TrackChoice?
 }
 
 /// Turns "play this" into a running player: find sources across the user's addons,
@@ -643,6 +646,73 @@ final class PlaybackCenter {
         guard !session.isLocal else { return session.url }
         forgetResolved(session.source)
         return try await resolve(session.source, account: settings.accountFingerprint, fresh: true)
+    }
+
+    // MARK: Reopening after iOS ended Reel
+
+    /// iOS ended Reel while it was in the background with a video open (it frees memory that way):
+    /// open the same file from the same source again at the moment it was left, paused. A catalogue
+    /// release gets a fresh link from the same addon and debrid service, never another release; a
+    /// download plays from the device again. If the same file can't be had, nothing else is tried:
+    /// Reel stays where it opened and says so, and Play carries on from the saved place as before.
+    func reopen(_ saved: InterruptedPlayback, settings: AppSettings) {
+        guard session == nil, preparing == nil, fetching == nil else { return }
+        let target = saved.target
+        if saved.isCloud {
+            session = PlayerSession(target: target, url: saved.url, source: saved.source, startAt: saved.position,
+                                    isLocal: true, isCloud: true, reopened: saved.tracks)
+            return
+        }
+        if saved.isLocal {
+            guard let local = downloads.completedFile(for: target) else { couldNotReopen(target); return }
+            session = PlayerSession(target: target, url: local.url, source: local.source, startAt: saved.position,
+                                    isLocal: true, localSubtitles: local.subtitles, reopened: saved.tracks)
+            return
+        }
+        work?.cancel()
+        preparing = target
+        errorMessage = nil
+        let account = settings.accountFingerprint
+        work = Task { [weak self] in
+            guard let self else { return }
+            do {
+                let url = try await self.freshLink(for: saved.source, account: account)
+                self.preparing = nil
+                self.session = PlayerSession(target: target, url: url, source: saved.source, startAt: saved.position,
+                                             reopened: saved.tracks)
+            } catch is CancellationError {
+                self.preparing = nil
+            } catch {
+                self.preparing = nil
+                AppLog.record("Reopen \(target.displayTitle)", error)
+                self.couldNotReopen(target)
+            }
+        }
+    }
+
+    /// A new link for the very same file. The addon's link is followed again first. A release that
+    /// Reel fetched through the debrid account itself only keeps the account's own download link,
+    /// which can expire: then the same torrent and file are asked of the account again, the service
+    /// it played from first.
+    func freshLink(for source: StreamSource, account: String) async throws -> URL {
+        forgetResolved(source)
+        do {
+            return try await resolve(source, account: account, fresh: true)
+        } catch let first {
+            guard source.infoHash != nil, !source.isBareTorrent, !Self.isRefusal(first) else { throw first }
+            let accounts = fetchAccounts()
+            guard !accounts.isEmpty else { throw first }
+            var bare = source
+            bare.url = nil
+            let original = DebridService(tag: source.debridTag)
+            let ordered = accounts.filter { $0.service == original } + accounts.filter { $0.service != original }
+            return try await instant(bare, accounts: ordered)
+        }
+    }
+
+    private func couldNotReopen(_ target: PlaybackTarget) {
+        errorMessage = String(format: "Reel was closed while you were away, and %@ couldn't be opened again from the same source. Play it to carry on from your saved place.".localized,
+                              target.displayTitle)
     }
 
     func chooseSource(for target: PlaybackTarget, fromStart: Bool = false) {
