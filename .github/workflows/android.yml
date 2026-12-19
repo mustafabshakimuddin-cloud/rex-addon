@@ -73,7 +73,7 @@ jobs:
           path: |
             android/Reel.apk
             android/Reel-debug.apk
-          retention-days: 30
+          retention-days: 7
 
   # Launches the app on a phone and an Android TV emulator with mock data and screenshots each
   # screen, so a launch crash or broken layout shows up here rather than on someone's device.
@@ -126,7 +126,7 @@ jobs:
         with:
           name: android-${{ matrix.kind }}-screenshots
           path: shots/
-          retention-days: 14
+          retention-days: 7
 
   # Builds from main are published to a rolling "android-latest" release holding Reel.apk, so
   # https://github.com/<owner>/<repo>/releases/download/android-latest/Reel.apk always names the

@@ -126,7 +126,7 @@ jobs:
         with:
           name: Reel-unsigned-ipa
           path: app/Reel-unsigned.ipa
-          retention-days: 30
+          retention-days: 7
 
   # Apple TV: the same app for tvOS (target ReelTV) with its Top Shelf extension, unsigned like
   # the iPhone build. Install it with Sideloadly, which signs it with your Apple ID.
@@ -205,7 +205,7 @@ jobs:
         with:
           name: ReelTV-unsigned-ipa
           path: app/ReelTV-unsigned.ipa
-          retention-days: 30
+          retention-days: 7
 
   # Launches the Apple TV build in the Apple TV 4K simulator and screenshots each screen. Shots
   # are printed into the log as small JPEGs (base64) as well as uploaded.
@@ -305,7 +305,7 @@ jobs:
         with:
           name: tv-simulator-screenshots
           path: app/shots/
-          retention-days: 14
+          retention-days: 7
 
   # The Mac app: built unsigned, signed ad hoc (Apple silicon needs a signature to run), launched
   # on each screen with -ReelMock and screenshotted, then zipped. Shots are printed into the log
@@ -404,14 +404,14 @@ jobs:
         with:
           name: Reel-macOS
           path: app/Reel-macOS.zip
-          retention-days: 30
+          retention-days: 7
 
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: mac-screenshots
           path: app/shots/
-          retention-days: 14
+          retention-days: 7
 
   # No release goes out on an engine fork that lags the original engine: the engine Reel pins must carry
   # upstream AetherEngine's newest release tag. When it does not, this starts the Engine sync workflow
@@ -642,7 +642,7 @@ jobs:
         with:
           name: simulator-screenshots
           path: app/shots/
-          retention-days: 14
+          retention-days: 7
 
   # Style and likely mistakes, as annotations on the commit. Never fails the run.
   lint:
