@@ -97,6 +97,12 @@ struct PlaybackInfoView: View {
                     line("SDR white", "\(Int(fake.referenceWhiteNits)) nit")
                     line("Highlights up to", "\(Int(fake.highlightPeakNits)) nit")
                     line("Large bright areas", "\(Int(fake.areaPeakNits)) nit")
+                    #if !os(tvOS)
+                    if fake.disabledReason == nil, headroom < 1.3 {
+                        // Full brightness or bright sun: the screen has no room above white right now.
+                        line("Right now", "Little HDR room at this brightness, so highlights stay near white")
+                    }
+                    #endif
                 }
             } else if let note = engine.sdrToHDRRouteNote {
                 // Fake HDR was asked for and didn't run: say why, so "it changes nothing" has an answer.

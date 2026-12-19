@@ -2,6 +2,8 @@ import Foundation
 import AetherEngine
 #if os(macOS)
 import AppKit
+#elseif os(iOS)
+import UIKit
 #endif
 
 /// How HDR reaches the display, from Settings → Player → HDR on This Display.
@@ -37,8 +39,11 @@ enum HDRDisplay {
         if settings.toneMapHDR, let peak = settings.displayPeakNits > 0 ? settings.displayPeakNits : estimatedPeakNits {
             options.videoProcessing = VideoProcessingOptions(targetPeakNits: peak)
         }
+        // macOS shows 100 nit of PQ at SDR white, so white stays at 100 and highlights rise into the
+        // screen's own headroom.
         let peak = settings.displayPeakNits > 0 ? settings.displayPeakNits : (screenPeakNits ?? estimatedPeakNits ?? 1000)
-        options.fakeHDR = SDRToHDROptions(output: .automatic, strength: settings.fakeHDRStrength, displayPeakNits: peak)
+        options.fakeHDR = SDRToHDROptions(output: .automatic, strength: settings.fakeHDRStrength, displayPeakNits: peak,
+                                          referenceWhiteNits: edrReferenceWhite)
         options.fakeHDROn = settings.fakeHDRDefault
         return options
         #elseif os(tvOS)
@@ -51,12 +56,15 @@ enum HDRDisplay {
         options.fakeHDROn = settings.fakeHDRDefault
         return options
         #else
-        // iPhone and iPad: only on a screen with HDR headroom. iOS fits the picture to what the
-        // screen can show at its current brightness, so the curve aims at 1000 nit, about what an
-        // HDR iPhone or iPad Pro reaches.
+        // iPhone and iPad: only on a screen with HDR headroom. SDR white stays where iOS shows it (100
+        // nit of PQ), and highlights rise as far above it as this screen can go at its best
+        // (potentialEDRHeadroom). iOS fits that to the room it has at the current brightness, so in
+        // bright sun, at full brightness, there is little left above white.
         guard offersFakeHDR else { return Options() }
         var options = Options()
-        options.fakeHDR = SDRToHDROptions(output: .automatic, strength: settings.fakeHDRStrength, displayPeakNits: 1000)
+        options.fakeHDR = SDRToHDROptions(output: .automatic, strength: settings.fakeHDRStrength,
+                                          displayPeakNits: phoneScreenPeakNits ?? 1000,
+                                          referenceWhiteNits: edrReferenceWhite)
         options.fakeHDROn = settings.fakeHDRDefault
         return options
         #endif
@@ -71,6 +79,20 @@ enum HDRDisplay {
         return display.supportsHDR10 || display.supportsHLG
         #endif
     }
+
+    /// Where Apple's EDR displays put SDR white in PQ terms.
+    static let edrReferenceWhite = 100.0
+
+    #if os(iOS)
+    /// The peak of the screen Reel is on, from how far above SDR white it can ever go; nil without HDR.
+    static var phoneScreenPeakNits: Double? {
+        let screen = UIApplication.shared.connectedScenes
+            .compactMap { ($0 as? UIWindowScene)?.screen }
+            .first
+        guard let headroom = screen.map({ Double($0.potentialEDRHeadroom) }), headroom > 1.05 else { return nil }
+        return min(headroom * edrReferenceWhite, 4000).rounded()
+    }
+    #endif
 
     #if os(macOS)
     /// The peak of a given screen, from its HDR headroom, as `estimatedPeakNits` does for the key window's.
