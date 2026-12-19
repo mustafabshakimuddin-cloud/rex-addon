@@ -25,6 +25,8 @@ struct PlayerView: View {
     @State private var handledFailure = false
     @State private var reconnecting = false
     @State private var reconnects = 0
+    /// The app went to the background with this player up (not only inactive, as for Control Center).
+    @State private var wasInBackground = false
     /// Which side a double tap skipped, for the brief arrow drawn there.
     @State private var skipFlash: SkipFlash?
     @State private var pinchScale: CGFloat = 1
@@ -102,12 +104,19 @@ struct PlayerView: View {
         .onChange(of: settings.audioShaping) { _, shaping in model.setAudioShaping(shaping) }
         .onChange(of: scenePhase) { _, phase in
             #if os(iOS)
-            if phase == .background { rememberForRelaunch() }
+            if phase == .background { wasInBackground = true; rememberForRelaunch() }
             #endif
             guard phase == .active else { return }
             #if os(iOS)
             // Reel survived the trip: nothing to reopen at the next launch.
             InterruptedPlayback.clear()
+            if wasInBackground {
+                wasInBackground = false
+                model.checkKeptVideoAfterBackground()
+                // A link that expired during a long pause gets its fresh-link retry after every
+                // return, not once per film.
+                reconnects = 0
+            }
             #endif
             model.restoreAfterBackground()
             controlsVisible = true
