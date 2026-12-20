@@ -96,6 +96,26 @@ final class PlaybackCenter {
         return accounts.filter { source.cachedOn.contains($0.service) } + accounts.filter { !source.cachedOn.contains($0.service) }
     }
 
+    /// A picked addon release whose link says it's still downloading can be watched on an account
+    /// instead: it names its torrent, and an account here can fetch.
+    static func canWait(for source: StreamSource, accounts: [DebridLink]) -> Bool {
+        source.infoHash != nil && !accounts.isEmpty
+    }
+
+    /// The release as a torrent to watch on the account until it's ready.
+    static func waiting(_ source: StreamSource) -> StreamSource {
+        var torrent = source
+        torrent.cached = false
+        torrent.url = nil
+        return torrent
+    }
+
+    /// The account the addon used goes first: it already has the torrent.
+    static func accounts(_ accounts: [DebridLink], preferring tag: String?) -> [DebridLink] {
+        guard let service = DebridService(tag: tag) else { return accounts }
+        return accounts.filter { $0.service == service } + accounts.filter { $0.service != service }
+    }
+
     /// What a title's sources are searched with. With Instant only off, or for anime in Anime Mode,
     /// releases no service has cached yet are listed too, to be fetched; those no one shares are left out.
     static func sourceQuery(for target: PlaybackTarget, settings: AppSettings, library: Library) -> SourceQuery {
@@ -398,6 +418,13 @@ final class PlaybackCenter {
                         try await self.open(target, candidates: candidates.filter { !fetchable($0) }, startAt: startAt, account: account,
                                             attempts: source == nil ? Self.maxAttempts : 1, keepAlternates: source == nil)
                     }
+                } catch ResolveError.downloading where source.map({ Self.canWait(for: $0, accounts: accountsFor($0)) }) ?? false {
+                    // The addon handed the release you picked to your debrid service, which is still
+                    // downloading it: wait for it here, with its progress, rather than turning back.
+                    guard let picked = source else { throw ResolveError.downloading }
+                    self.preparing = nil
+                    try await self.fetch(target, candidates: [Self.waiting(picked)], startAt: startAt,
+                                         accountsFor: { Self.accounts(accountsFor($0), preferring: $0.debridTag) })
                 } catch let error where source != nil && Self.isRefusal(error) {
                     // The release picked from the list was refused by the debrid service: say so and
                     // carry on with the best of the rest, as Play would.

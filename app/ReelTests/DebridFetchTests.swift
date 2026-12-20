@@ -114,4 +114,23 @@ struct DebridFetchTests {
         #expect(torrent.progress == 42.5)
         #expect(torrent.files.map(\.selected) == [true, false])
     }
+
+    /// A release you pick from an addon whose link says it's still downloading is watched on your
+    /// account with its progress, starting with the account the addon used.
+    @MainActor @Test func pickedAddonReleaseStillDownloadingIsWatched() {
+        var addon = source()
+        addon.debridTag = "AD+"
+        addon.cached = true
+        addon.url = URL(string: "https://addon.example/resolve/alldebrid/abc/2")
+        let accounts = [DebridLink(service: .realdebrid, key: "R"), DebridLink(service: .alldebrid, key: "A")]
+        #expect(PlaybackCenter.canWait(for: addon, accounts: accounts))
+        #expect(!PlaybackCenter.canWait(for: addon, accounts: []))
+        var noHash = addon
+        noHash.infoHash = nil
+        #expect(!PlaybackCenter.canWait(for: noHash, accounts: accounts))
+        let torrent = PlaybackCenter.waiting(addon)
+        #expect(torrent.isBareTorrent && !torrent.isCached && torrent.infoHash == addon.infoHash)
+        #expect(PlaybackCenter.accounts(accounts, preferring: addon.debridTag).map(\.service) == [.alldebrid, .realdebrid])
+        #expect(PlaybackCenter.accounts(accounts, preferring: nil).map(\.service) == [.realdebrid, .alldebrid])
+    }
 }

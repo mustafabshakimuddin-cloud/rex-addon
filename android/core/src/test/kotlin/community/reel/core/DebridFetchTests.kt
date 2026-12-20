@@ -192,4 +192,17 @@ class DebridFetchTests {
             SourceMemory(java.io.File(Platform.folder, "memory.json")))
         assertEquals(listOf("cached", "many", "few"), ranked.map { it.id })
     }
+
+    /** A release you pick from an addon whose link says it's still downloading is watched on your account, starting with the addon's. */
+    @Test fun pickedAddonReleaseStillDownloadingIsWatched() {
+        val addon = source().copy(debridTag = "AD+", cached = true, url = "https://addon.example/resolve/alldebrid/abc/2")
+        val accounts = listOf(DebridLink(DebridService.REALDEBRID, "R"), DebridLink(DebridService.ALLDEBRID, "A"))
+        assertTrue(PlaybackCenter.canWait(addon, accounts))
+        assertFalse(PlaybackCenter.canWait(addon, emptyList()))
+        assertFalse(PlaybackCenter.canWait(addon.copy(infoHash = null), accounts))
+        val torrent = PlaybackCenter.waiting(addon)
+        assertTrue(torrent.isBareTorrent && !torrent.isCached && torrent.infoHash == addon.infoHash)
+        assertEquals(listOf(DebridService.ALLDEBRID, DebridService.REALDEBRID), PlaybackCenter.accounts(accounts, preferring = addon.debridTag).map { it.service })
+        assertEquals(listOf(DebridService.REALDEBRID, DebridService.ALLDEBRID), PlaybackCenter.accounts(accounts, preferring = null).map { it.service })
+    }
 }

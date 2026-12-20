@@ -132,6 +132,21 @@ class PlaybackCenter(val memory: SourceMemory, val downloads: DownloadStore) : O
         /** Whether this play should wait for releases to download, or only take ones ready now. */
         fun fetchesUncached(query: SourceQuery) = !query.rules.cachedOnly
 
+        /**
+         * A picked addon release whose link says it's still downloading can be watched on an account
+         * instead: it names its torrent, and an account here can fetch.
+         */
+        fun canWait(source: StreamSource, accounts: List<DebridLink>): Boolean = source.infoHash != null && accounts.isNotEmpty()
+
+        /** The release as a torrent to watch on the account until it's ready. */
+        fun waiting(source: StreamSource): StreamSource = source.copy(cached = false, url = null)
+
+        /** The account the addon used goes first: it already has the torrent. */
+        fun accounts(accounts: List<DebridLink>, preferring: String?): List<DebridLink> {
+            val service = DebridService.fromTag(preferring) ?: return accounts
+            return accounts.filter { it.service == service } + accounts.filter { it.service != service }
+        }
+
         /** A debrid service won't serve the release because it was taken down after a copyright claim. */
         fun isRefusal(e: Throwable): Boolean =
             (e is DebridError && e.isRefusedFile) || (e is ResolveException && e.error == ResolveError.Infringement)
@@ -415,6 +430,13 @@ class PlaybackCenter(val memory: SourceMemory, val downloads: DownloadStore) : O
                 try {
                     start(candidates, picked = source != null)
                 } catch (e: Exception) {
+                    if (source != null && e is ResolveException && e.error == ResolveError.Downloading && canWait(source, accountsFor(source))) {
+                        // The addon handed the release you picked to your debrid service, which is still
+                        // downloading it: wait for it here, with its progress, rather than turning back.
+                        setPreparing(null)
+                        fetch(target, listOf(waiting(source)), startAt, { accounts(accountsFor(it), preferring = it.debridTag) })
+                        return@launch
+                    }
                     // The release you picked was refused over a copyright claim: go on to the best of the rest.
                     if (source == null || e is CancellationException || !isRefusal(e)) throw e
                     val rest = SourceRanker.rank(sources(target, query), memory, preferGroup, preferences, preferPack)
