@@ -235,6 +235,12 @@ struct SourcesSheet: View {
         return text
     }
 
+    /// How long each source took to answer, slowest first: "SeaDex 18.4 s · Torrentio 1.2 s".
+    private var timingSummary: String? {
+        guard let timings = playback.sourceTimings[target.videoID], !timings.isEmpty else { return nil }
+        return timings.sorted { $0.seconds > $1.seconds }.map(\.label).joined(separator: " · ")
+    }
+
     private var tagFilters: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
@@ -304,7 +310,12 @@ struct SourcesSheet: View {
                 }
                 if !availableTags.isEmpty { tagFilters.listRowBackground(Color.clear) }
             } footer: {
-                Text(foundSummary)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(foundSummary)
+                    if let timingSummary {
+                        Label(timingSummary, systemImage: "stopwatch").font(.caption2)
+                    }
+                }
             }
             if let pick = recommended, !isFiltering, order == .best {
                 Section {

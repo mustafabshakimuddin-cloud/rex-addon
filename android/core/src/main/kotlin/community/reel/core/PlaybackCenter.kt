@@ -150,6 +150,7 @@ class PlaybackCenter(val memory: SourceMemory, val downloads: DownloadStore) : O
      * service that could play them has refused are left out.
      */
     suspend fun sources(target: PlaybackTarget, query: SourceQuery, refresh: Boolean = false,
+                        onTiming: ((List<SourceTiming>) -> Unit)? = null,
                         onUpdate: (suspend (List<StreamSource>) -> Unit)? = null): List<StreamSource> {
         if (!refresh) cachedSources(target, query)?.let { return it }
         val lookup = target.sourceLookup
@@ -157,11 +158,22 @@ class PlaybackCenter(val memory: SourceMemory, val downloads: DownloadStore) : O
         val partial: (suspend (List<StreamSource>) -> Unit)? = onUpdate?.let { report ->
             { list -> report(withoutRefused(list)) }
         }
-        val found = withoutRefused(SourceFinder.find(lookup.kind, lookup.videoID, query, extensionQuery, onUpdate = partial))
+        val key = target.videoID
+        sourceTimings[key] = emptyList()
+        val timing: suspend (SourceTiming) -> Unit = { entry ->
+            val list = sourceTimings.compute(key) { _, old -> SourceTiming.adding(entry, old ?: emptyList()) } ?: emptyList()
+            onTiming?.invoke(list)
+        }
+        val found = withoutRefused(SourceFinder.find(lookup.kind, lookup.videoID, query, extensionQuery, onUpdate = partial, onTiming = timing))
         sourceCache[target.videoID] = CachedSources(query, found, now())
         if (sourceCache.size > 40) sourceCache.minByOrNull { it.value.at }?.key?.let { sourceCache.remove(it) }
         return found
     }
+
+    /** How long each addon and extension took in the latest search for a title (by video ID). */
+    private val sourceTimings = java.util.concurrent.ConcurrentHashMap<String, List<SourceTiming>>()
+
+    fun sourceTimings(target: PlaybackTarget): List<SourceTiming> = sourceTimings[target.videoID] ?: emptyList()
 
     fun cachedSources(target: PlaybackTarget, query: SourceQuery): List<StreamSource>? {
         val cached = sourceCache[target.videoID] ?: return null

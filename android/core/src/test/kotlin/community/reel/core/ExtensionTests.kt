@@ -319,10 +319,16 @@ class ExtensionTests {
         val sourceQuery = SourceQuery(SourceRules(cachedOnly = false), emptyList(), listOf(DebridLink(DebridService.REALDEBRID, "test-key")),
                                       includesUncached = true, extensions = listOf(fast, slow))
         val updates = Collections.synchronizedList(mutableListOf<List<String?>>())
+        val timings = Collections.synchronizedList(mutableListOf<SourceTiming>())
         val found = SourceFinder.find(MediaKind.SERIES, "anilist:101:3", sourceQuery, query, onUpdate = { list -> updates += list.map { it.infoHash } },
-                                      searchExtension = search) { _, _ -> emptySet() }
+                                      searchExtension = search, onTiming = { timings += it }) { _, _ -> emptySet() }
         assertEquals(listOf(listOf<String?>(hash)), updates.toList())
         assertEquals(setOf(hash, other), found.mapNotNull { it.infoHash }.toSet())
+        // Each source's time is kept for the list to show.
+        assertEquals(setOf("Slow Finder", fast.name), timings.map { it.source }.toSet())
+        assertTrue(timings.all { it.answered })
+        val merged = SourceTiming.adding(SourceTiming("Torrentio", 3.0, false), listOf(SourceTiming("Torrentio", 1.0, true)))
+        assertEquals(listOf(SourceTiming("Torrentio", 3.0, true)), merged)
     }
 
     @Test fun refusedReleasesAreLeftOutWhereRefused() {

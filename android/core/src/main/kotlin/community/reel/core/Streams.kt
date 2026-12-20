@@ -453,6 +453,21 @@ class TimeoutError : IOException("The addon took too long to answer.")
 
 class NoAddonsException : IOException("There's nowhere to find releases yet. Add a Stremio addon in Settings → Sources.")
 
+/** How long one addon or extension took to answer in a search, shown under the sources list. */
+data class SourceTiming(val source: String, val seconds: Double, val answered: Boolean) {
+    companion object {
+        /** The same addon asked once per account counts once: by its slowest answer. */
+        fun adding(timing: SourceTiming, list: List<SourceTiming>): List<SourceTiming> {
+            val index = list.indexOfFirst { it.source == timing.source }
+            if (index < 0) return list + timing
+            val old = list[index]
+            return list.toMutableList().also {
+                it[index] = old.copy(seconds = maxOf(old.seconds, timing.seconds), answered = old.answered || timing.answered)
+            }
+        }
+    }
+}
+
 object SourceFinder {
     /**
      * Every enabled addon at once, merged. One addon failing or timing out never hides the
@@ -465,6 +480,7 @@ object SourceFinder {
     suspend fun find(kind: MediaKind, videoID: String, query: SourceQuery, extensionQuery: ExtensionQuery? = null,
                      onUpdate: (suspend (List<StreamSource>) -> Unit)? = null,
                      searchExtension: suspend (SourceExtension, ExtensionQuery) -> List<StreamSource> = { item, q -> ExtensionHost.shared.search(item, q) },
+                     onTiming: (suspend (SourceTiming) -> Unit)? = null,
                      checkCache: suspend (List<String>, DebridLink) -> Set<String> = DebridCache::check): List<StreamSource> = coroutineScope {
         val addons = query.addons.filter { it.enabled && it.hasStreams && it.supports(kind) }
         val extensions = if (extensionQuery != null && query.canUseExtensions) query.extensions.filter { it.enabled } else emptyList()
@@ -477,22 +493,22 @@ object SourceFinder {
         }
         val jobs = asks.map { (addon, account) ->
             async {
-                runCatchingIO {
+                timed(addon.name, onTiming) { runCatchingIO {
                     try {
                         withTimeout(20_000) { Addons.streams(addon, kind, videoID, account, cachedOnly = !query.includesUncached && query.rules.cachedOnly) }
                     } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
                         throw TimeoutError()
                     }
-                }
+                } }
             }
         }
         val extensionJobs = if (extensionQuery == null) emptyList() else extensions.map { item ->
             async {
-                runCatchingIO {
+                timed(item.name, onTiming) { runCatchingIO {
                     // No time limit here: a slow extension (SeaDex often takes over 12 seconds)
                     // is waited for, while the others' results show as they come in.
                     searchExtension(item, extensionQuery)
-                }
+                } }
             }
         }
         // The same torrent is asked about once per account, however many times the list is put together.
@@ -576,6 +592,14 @@ object SourceFinder {
                 else -> source
             }
         }
+    }
+
+    /** Runs one addon's or extension's search and reports how long it took, answered or not. */
+    private suspend fun <T> timed(source: String, onTiming: (suspend (SourceTiming) -> Unit)?, work: suspend () -> Result<T>): Result<T> {
+        val started = System.nanoTime()
+        val result = work()
+        onTiming?.invoke(SourceTiming(source, (System.nanoTime() - started) / 1e9, result.isSuccess))
+        return result
     }
 
     private suspend fun <T> runCatchingIO(work: suspend () -> T): Result<T> = try {

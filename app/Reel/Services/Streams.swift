@@ -475,7 +475,34 @@ struct NoAddonsError: LocalizedError {
     var errorDescription: String? { "There's nowhere to find releases yet. Add a Stremio addon in Settings → Sources." }
 }
 
+/// How long one addon or extension took to answer in a search, shown under the sources list.
+struct SourceTiming: Equatable, Sendable {
+    var source: String
+    var seconds: Double
+    /// False when it failed or found nothing it could give.
+    var answered: Bool
+
+    /// "SeaDex 18.4 s", or "Nyaa failed (3.1 s)".
+    var label: String {
+        let time = seconds < 10 ? String(format: "%.1f s", seconds) : String(format: "%.0f s", seconds)
+        return answered ? "\(source) \(time)" : "\(source) " + "failed".localized + " (\(time))"
+    }
+
+    /// The same addon asked once per account counts once: by its slowest answer.
+    static func adding(_ timing: SourceTiming, to list: [SourceTiming]) -> [SourceTiming] {
+        var list = list
+        if let index = list.firstIndex(where: { $0.source == timing.source }) {
+            list[index].seconds = max(list[index].seconds, timing.seconds)
+            list[index].answered = list[index].answered || timing.answered
+        } else {
+            list.append(timing)
+        }
+        return list
+    }
+}
+
 enum SourceFinder {
+    typealias Timing = @Sendable (SourceTiming) async -> Void
     typealias CacheCheck = @Sendable ([String], DebridLink) async throws -> Set<String>
     typealias ExtensionSearch = @Sendable (SourceExtension, ExtensionQuery) async throws -> [StreamSource]
     typealias Partial = @Sendable ([StreamSource]) async -> Void
@@ -488,7 +515,7 @@ enum SourceFinder {
     static func find(kind: MediaKind, videoID: String, query: SourceQuery, extensionQuery: ExtensionQuery? = nil,
                      checkCache: @escaping CacheCheck = { try await DebridCache.check($0, account: $1) },
                      searchExtension: @escaping ExtensionSearch = { try await ExtensionHost.shared.search($0, query: $1) },
-                     onUpdate: Partial? = nil) async throws -> [StreamSource] {
+                     onUpdate: Partial? = nil, onTiming: Timing? = nil) async throws -> [StreamSource] {
         let addons = query.addons.filter { $0.enabled && $0.hasStreams && $0.supports(kind) }
         let extensions = extensionQuery != nil && query.canUseExtensions ? query.extensions.filter(\.enabled) : []
         guard !addons.isEmpty || !extensions.isEmpty else { throw NoAddonsError() }
@@ -517,12 +544,15 @@ enum SourceFinder {
             for (offset, ask) in asks.enumerated() {
                 let (addon, account) = ask
                 group.addTask {
+                    let started = Date()
                     do {
                         let streams = try await withTimeout(seconds: 20) {
                             try await Addons.streams(from: addon, kind: kind, videoID: videoID, account: account, cachedOnly: cachedOnly)
                         }
+                        await onTiming?(SourceTiming(source: addon.name, seconds: Date().timeIntervalSince(started), answered: true))
                         return (offset, .success(streams))
                     } catch {
+                        await onTiming?(SourceTiming(source: addon.name, seconds: Date().timeIntervalSince(started), answered: false))
                         return (offset, .failure(error))
                     }
                 }
@@ -531,12 +561,15 @@ enum SourceFinder {
                 let first = asks.count
                 for (offset, item) in extensions.enumerated() {
                     group.addTask {
+                        let started = Date()
                         do {
                             // No time limit here: a slow extension (SeaDex often takes over 12 seconds)
                             // is waited for, while the others' results show as they come in.
                             let streams = try await searchExtension(item, extensionQuery)
+                            await onTiming?(SourceTiming(source: item.name, seconds: Date().timeIntervalSince(started), answered: true))
                             return (first + offset, .success(streams))
                         } catch {
+                            await onTiming?(SourceTiming(source: item.name, seconds: Date().timeIntervalSince(started), answered: false))
                             return (first + offset, .failure(error))
                         }
                     }

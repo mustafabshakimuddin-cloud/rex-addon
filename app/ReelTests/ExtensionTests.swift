@@ -288,10 +288,20 @@ struct ExtensionTests {
         }
         let query = SourceQuery(rules: SourceRules(cachedOnly: false), addons: [], accounts: [DebridLink(service: .realdebrid, key: "test-key")],
                                 includesUncached: true, extensions: [fast, slow])
+        let timings = TimingLog()
         let found = try await SourceFinder.find(kind: .series, videoID: "anilist:101:3", query: query, extensionQuery: Self.query,
-                                                checkCache: { _, _ in [] }, searchExtension: search)
+                                                checkCache: { _, _ in [] }, searchExtension: search,
+                                                onTiming: { await timings.add($0) })
         let hashes = Set(found.compactMap { $0.infoHash })
         #expect(hashes == [Self.hash, otherHash])
+        // Each source's time is kept for the list to show.
+        let seen = await timings.entries
+        let slowTime = seen.first { $0.source == "Slow Finder" }
+        #expect(seen.count == 2)
+        #expect(slowTime?.answered == true)
+        #expect((slowTime?.seconds ?? 0) >= 13)
+        #expect(SourceTiming(source: "SeaDex", seconds: 18.44, answered: true).label == "SeaDex 18 s")
+        #expect(SourceTiming(source: "Nyaa", seconds: 3.14, answered: false).label == "Nyaa failed (3.1 s)")
     }
 
     @Test func refusedReleasesAreLeftOutWhereRefused() {
@@ -355,4 +365,9 @@ private actor ServedFiles {
         guard let data = files[url] else { throw URLError(.fileDoesNotExist) }
         return data
     }
+}
+
+private actor TimingLog {
+    var entries: [SourceTiming] = []
+    func add(_ entry: SourceTiming) { entries.append(entry) }
 }

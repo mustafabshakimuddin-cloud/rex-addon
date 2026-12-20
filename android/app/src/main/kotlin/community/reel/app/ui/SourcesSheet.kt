@@ -82,15 +82,17 @@ class SourcesModel {
     /** Some addons or extensions haven't answered yet: the list shows what came in so far. */
     var isSearching by mutableStateOf(false)
     var error by mutableStateOf<String?>(null)
+    /** How long each addon and extension took to answer. */
+    var timings by mutableStateOf<List<community.reel.core.SourceTiming>>(emptyList())
     val verifying = mutableStateMapOf<String, Boolean>()
     val verifyErrors = mutableStateMapOf<String, String>()
 
     suspend fun load(target: PlaybackTarget, playback: PlaybackCenter, query: SourceQuery, refresh: Boolean = false) {
-        if (!refresh) playback.cachedSources(target, query)?.let { sources = it; isLoading = false; return }
+        if (!refresh) playback.cachedSources(target, query)?.let { sources = it; timings = playback.sourceTimings(target); isLoading = false; return }
         isLoading = sources.isEmpty()
         isSearching = true
         try {
-            sources = playback.sources(target, query, refresh) { partial ->
+            sources = playback.sources(target, query, refresh, onTiming = { timings = it }) { partial ->
                 if (isSearching) { sources = partial; isLoading = false }
             }
             error = null
@@ -268,6 +270,9 @@ fun SourcesSheet(target: PlaybackTarget) {
                     }
                 }
                 item { Text(foundSummary(model.sources, filtered.size, isFiltering, settings, model.isSearching), style = MaterialTheme.typography.bodySmall, color = Theme.secondaryText) }
+                timingSummary(model.timings)?.let { line ->
+                    item { Text("⏱ $line", style = MaterialTheme.typography.labelSmall, color = Theme.secondaryText) }
+                }
                 if (recommended != null && !isFiltering && order == SourceOrder.BEST) {
                     item {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -299,6 +304,15 @@ private fun rulesSummary(settings: AppSettings): String {
     val addons = settings.addons.count { it.enabled }
     if (addons > 0) parts += if (addons == 1) "+1 addon".tr() else "+%d addons".tr(addons)
     return if (parts.isEmpty()) "No filters".tr() else parts.joinToString(" · ")
+}
+
+/** How long each source took to answer, slowest first: "SeaDex 18 s · Torrentio 1.2 s". */
+private fun timingSummary(timings: List<community.reel.core.SourceTiming>): String? {
+    if (timings.isEmpty()) return null
+    return timings.sortedByDescending { it.seconds }.joinToString(" · ") { timing ->
+        val time = if (timing.seconds < 10) String.format(java.util.Locale.US, "%.1f s", timing.seconds) else String.format(java.util.Locale.US, "%.0f s", timing.seconds)
+        if (timing.answered) "${timing.source} $time" else "${timing.source} " + "failed".tr() + " ($time)"
+    }
 }
 
 private fun foundSummary(sources: List<StreamSource>, shown: Int, filtering: Boolean, settings: AppSettings, searching: Boolean = false): String {

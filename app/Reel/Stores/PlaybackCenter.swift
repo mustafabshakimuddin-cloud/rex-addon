@@ -31,6 +31,8 @@ struct PlayerSession: Identifiable, Equatable {
 @Observable
 final class PlaybackCenter {
     var session: PlayerSession?
+    /// How long each addon and extension took in the latest search for a title (by video ID).
+    private(set) var sourceTimings: [String: [SourceTiming]] = [:]
     private(set) var preparing: PlaybackTarget?
     var errorMessage: String?
     var needsDebridSetup = false
@@ -140,12 +142,20 @@ final class PlaybackCenter {
                 }
             }
         }
-        let found = try await SourceFinder.find(kind: lookup.kind, videoID: lookup.videoID, query: query, extensionQuery: extensionQuery, onUpdate: partial)
+        let key = target.videoID
+        sourceTimings[key] = []
+        let timing: SourceFinder.Timing = { @Sendable entry in await self.noteTiming(entry, for: key) }
+        let found = try await SourceFinder.find(kind: lookup.kind, videoID: lookup.videoID, query: query, extensionQuery: extensionQuery,
+                                                onUpdate: partial, onTiming: timing)
         sourceCache[target.videoID] = CachedSources(query: query, sources: found, at: Date())
         if sourceCache.count > 40, let oldest = sourceCache.min(by: { $0.value.at < $1.value.at })?.key {
             sourceCache[oldest] = nil
         }
         return RefusedReleases.filter(found, fetchServices: services)
+    }
+
+    private func noteTiming(_ timing: SourceTiming, for key: String) {
+        sourceTimings[key] = SourceTiming.adding(timing, to: sourceTimings[key] ?? [])
     }
 
     func cachedSources(for target: PlaybackTarget, query: SourceQuery) -> [StreamSource]? {
