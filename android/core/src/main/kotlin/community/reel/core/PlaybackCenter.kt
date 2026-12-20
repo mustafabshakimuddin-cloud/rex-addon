@@ -47,6 +47,9 @@ class PlaybackCenter(val memory: SourceMemory, val downloads: DownloadStore) : O
     var preparing: PlaybackTarget? = null; private set
     var errorMessage: String? = null
         set(value) { field = value; changed() }
+    /** Why the release you picked didn't play, shown at the top of the list it reopens. */
+    var listNotice: String? = null
+        set(value) { field = value; changed() }
     var needsDebridSetup = false
         set(value) { field = value; changed() }
     /** Set to show the source list for a title. */
@@ -140,6 +143,38 @@ class PlaybackCenter(val memory: SourceMemory, val downloads: DownloadStore) : O
 
         /** The release as a torrent to watch on the account until it's ready. */
         fun waiting(source: StreamSource): StreamSource = source.copy(cached = false, url = null)
+
+        /**
+         * The debrid account an addon's link was made for, read from the link itself: Torrentio-style
+         * links name the service and key (`/resolve/realdebrid/KEY/…`), Comet's carry its settings.
+         * Used only on this device, to follow that link's download when no account is set up in Reel.
+         */
+        fun linkAccount(source: StreamSource): DebridLink? {
+            val url = source.url ?: return null
+            val path = runCatching { java.net.URI(url).rawPath }.getOrNull() ?: return null
+            val parts = path.split('/').filter { it.isNotEmpty() }.map { runCatching { java.net.URLDecoder.decode(it.replace("+", "%2B"), "UTF-8") }.getOrDefault(it) }
+            val index = parts.indexOf("resolve")
+            var found: DebridLink? = null
+            if (index >= 0 && parts.size > index + 2) {
+                DebridService.of(parts[index + 1].lowercase())?.let { found = DebridLink(it, parts[index + 2]) }
+            } else {
+                for (part in parts) {
+                    val config = Addons.cometConfig(part) ?: continue
+                    val service = DebridService.of(config["debridService"].string()?.lowercase()) ?: continue
+                    val key = config["debridApiKey"].string() ?: continue
+                    found = DebridLink(service, key)
+                    break
+                }
+            }
+            return found?.takeIf { it.isSet && Fetchers.make(it) != null }
+        }
+
+        /** Where to watch a picked addon release download: your accounts, the addon's own service first, or else the account its link was made for. */
+        fun waitAccounts(source: StreamSource, mine: List<DebridLink>): List<DebridLink> {
+            val ordered = accounts(mine, preferring = source.debridTag)
+            if (ordered.isNotEmpty()) return ordered
+            return listOfNotNull(linkAccount(source))
+        }
 
         /** The account the addon used goes first: it already has the torrent. */
         fun accounts(accounts: List<DebridLink>, preferring: String?): List<DebridLink> {
@@ -434,11 +469,12 @@ class PlaybackCenter(val memory: SourceMemory, val downloads: DownloadStore) : O
                 try {
                     start(candidates, picked = source != null)
                 } catch (e: Exception) {
-                    if (source != null && e is ResolveException && e.error == ResolveError.Downloading && canWait(source, accountsFor(source))) {
+                    if (source != null && e is ResolveException && e.error == ResolveError.Downloading && canWait(source, waitAccounts(source, accountsFor(source)))) {
                         // The addon handed the release you picked to your debrid service, which is still
                         // downloading it: wait for it here, with its progress, rather than turning back.
                         setPreparing(null)
-                        fetch(target, listOf(waiting(source)), startAt, { accounts(accountsFor(it), preferring = it.debridTag) })
+                        val waitOn = waitAccounts(source, accountsFor(source))
+                        fetch(target, listOf(waiting(source)), startAt, { waitOn })
                         return@launch
                     }
                     // The release you picked was refused over a copyright claim: go on to the best of the rest.
@@ -452,8 +488,14 @@ class PlaybackCenter(val memory: SourceMemory, val downloads: DownloadStore) : O
                 throw e
             } catch (e: Exception) {
                 setPreparing(null)
-                errorMessage = PlaybackErrors.describe(e)
                 AppLog.record("Play ${target.displayTitle}", e)
+                if (source != null) {
+                    // A release you picked: back to the list, with why, to pick another.
+                    listNotice = PlaybackErrors.describe(e)
+                    chooseSource(target, fromStart)
+                } else {
+                    errorMessage = PlaybackErrors.describe(e)
+                }
             }
         }
     }

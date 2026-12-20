@@ -205,4 +205,12 @@ class DebridFetchTests {
         assertEquals(listOf(DebridService.ALLDEBRID, DebridService.REALDEBRID), PlaybackCenter.accounts(accounts, preferring = addon.debridTag).map { it.service })
         assertEquals(listOf(DebridService.REALDEBRID, DebridService.ALLDEBRID), PlaybackCenter.accounts(accounts, preferring = null).map { it.service })
     }
+
+    /** With no account set up in Reel, the account an addon's link was made for is used to follow it. */
+    @Test fun readsTheAccountFromAnAddonLink() {
+        val addon = source().copy(url = "https://torrentio.example/resolve/realdebrid/KEY123/abc/null/0/Show%20-%2002.mkv")
+        assertEquals(DebridLink(DebridService.REALDEBRID, "KEY123"), PlaybackCenter.linkAccount(addon))
+        assertEquals(listOf(DebridService.REALDEBRID), PlaybackCenter.waitAccounts(addon, emptyList()).map { it.service })
+        assertEquals(null, PlaybackCenter.linkAccount(addon.copy(url = "https://addon.example/play/abc")))
+    }
 }

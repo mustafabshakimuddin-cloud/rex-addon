@@ -133,4 +133,14 @@ struct DebridFetchTests {
         #expect(PlaybackCenter.accounts(accounts, preferring: addon.debridTag).map(\.service) == [.alldebrid, .realdebrid])
         #expect(PlaybackCenter.accounts(accounts, preferring: nil).map(\.service) == [.realdebrid, .alldebrid])
     }
+
+    /// With no account set up in Reel, the account an addon's link was made for is used to follow it.
+    @MainActor @Test func readsTheAccountFromAnAddonLink() {
+        var addon = source()
+        addon.url = URL(string: "https://torrentio.example/resolve/realdebrid/KEY123/abc/null/0/Show%20-%2002.mkv")
+        #expect(PlaybackCenter.linkAccount(addon) == DebridLink(service: .realdebrid, key: "KEY123"))
+        #expect(PlaybackCenter.waitAccounts(addon, []).map(\.service) == [.realdebrid])
+        addon.url = URL(string: "https://addon.example/play/abc")
+        #expect(PlaybackCenter.linkAccount(addon) == nil)
+    }
 }

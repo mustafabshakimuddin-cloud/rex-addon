@@ -172,6 +172,20 @@ struct SourcesSheet: View {
                     list
                 }
             }
+            .safeAreaInset(edge: .top) {
+                // Why the release you picked didn't play, so you can pick another here.
+                if let notice = playback.listNotice {
+                    Label(notice, systemImage: "exclamationmark.triangle.fill")
+                        .font(.footnote)
+                        .foregroundStyle(Theme.warning)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(12)
+                        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 12))
+                        .padding(.horizontal)
+                        .onTapGesture { playback.listNotice = nil }
+                }
+            }
+            .onDisappear { playback.listNotice = nil }
             .background(Theme.Backdrop())
             .navigationTitle(target.displayTitle)
             .inlineNavigationTitle()

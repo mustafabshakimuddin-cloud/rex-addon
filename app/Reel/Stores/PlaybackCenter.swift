@@ -35,6 +35,8 @@ final class PlaybackCenter {
     private(set) var sourceTimings: [String: [SourceTiming]] = [:]
     private(set) var preparing: PlaybackTarget?
     var errorMessage: String?
+    /// Why the release you picked didn't play, shown at the top of the list it reopens.
+    var listNotice: String?
     var needsDebridSetup = false
     /// Set to show the source list for a title; RootView presents it.
     var choosingSource: PlaybackTarget?
@@ -102,12 +104,41 @@ final class PlaybackCenter {
         source.infoHash != nil && !accounts.isEmpty
     }
 
+    /// Where to watch a picked addon release download: your accounts, the addon's own service first,
+    /// or else the account its link was made for.
+    static func waitAccounts(_ source: StreamSource, _ accounts: [DebridLink]) -> [DebridLink] {
+        let ordered = Self.accounts(accounts, preferring: source.debridTag)
+        if !ordered.isEmpty { return ordered }
+        return linkAccount(source).map { [$0] } ?? []
+    }
+
     /// The release as a torrent to watch on the account until it's ready.
     static func waiting(_ source: StreamSource) -> StreamSource {
         var torrent = source
         torrent.cached = false
         torrent.url = nil
         return torrent
+    }
+
+    /// The debrid account an addon's link was made for, read from the link itself: Torrentio-style
+    /// links name the service and key (`/resolve/realdebrid/KEY/…`), Comet's carry its settings. Used
+    /// only on this device, to follow that link's download when no account is set up in Reel.
+    static func linkAccount(_ source: StreamSource) -> DebridLink? {
+        guard let url = source.url else { return nil }
+        let parts = url.path.split(separator: "/").map { String($0).removingPercentEncoding ?? String($0) }
+        var found: DebridLink?
+        if let index = parts.firstIndex(of: "resolve"), parts.count > index + 2, let service = DebridService(rawValue: parts[index + 1].lowercased()) {
+            found = DebridLink(service: service, key: parts[index + 2])
+        } else {
+            for part in parts {
+                guard let config = Addons.cometConfig(part), let name = config["debridService"] as? String,
+                      let service = DebridService(rawValue: name.lowercased()), let key = config["debridApiKey"] as? String else { continue }
+                found = DebridLink(service: service, key: key)
+                break
+            }
+        }
+        guard let found, found.isSet, Fetchers.make(found) != nil else { return nil }
+        return found
     }
 
     /// The account the addon used goes first: it already has the torrent.
@@ -422,13 +453,13 @@ final class PlaybackCenter {
                         try await self.open(target, candidates: candidates.filter { !fetchable($0) }, startAt: startAt, account: account,
                                             attempts: source == nil ? Self.maxAttempts : 1, keepAlternates: source == nil)
                     }
-                } catch ResolveError.downloading where source.map({ Self.canWait(for: $0, accounts: accountsFor($0)) }) ?? false {
+                } catch ResolveError.downloading where source.map({ Self.canWait(for: $0, accounts: Self.waitAccounts($0, accountsFor($0))) }) ?? false {
                     // The addon handed the release you picked to your debrid service, which is still
                     // downloading it: wait for it here, with its progress, rather than turning back.
                     guard let picked = source else { throw ResolveError.downloading }
                     self.preparing = nil
                     try await self.fetch(target, candidates: [Self.waiting(picked)], startAt: startAt,
-                                         accountsFor: { Self.accounts(accountsFor($0), preferring: $0.debridTag) })
+                                         accountsFor: { _ in Self.waitAccounts(picked, accountsFor(picked)) })
                 } catch let error where source != nil && Self.isRefusal(error) {
                     // The release picked from the list was refused by the debrid service: say so and
                     // carry on with the best of the rest, as Play would.
@@ -451,8 +482,14 @@ final class PlaybackCenter {
                 self.preparing = nil
             } catch {
                 self.preparing = nil
-                self.errorMessage = PlaybackError.describe(error)
                 AppLog.record("Play \(target.displayTitle)", error)
+                if source != nil {
+                    // A release you picked: back to the list, with why, to pick another.
+                    self.listNotice = PlaybackError.describe(error)
+                    self.chooseSource(for: target, fromStart: fromStart)
+                } else {
+                    self.errorMessage = PlaybackError.describe(error)
+                }
             }
         }
     }

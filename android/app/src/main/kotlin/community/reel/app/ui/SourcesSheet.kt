@@ -47,6 +47,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
@@ -228,6 +229,13 @@ fun SourcesSheet(target: PlaybackTarget) {
                 }
             }
         }
+        // Why the release you picked didn't play, so you can pick another here.
+        playback.listNotice?.let { notice ->
+            Text(notice, color = Theme.warning, fontSize = 13.sp,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth()
+                    .background(Theme.surface, RoundedCornerShape(12.dp)).padding(12.dp))
+        }
+        DisposableEffect(target.videoID) { onDispose { playback.listNotice = null } }
         OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), singleLine = true,
             placeholder = { Text("Release, group, language".tr()) }, leadingIcon = { Icon(Icons.Rounded.Search, null) }, shape = RoundedCornerShape(14.dp))
 
