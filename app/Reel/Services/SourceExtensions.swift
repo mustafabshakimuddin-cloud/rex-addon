@@ -95,6 +95,9 @@ struct SourceExtension: Codable, Hashable, Identifiable, Sendable {
         return values
     }
 
+    /// Imported from a file on this device rather than from a list: there's nowhere to check for updates.
+    var isFromFile: Bool { code.scheme == ExtensionManifest.fileScheme }
+
     var languageFlags: String {
         languages.compactMap(ExtensionManifest.flag).joined(separator: " ")
     }
@@ -114,6 +117,7 @@ enum ExtensionError: LocalizedError, Equatable {
     case noTorrentExtensions
     case codeTooLarge
     case codeMissing
+    case notAScript
     case loadFailed(String)
     case searchFailed(String)
     case timedOut
@@ -124,7 +128,8 @@ enum ExtensionError: LocalizedError, Equatable {
         case .notAList: return "That address doesn't answer with an extension list."
         case .noTorrentExtensions: return "The list has no torrent extensions. Reel only runs extensions that find torrents for your debrid service."
         case .codeTooLarge: return "The extension's script is too large to run."
-        case .codeMissing: return "The extension's script isn't on this device. Check for updates to download it again."
+        case .codeMissing: return "The extension's script isn't on this device. Check for updates to download it again, or import its file again."
+        case .notAScript: return "That file isn't an extension's script. Choose the extension's .js file; a list (manifest.json) is added by its web address."
         case let .loadFailed(message): return "The extension didn't start: \(message)"
         case let .searchFailed(message): return "The extension's search failed: \(message)"
         case .timedOut: return "The extension took too long to answer."
@@ -137,6 +142,8 @@ enum ExtensionError: LocalizedError, Equatable {
 enum ExtensionManifest {
     static let maxManifestBytes = 2 * 1_048_576
     static let maxCodeBytes = 5 * 1_048_576
+    /// Marks the script address of an extension imported from a file.
+    static let fileScheme = "reel-file"
 
     static func address(_ text: String) throws -> URL {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -308,6 +315,34 @@ enum ExtensionInstaller {
         return installed
     }
 
+    /// An extension from a script file you chose, saved like a downloaded one. Its id comes from the
+    /// file's name, so importing a file of the same name again replaces it. It runs under the same
+    /// limits as any other extension.
+    static func importFile(_ data: Data, named fileName: String, folder: URL = ExtensionStore.folder) throws -> SourceExtension {
+        guard data.count <= ExtensionManifest.maxCodeBytes else { throw ExtensionError.codeTooLarge }
+        guard let code = String(data: data, encoding: .utf8) else { throw ExtensionError.notAScript }
+        let trimmed = code.trimmingCharacters(in: .whitespacesAndNewlines)
+        // A list is JSON; it names scripts on the web, so it's added by its address instead.
+        if trimmed.hasPrefix("{") || trimmed.hasPrefix("[") || fileName.lowercased().hasSuffix(".json") { throw ExtensionError.notAScript }
+        let prepared = try ExtensionRunner.prepare(code)
+        guard prepared.contains("__reelExtension") else { throw ExtensionError.notAScript }
+        let base = ((fileName as NSString).lastPathComponent as NSString).deletingPathExtension.trimmingCharacters(in: .whitespaces)
+        let slug = String(base.lowercased().unicodeScalars.map { CharacterSet.alphanumerics.contains($0) && $0.isASCII ? Character($0) : "-" })
+            .split(separator: "-").joined(separator: "-")
+        let name = slug.isEmpty ? "extension" : slug
+        let id = "file.\(name.prefix(60))"
+        let digest = String(format: "%08x", code.hashValueStable & 0xFFFF_FFFF)
+        try ExtensionStore.save(data, for: id, in: folder)
+        return SourceExtension(
+            id: id,
+            name: base.isEmpty ? "Extension" : base,
+            version: digest,
+            summary: "Imported from a file on this device.",
+            code: URL(string: "\(ExtensionManifest.fileScheme):///\(name.prefix(60)).js#\(digest)")!,
+            source: URL(string: "\(ExtensionManifest.fileScheme):///")!
+        )
+    }
+
     /// The installed list with newer versions from each extension's own list put in, keeping
     /// whether each is on and its settings. Returns how many were updated.
     static func update(_ installed: [SourceExtension], loader: Loader = defaultLoader,
@@ -316,7 +351,8 @@ enum ExtensionInstaller {
         var result = installed
         var updated = 0
         var failed = 0
-        for (index, current) in installed.enumerated() {
+        // One imported from a file has no list to check: it changes only when you import it again.
+        for (index, current) in installed.enumerated() where !current.isFromFile {
             let listURL = current.update ?? current.source
             if lists[listURL] == nil {
                 lists[listURL] = (try? await loader(listURL)).flatMap { try? ExtensionManifest.parse($0, from: listURL) } ?? []

@@ -85,6 +85,33 @@ struct ExtensionTests {
         #expect(badAddress as? ExtensionError == .invalidAddress)
     }
 
+    @Test func importsAnExtensionFromAFile() async throws {
+        let folder = Self.folder()
+        let item = try ExtensionInstaller.importFile(Data(Self.script.utf8), named: "My Finder.js", folder: folder)
+        #expect(item.id == "file.my-finder")
+        #expect(item.name == "My Finder")
+        #expect(item.isFromFile)
+        #expect(try ExtensionStore.code(for: item.id, in: folder) == Self.script)
+        // The same file name again replaces it, and a changed script is a new version.
+        let changed = try ExtensionInstaller.importFile(Data((Self.script + "\n// v2").utf8), named: "My Finder.js", folder: folder)
+        #expect(changed.id == item.id)
+        #expect(changed.version != item.version)
+        // There's no list to check: an update leaves it as it is, and doesn't count it as failed.
+        let result = await ExtensionInstaller.update([changed], loader: { _ in throw URLError(.notConnectedToInternet) }, folder: folder)
+        #expect(result.extensions == [changed])
+        #expect(result.updated == 0 && result.failed == 0)
+    }
+
+    @Test func refusesFilesThatArentExtensions() {
+        let folder = Self.folder()
+        let list = thrownError { _ = try ExtensionInstaller.importFile(Data(Self.manifest.utf8), named: "manifest.json", folder: folder) }
+        #expect(list as? ExtensionError == .notAScript)
+        let nothing = thrownError { _ = try ExtensionInstaller.importFile(Data("const a = 1;".utf8), named: "a.js", folder: folder) }
+        #expect(nothing as? ExtensionError == .notAScript)
+        let binary = thrownError { _ = try ExtensionInstaller.importFile(Data([0xFF, 0xFE, 0x00, 0xC3]), named: "b.js", folder: folder) }
+        #expect(binary as? ExtensionError == .notAScript)
+    }
+
     @Test func comparesVersions() {
         #expect(ExtensionManifest.isNewer("1.10.0", than: "1.9.3"))
         #expect(!ExtensionManifest.isNewer("1.2", than: "1.2.0"))

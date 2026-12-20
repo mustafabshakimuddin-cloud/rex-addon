@@ -1,5 +1,9 @@
 package community.reel.app.ui
 
+import android.net.Uri
+import android.provider.OpenableColumns
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -51,6 +55,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -60,6 +65,7 @@ import coil3.compose.AsyncImage
 import community.reel.core.AppConfig
 import community.reel.core.AppSettings
 import community.reel.core.ExtensionActivity
+import community.reel.core.ExtensionException
 import community.reel.core.ExtensionHost
 import community.reel.core.ExtensionInstaller
 import community.reel.core.ExtensionManifest
@@ -93,11 +99,63 @@ fun ExtensionsScreen() {
     var testing by remember { mutableStateOf(setOf<String>()) }
     var codeShown by remember { mutableStateOf<SourceExtension?>(null) }
     var settingsShown by remember { mutableStateOf<String?>(null) }
+    val context = LocalContext.current
 
     fun remove(ids: Collection<String>) {
         settings.sourceExtensions = settings.sourceExtensions.filter { it.id !in ids }
         ids.forEach { ExtensionStore.remove(it); ExtensionActivity.forget(it) }
     }
+
+    /** Puts a new or newer extension in the list, keeping whether it was on and its settings. */
+    fun add(current: MutableList<SourceExtension>, fresh: SourceExtension) {
+        val index = current.indexOfFirst { it.id == fresh.id }
+        if (index >= 0) {
+            val old = current[index]
+            current[index] = fresh.copy(enabled = old.enabled, settings = old.settings.filterKeys { key -> fresh.options.any { it.key == key } })
+        } else {
+            current += fresh
+        }
+        ExtensionActivity.forget(fresh.id)
+    }
+
+    fun importFile(uri: Uri) {
+        importing = true
+        error = null
+        note = null
+        scope.launch {
+            try {
+                val fresh = withContext(Dispatchers.IO) {
+                    val name = context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                        if (cursor.moveToFirst()) cursor.getString(0) else null
+                    } ?: uri.lastPathSegment?.substringAfterLast('/') ?: "extension.js"
+                    val data = context.contentResolver.openInputStream(uri)?.use { stream ->
+                        val out = java.io.ByteArrayOutputStream()
+                        val buffer = ByteArray(64 * 1024)
+                        while (true) {
+                            val read = stream.read(buffer)
+                            if (read < 0) break
+                            out.write(buffer, 0, read)
+                            if (out.size() > ExtensionManifest.MAX_CODE_BYTES) throw ExtensionException.CodeTooLarge()
+                        }
+                        out.toByteArray()
+                    } ?: throw ExtensionException.NotAScript()
+                    ExtensionInstaller.importFile(data, name)
+                }
+                val current = settings.sourceExtensions.toMutableList()
+                val replacing = current.any { it.id == fresh.id }
+                add(current, fresh)
+                settings.sourceExtensions = current
+                note = if (replacing) "Replaced %s with the new file.".tr(fresh.name) else "Added %s.".tr(fresh.name)
+                showLists = false
+            } catch (e: Exception) {
+                error = e.readable()
+            } finally {
+                importing = false
+            }
+        }
+    }
+
+    val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) importFile(uri) }
 
     fun importList() {
         val text = address
@@ -109,16 +167,7 @@ fun ExtensionsScreen() {
                 val found = ExtensionInstaller.install(text)
                 val list = found.firstOrNull()?.source ?: ExtensionManifest.address(text)
                 val current = settings.sourceExtensions.toMutableList()
-                for (fresh in found) {
-                    val index = current.indexOfFirst { it.id == fresh.id }
-                    if (index >= 0) {
-                        val old = current[index]
-                        current[index] = fresh.copy(enabled = old.enabled, settings = old.settings.filterKeys { key -> fresh.options.any { it.key == key } })
-                    } else {
-                        current += fresh
-                    }
-                    ExtensionActivity.forget(fresh.id)
-                }
+                for (fresh in found) add(current, fresh)
                 settings.sourceExtensions = current
                 val lists = settings.extensionRepositories
                 settings.extensionRepositories = if (lists.any { it.url == list }) lists.map { if (it.url == list) it.copy(lastChecked = now()) else it }
@@ -175,11 +224,15 @@ fun ExtensionsScreen() {
             ExtensionWarning("Extensions only find torrents, and %s never downloads torrents itself. Add a debrid service that can fetch releases, and their results appear with your other sources.".tr(AppConfig.NAME))
         }
 
-        FormSection("Import", "Paste the address of an extension list, which ends in manifest.json. %s has none built in. Extensions run locked down: they can make web requests and nothing else, and never see your debrid keys. They only find torrents; your debrid service fetches and plays them.".tr(AppConfig.NAME)) {
+        FormSection("Import", "Paste the address of an extension list, which ends in manifest.json, or import an extension's script (.js) from a file on this device. %s has none built in. Extensions run locked down: they can make web requests and nothing else, and never see your debrid keys. They only find torrents; your debrid service fetches and plays them.".tr(AppConfig.NAME)) {
             TextRow(address, { address = it }, "https://…/manifest.json", keyboard = KeyboardType.Uri)
             FormRow("Import Extensions", titleColor = Theme.accent, onClick = if (address.isBlank() || importing) null else ({ importList() })) {
                 if (importing) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = Theme.accent)
             }
+            FormDivider()
+            FormRow("Import from File…", titleColor = Theme.accent, onClick = if (importing) null else ({
+                filePicker.launch(arrayOf("application/javascript", "text/javascript", "application/x-javascript", "text/plain", "application/octet-stream", "*/*"))
+            }))
             error?.let { ExtensionWarning(it) }
             note?.let { Text(it, color = Theme.secondaryText, fontSize = 13.sp, modifier = Modifier.padding(16.dp)) }
         }
@@ -223,7 +276,7 @@ fun ExtensionsScreen() {
             }
         }
 
-        FormSection(footer = "Downloads newer versions of your extensions from their lists. Each keeps whether it's on and its settings.") {
+        FormSection(footer = "Downloads newer versions of your extensions from their lists. Each keeps whether it's on and its settings. One imported from a file changes only when you import its file again.") {
             FormRow("Check for Updates", titleColor = Theme.accent, onClick = if (updating || settings.sourceExtensions.isEmpty()) null else ({ checkForUpdates() })) {
                 if (updating) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = Theme.accent)
             }
@@ -264,7 +317,7 @@ private fun ExtensionRow(
                     else -> Theme.problem
                 }))
             }
-            Text("%s · v%s".format(item.id, item.version), fontSize = 12.sp, color = Theme.secondaryText)
+            Text(if (item.isFromFile) "From a file".tr() else "%s · v%s".format(item.id, item.version), fontSize = 12.sp, color = Theme.secondaryText)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 ExtensionTag("Torrent".tr(), Theme.accent)
                 item.accuracy?.let { accuracy ->

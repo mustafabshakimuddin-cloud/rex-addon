@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// Source extensions: lists you add by address, the extensions they hold, and each one's settings.
 /// An extension only finds torrents; your debrid service fetches the file and Reel plays it.
@@ -13,6 +14,7 @@ struct ExtensionsView: View {
     @State private var tab: Tab = .extensions
     @State private var address = ""
     @State private var importing = false
+    @State private var choosingFile = false
     @State private var updating = false
     @State private var error: String?
     @State private var note: String?
@@ -54,6 +56,14 @@ struct ExtensionsView: View {
         #endif
         .sheet(item: $codeShown) { item in ExtensionCodeView(item: item) }
         .sheet(item: $settingsShown) { item in ExtensionSettingsView(id: item.id) }
+        #if !os(tvOS)
+        .fileImporter(isPresented: $choosingFile, allowedContentTypes: [.javaScript, .sourceCode, .plainText, .data]) { result in
+            switch result {
+            case let .success(url): importFile(url)
+            case let .failure(failure): error = failure.localizedDescription
+            }
+        }
+        #endif
     }
 
     // MARK: Import
@@ -71,6 +81,10 @@ struct ExtensionsView: View {
                 Spacer()
                 if importing { ProgressView() }
             }
+            #if !os(tvOS)
+            Button("Import from File…") { error = nil; note = nil; choosingFile = true }
+                .disabled(importing)
+            #endif
             if let error {
                 Label(error, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange).font(.footnote)
             }
@@ -80,7 +94,7 @@ struct ExtensionsView: View {
         } header: {
             Text("Import")
         } footer: {
-            Text("Paste the address of an extension list, which ends in manifest.json. \(AppConfig.name) has none built in. Extensions run locked down: they can make web requests and nothing else, and never see your debrid keys. They only find torrents; your debrid service fetches the file, and \(AppConfig.name) plays it from there.")
+            Text("Paste the address of an extension list, which ends in manifest.json, or import an extension's script (.js) from a file on this device. \(AppConfig.name) has none built in. Extensions run locked down: they can make web requests and nothing else, and never see your debrid keys. They only find torrents; your debrid service fetches the file, and \(AppConfig.name) plays it from there.")
         }
     }
 
@@ -169,7 +183,7 @@ struct ExtensionsView: View {
                 if updating { ProgressView() }
             }
         } footer: {
-            Text("Downloads newer versions of your extensions from their lists. Each keeps whether it's on and its settings.")
+            Text("Downloads newer versions of your extensions from their lists. Each keeps whether it's on and its settings. One imported from a file changes only when you import its file again.")
         }
     }
 
@@ -185,18 +199,7 @@ struct ExtensionsView: View {
             do {
                 let found = try await ExtensionInstaller.install(from: text)
                 let list = try found.first?.source ?? ExtensionManifest.address(text)
-                for fresh in found {
-                    if let index = settings.sourceExtensions.firstIndex(where: { $0.id == fresh.id }) {
-                        let old = settings.sourceExtensions[index]
-                        var replaced = fresh
-                        replaced.enabled = old.enabled
-                        replaced.settings = old.settings.filter { key, _ in fresh.options.contains { $0.key == key } }
-                        settings.sourceExtensions[index] = replaced
-                    } else {
-                        settings.sourceExtensions.append(fresh)
-                    }
-                    await ExtensionHost.shared.forget(fresh.id)
-                }
+                for fresh in found { await add(fresh) }
                 if let index = settings.extensionRepositories.firstIndex(where: { $0.url == list }) {
                     settings.extensionRepositories[index].lastChecked = Date()
                 } else {
@@ -204,6 +207,43 @@ struct ExtensionsView: View {
                 }
                 address = ""
                 note = "Added \(found.count) extension\(found.count == 1 ? "" : "s")."
+                tab = .extensions
+            } catch {
+                self.error = error.localizedDescription
+            }
+        }
+    }
+
+    /// Puts a new or newer extension in the list, keeping whether it was on and its settings.
+    private func add(_ fresh: SourceExtension) async {
+        if let index = settings.sourceExtensions.firstIndex(where: { $0.id == fresh.id }) {
+            let old = settings.sourceExtensions[index]
+            var replaced = fresh
+            replaced.enabled = old.enabled
+            replaced.settings = old.settings.filter { key, _ in fresh.options.contains { $0.key == key } }
+            settings.sourceExtensions[index] = replaced
+        } else {
+            settings.sourceExtensions.append(fresh)
+        }
+        await ExtensionHost.shared.forget(fresh.id)
+    }
+
+    private func importFile(_ url: URL) {
+        importing = true
+        error = nil
+        note = nil
+        Task {
+            defer { importing = false }
+            do {
+                let scoped = url.startAccessingSecurityScopedResource()
+                defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                let data = try Data(contentsOf: url)
+                guard data.count <= ExtensionManifest.maxCodeBytes else { throw ExtensionError.codeTooLarge }
+                let fresh = try ExtensionInstaller.importFile(data, named: url.lastPathComponent)
+                let replacing = settings.sourceExtensions.contains { $0.id == fresh.id }
+                await add(fresh)
+                ExtensionActivity.shared.forget(fresh.id)
+                note = replacing ? "Replaced \(fresh.name) with the new file." : "Added \(fresh.name)."
                 tab = .extensions
             } catch {
                 self.error = error.localizedDescription
@@ -273,7 +313,7 @@ private struct ExtensionRow: View {
                     Text(item.name).font(.headline)
                     if testing { ProgressView().smallControl(.mini) } else { statusDot }
                 }
-                Text("\(item.id) · v\(item.version)").font(.caption).foregroundStyle(Theme.secondaryText)
+                Text(item.isFromFile ? "From a file" : "\(item.id) · v\(item.version)").font(.caption).foregroundStyle(Theme.secondaryText)
                 HStack(spacing: 6) {
                     ExtensionTag(text: "Torrent", tint: Theme.accent)
                     if let accuracy = item.accuracy {
