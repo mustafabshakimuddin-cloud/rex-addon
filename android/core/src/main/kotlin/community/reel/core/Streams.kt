@@ -8,7 +8,6 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withTimeout
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 import java.io.IOException
@@ -490,7 +489,9 @@ object SourceFinder {
         val extensionJobs = if (extensionQuery == null) emptyList() else extensions.map { item ->
             async {
                 runCatchingIO {
-                    withTimeoutOrNull(EXTENSION_TIME_LIMIT) { searchExtension(item, extensionQuery) } ?: throw ExtensionException.TimedOut()
+                    // No time limit here: a slow extension (SeaDex often takes over 12 seconds)
+                    // is waited for, while the others' results show as they come in.
+                    searchExtension(item, extensionQuery)
                 }
             }
         }
@@ -526,9 +527,6 @@ object SourceFinder {
         if (lists.isEmpty()) results.firstNotNullOfOrNull { it.exceptionOrNull() }?.let { throw it }
         finish(lists)
     }
-
-    /** How long one extension may take before the list goes on without it. */
-    const val EXTENSION_TIME_LIMIT = 12_000L
 
     /** Each account's answers about torrents, so the list can be put together again without asking twice. */
     private class CacheAnswers(private val ask: suspend (List<String>, DebridLink) -> Set<String>) {

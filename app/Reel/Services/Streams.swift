@@ -480,9 +480,6 @@ enum SourceFinder {
     typealias ExtensionSearch = @Sendable (SourceExtension, ExtensionQuery) async throws -> [StreamSource]
     typealias Partial = @Sendable ([StreamSource]) async -> Void
 
-    /// How long one extension may take before the list goes on without it.
-    static let extensionTimeLimit: TimeInterval = 12
-
     /// Every enabled addon at once, merged. One addon failing or timing out never hides the
     /// others' results; only when every one of them fails is that an error. Bare torrents are then
     /// checked against the debrid accounts that can say what they have cached.
@@ -535,7 +532,9 @@ enum SourceFinder {
                 for (offset, item) in extensions.enumerated() {
                     group.addTask {
                         do {
-                            let streams = try await withTimeout(seconds: extensionTimeLimit) { try await searchExtension(item, extensionQuery) }
+                            // No time limit here: a slow extension (SeaDex often takes over 12 seconds)
+                            // is waited for, while the others' results show as they come in.
+                            let streams = try await searchExtension(item, extensionQuery)
                             return (first + offset, .success(streams))
                         } catch {
                             return (first + offset, .failure(error))

@@ -305,6 +305,26 @@ class ExtensionTests {
         assertEquals(setOf(hash, other), found.mapNotNull { it.infoHash }.toSet())
     }
 
+    @Test fun aSlowExtensionIsWaitedFor() = kotlinx.coroutines.test.runTest {
+        // SeaDex often takes longer than the 12 seconds Reel used to allow: its results still arrive.
+        val fast = extensionItem()
+        val slow = fast.copy(id = "slow-finder", name = "Slow Finder")
+        val other = "fedcba9876543210fedcba9876543210fedcba98"
+        val search: suspend (SourceExtension, ExtensionQuery) -> List<StreamSource> = { item, _ ->
+            val found = if (item.id == slow.id) other else hash
+            if (item.id == slow.id) kotlinx.coroutines.delay(45_000)
+            listOf(StreamSource(id = "ext:${item.id}:$found", addon = item.name, quality = "1080p", release = "Example Show - 03",
+                                sizeBytes = 1.0, seeders = 5, cached = false, infoHash = found))
+        }
+        val sourceQuery = SourceQuery(SourceRules(cachedOnly = false), emptyList(), listOf(DebridLink(DebridService.REALDEBRID, "test-key")),
+                                      includesUncached = true, extensions = listOf(fast, slow))
+        val updates = Collections.synchronizedList(mutableListOf<List<String?>>())
+        val found = SourceFinder.find(MediaKind.SERIES, "anilist:101:3", sourceQuery, query, onUpdate = { list -> updates += list.map { it.infoHash } },
+                                      searchExtension = search) { _, _ -> emptySet() }
+        assertEquals(listOf(listOf<String?>(hash)), updates.toList())
+        assertEquals(setOf(hash, other), found.mapNotNull { it.infoHash }.toSet())
+    }
+
     @Test fun refusedReleasesAreLeftOutWhereRefused() {
         val other = "fedcba9876543210fedcba9876543210fedcba98"
         val bare = StreamSource(id = "ext:x:$hash", addon = "Sample Finder", quality = "1080p", release = "Example Show - 03",

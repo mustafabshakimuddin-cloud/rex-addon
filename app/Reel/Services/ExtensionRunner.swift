@@ -515,8 +515,12 @@ actor ExtensionHost {
 
     func forget(_ id: String) { runners[id] = nil }
 
+    /// Only for a script that has broken and will never answer, so the list can still finish.
+    /// A working extension is never cut off: a real search ends long before this.
+    static let searchSafetyLimit: Double = 180
+
     /// The extension's releases for one episode or film: each search it supports, at once.
-    func search(_ item: SourceExtension, query: ExtensionQuery, timeout: Double = 20) async throws -> [StreamSource] {
+    func search(_ item: SourceExtension, query: ExtensionQuery, timeout: Double = ExtensionHost.searchSafetyLimit) async throws -> [StreamSource] {
         do {
             let runner = try runner(for: item)
             let queryJSON = try Self.json(query.jsonObject)

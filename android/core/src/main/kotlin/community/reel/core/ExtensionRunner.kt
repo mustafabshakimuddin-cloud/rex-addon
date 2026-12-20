@@ -419,12 +419,20 @@ class ExtensionHost(
     private val fetcher: ExtensionNetwork.Fetch = ExtensionNetwork.defaultFetch,
     private val records: Boolean = true,
 ) {
-    companion object { val shared = ExtensionHost() }
+    companion object {
+        val shared = ExtensionHost()
+
+        /**
+         * Only for a script that has broken and will never answer, so the list can still finish.
+         * A working extension is never cut off: a real search ends long before this.
+         */
+        const val SEARCH_SAFETY_LIMIT_MS = 180_000L
+    }
 
     private fun runner(item: SourceExtension) = ExtensionRunner(ExtensionStore.code(item.id, folder()), fetcher)
 
     /** The extension's releases for one episode or film: each search it supports, at once. */
-    suspend fun search(item: SourceExtension, query: ExtensionQuery, timeoutMs: Long = 20_000): List<StreamSource> {
+    suspend fun search(item: SourceExtension, query: ExtensionQuery, timeoutMs: Long = SEARCH_SAFETY_LIMIT_MS): List<StreamSource> {
         try {
             val runner = runner(item)
             val queryJSON = query.json.toString()

@@ -273,6 +273,27 @@ struct ExtensionTests {
         #expect(hashes == [Self.hash, otherHash])
     }
 
+    /// SeaDex often takes longer than the 12 seconds Reel used to allow: its results still arrive.
+    @Test func aSlowExtensionIsWaitedFor() async throws {
+        let fast = try Self.extensionItem()
+        var slow = fast
+        slow.id = "slow-finder"
+        slow.name = "Slow Finder"
+        let otherHash = "89abcdef0123456789abcdef0123456789abcdef"
+        let search: SourceFinder.ExtensionSearch = { item, _ in
+            if item.id == "slow-finder" { try await Task.sleep(nanoseconds: 13_000_000_000) }
+            let hash = item.id == "slow-finder" ? otherHash : Self.hash
+            return [StreamSource(id: "ext:\(item.id):\(hash)", addon: item.name, quality: "1080p", tags: [], release: "Example Show - 03",
+                                 sizeBytes: 1, seeders: 5, cached: false, infoHash: hash)]
+        }
+        let query = SourceQuery(rules: SourceRules(cachedOnly: false), addons: [], accounts: [DebridLink(service: .realdebrid, key: "test-key")],
+                                includesUncached: true, extensions: [fast, slow])
+        let found = try await SourceFinder.find(kind: .series, videoID: "anilist:101:3", query: query, extensionQuery: Self.query,
+                                                checkCache: { _, _ in [] }, searchExtension: search)
+        let hashes = Set(found.compactMap { $0.infoHash })
+        #expect(hashes == [Self.hash, otherHash])
+    }
+
     @Test func refusedReleasesAreLeftOutWhereRefused() {
         let source = StreamSource(id: "ext:x:\(Self.hash)", addon: "Sample Finder", quality: "1080p", tags: [], release: "Example Show - 03",
                                   sizeBytes: 1, seeders: 5, cached: false, infoHash: Self.hash)
