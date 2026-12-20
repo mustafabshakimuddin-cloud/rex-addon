@@ -100,6 +100,31 @@ class ExtensionTests {
         assertEquals(listOf(item), back)
     }
 
+    @Test fun importsAnExtensionFromAFile() = runBlocking {
+        val folder = Files.createTempDirectory("ext-import").toFile()
+        val item = ExtensionInstaller.importFile(script.toByteArray(), "My Finder.js", folder)
+        assertEquals("file.my-finder", item.id)
+        assertEquals("My Finder", item.name)
+        assertTrue(item.isFromFile)
+        assertEquals(script, ExtensionStore.code(item.id, folder))
+        // The same file name again replaces it, and a changed script is a new version.
+        val changed = ExtensionInstaller.importFile((script + "\n// v2").toByteArray(), "My Finder.js", folder)
+        assertEquals(item.id, changed.id)
+        assertTrue(changed.version != item.version)
+        // There's no list to check: an update leaves it as it is, and doesn't count it as failed.
+        val result = ExtensionInstaller.update(listOf(changed), loader = { throw IOException("offline") }, folder = folder)
+        assertEquals(listOf(changed), result.extensions)
+        assertEquals(0, result.updated)
+        assertEquals(0, result.failed)
+    }
+
+    @Test fun refusesFilesThatArentExtensions() {
+        val folder = Files.createTempDirectory("ext-import").toFile()
+        assertTrue(thrown { ExtensionInstaller.importFile(manifest.toByteArray(), "manifest.json", folder) } is ExtensionException.NotAScript)
+        assertTrue(thrown { ExtensionInstaller.importFile("const a = 1;".toByteArray(), "a.js", folder) } is ExtensionException.NotAScript)
+        assertTrue(thrown { ExtensionInstaller.importFile(byteArrayOf(0xFF.toByte(), 0xFE.toByte(), 0x00, 0xC3.toByte()), "b.js", folder) } is ExtensionException.NotAScript)
+    }
+
     @Test fun comparesVersions() {
         assertTrue(ExtensionManifest.isNewer("1.10.0", "1.9.3"))
         assertFalse(ExtensionManifest.isNewer("1.2", "1.2.0"))

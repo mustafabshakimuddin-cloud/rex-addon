@@ -114,6 +114,9 @@ data class SourceExtension(
     val effectiveSettings: Map<String, ExtensionValue>
         get() = options.mapNotNull { option -> (settings[option.key] ?: option.defaultValue)?.let { option.key to it } }.toMap()
 
+    /** Imported from a file on this device rather than from a list: there's nowhere to check for updates. */
+    val isFromFile: Boolean get() = code.startsWith(ExtensionManifest.FILE_SCHEME + ":")
+
     val languageFlags: String get() = languages.mapNotNull(ExtensionManifest::flag).joinToString(" ")
 }
 
@@ -130,7 +133,8 @@ sealed class ExtensionException(message: String) : IOException(message) {
     class NotAList : ExtensionException("That address doesn't answer with an extension list.")
     class NoTorrentExtensions : ExtensionException("The list has no torrent extensions. Reel only runs extensions that find torrents for your debrid service.")
     class CodeTooLarge : ExtensionException("The extension's script is too large to run.")
-    class CodeMissing : ExtensionException("The extension's script isn't on this device. Check for updates to download it again.")
+    class CodeMissing : ExtensionException("The extension's script isn't on this device. Check for updates to download it again, or import its file again.")
+    class NotAScript : ExtensionException("That file isn't an extension's script. Choose the extension's .js file; a list (manifest.json) is added by its web address.")
     class LoadFailed(detail: String) : ExtensionException("The extension didn't start: $detail")
     class SearchFailed(detail: String) : ExtensionException("The extension's search failed: $detail")
     class TimedOut : ExtensionException("The extension took too long to answer.")
@@ -143,6 +147,8 @@ sealed class ExtensionException(message: String) : IOException(message) {
 object ExtensionManifest {
     const val MAX_MANIFEST_BYTES = 2 * 1_048_576
     const val MAX_CODE_BYTES = 5 * 1_048_576
+    /** Marks the script address of an extension imported from a file. */
+    const val FILE_SCHEME = "reel-file"
 
     fun address(text: String): String {
         val trimmed = text.trim()
@@ -321,6 +327,35 @@ object ExtensionInstaller {
         return installed
     }
 
+    /**
+     * An extension from a script file you chose, saved like a downloaded one. Its id comes from the
+     * file's name, so importing a file of the same name again replaces it. It runs under the same
+     * limits as any other extension.
+     */
+    fun importFile(data: ByteArray, fileName: String, folder: File = ExtensionStore.folder): SourceExtension {
+        if (data.size > ExtensionManifest.MAX_CODE_BYTES) throw ExtensionException.CodeTooLarge()
+        val code = runCatching { Charsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(data)).toString() }
+            .getOrElse { throw ExtensionException.NotAScript() }
+        val trimmed = code.trim()
+        // A list is JSON; it names scripts on the web, so it's added by its address instead.
+        if (trimmed.startsWith("{") || trimmed.startsWith("[") || fileName.lowercase().endsWith(".json")) throw ExtensionException.NotAScript()
+        if (!ExtensionRunner.prepare(code).contains("__reelExtension")) throw ExtensionException.NotAScript()
+        val base = fileName.substringAfterLast('/').let { if (it.contains('.')) it.substringBeforeLast('.') else it }.trim()
+        val slug = base.lowercase().map { if (it.isLetterOrDigit() && it.code < 128) it else '-' }.joinToString("")
+            .split('-').filter { it.isNotEmpty() }.joinToString("-").ifEmpty { "extension" }.take(60)
+        val id = "file.$slug"
+        val digest = "%08x".format(ExtensionStore.stableHash(code) and 0xFFFF_FFFFL)
+        ExtensionStore.save(data, id, folder)
+        return SourceExtension(
+            id = id,
+            name = base.ifEmpty { "Extension" },
+            version = digest,
+            summary = "Imported from a file on this device.",
+            code = "${ExtensionManifest.FILE_SCHEME}:///$slug.js#$digest",
+            source = "${ExtensionManifest.FILE_SCHEME}:///",
+        )
+    }
+
     data class UpdateResult(val extensions: List<SourceExtension>, val updated: Int, val failed: Int)
 
     /**
@@ -333,6 +368,8 @@ object ExtensionInstaller {
         var updated = 0
         var failed = 0
         for ((index, current) in installed.withIndex()) {
+            // One imported from a file has no list to check: it changes only when you import it again.
+            if (current.isFromFile) continue
             val listURL = current.update ?: current.source
             val list = lists.getOrPut(listURL) {
                 try {
