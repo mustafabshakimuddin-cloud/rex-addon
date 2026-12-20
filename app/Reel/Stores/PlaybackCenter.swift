@@ -224,6 +224,10 @@ final class PlaybackCenter {
             } catch ResolveError.downloading where source.isCached && tries < Self.readyRetries {
                 tries += 1
                 try await Task.sleep(nanoseconds: UInt64(readyRetryDelay * 1_000_000_000))
+            } catch ResolveError.downloading where source.isCached {
+                // Marked ready, but the service is still downloading it: don't show it as ready again.
+                if let hash = source.infoHash, let service = DebridService(tag: source.debridTag) { ReadyMemory.forget(hash, service: service) }
+                throw ResolveError.downloading
             } catch ResolveError.infringement {
                 noteRefused(source, service: DebridService(tag: source.debridTag))
                 throw ResolveError.infringement

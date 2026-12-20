@@ -244,6 +244,10 @@ class PlaybackCenter(val memory: SourceMemory, val downloads: DownloadStore) : O
                 return url
             } catch (e: ResolveException) {
                 if (e.error == ResolveError.Infringement) noteRefused(source, DebridService.fromTag(source.debridTag))
+                if (e.error == ResolveError.Downloading && source.isCached && tries >= READY_RETRIES) {
+                    // Marked ready, but the service is still downloading it: don't show it as ready again.
+                    source.infoHash?.let { hash -> DebridService.fromTag(source.debridTag)?.let { ReadyMemory.forget(hash, it) } }
+                }
                 if (e.error != ResolveError.Downloading || !source.isCached || tries >= READY_RETRIES) throw e
                 tries++
                 delay(readyRetryDelay)
