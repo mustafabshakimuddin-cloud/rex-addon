@@ -2,6 +2,8 @@ package community.reel.core
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.io.IOException
@@ -81,6 +83,11 @@ class PlaybackCenter(val memory: SourceMemory, val downloads: DownloadStore) : O
     private val preparing2 = mutableMapOf<String, Job>()
     /** Told when a fetch the user stepped away from is ready (title, playable target). */
     var onFetchReady: ((PlaybackTarget, DebridService) -> Unit)? = null
+    /**
+     * Told when a fetch the user stepped away from has to give way to something else that plays:
+     * the app hands it to the debrid queue, which keeps watching it and says when it's ready.
+     */
+    var onFetchHandOff: ((PlaybackTarget, StreamSource, DebridService) -> Unit)? = null
 
     /** Fetches the first bytes of a likely pick, so Play starts at once. The player supplies it. */
     var prewarm: (suspend (String) -> Unit)? = null
@@ -98,6 +105,8 @@ class PlaybackCenter(val memory: SourceMemory, val downloads: DownloadStore) : O
 
     companion object {
         private const val MAX_ATTEMPTS = 3
+        /** How long a release nobody is waiting for at the screen may go without progress. */
+        val UNWATCHED_STALL: Duration = Duration.ofMinutes(30)
         private const val READY_RETRIES = 4
         private const val MAX_PREPARING = 2
 
@@ -205,8 +214,10 @@ class PlaybackCenter(val memory: SourceMemory, val downloads: DownloadStore) : O
         if (!refresh) cachedSources(target, query)?.let { return it }
         val lookup = target.sourceLookup
         val extensionQuery = if (query.extensions.isEmpty()) null else ExtensionQuery.make(target)
+        // Each release carries the episode it was found for, so a pack's file is that episode's.
+        val episode = target.episode
         val partial: (suspend (List<StreamSource>) -> Unit)? = onUpdate?.let { report ->
-            { list -> report(withoutRefused(list)) }
+            { list -> report(withoutRefused(list).map { it.forEpisode(episode) }) }
         }
         val key = target.videoID
         sourceTimings[key] = emptyList()
@@ -215,6 +226,7 @@ class PlaybackCenter(val memory: SourceMemory, val downloads: DownloadStore) : O
             onTiming?.invoke(list)
         }
         val found = withoutRefused(SourceFinder.find(lookup.kind, lookup.videoID, query, extensionQuery, onUpdate = partial, onTiming = timing))
+            .map { it.forEpisode(episode) }
         sourceCache[target.videoID] = CachedSources(query, found, now())
         if (sourceCache.size > 40) sourceCache.minByOrNull { it.value.at }?.key?.let { sourceCache.remove(it) }
         return found
@@ -438,6 +450,7 @@ class PlaybackCenter(val memory: SourceMemory, val downloads: DownloadStore) : O
             chooseSource(target, fromStart)
             return
         }
+        releaseFetch()
         work?.cancel()
         setPreparing(target)
         errorMessage = null
@@ -513,14 +526,31 @@ class PlaybackCenter(val memory: SourceMemory, val downloads: DownloadStore) : O
         var notice: String? = firstNotice
         var lastError: Throwable? = null
         val refused = mutableSetOf<DebridService>()
+        var lastJob: DebridFetch? = null
+        // Clears the waiting screen only while it is still this fetch's: a fetch that was replaced
+        // leaves the next one's alone.
+        fun clearOwn() {
+            if (currentFetch != null && currentFetch !== lastJob) return
+            fetching = null
+            currentFetch = null
+        }
         for (candidate in candidates) {
             for (account in accountsFor(candidate).filter { it.service !in refused }) {
                 val fetcher = Fetchers.make(account) ?: continue
-                val job = DebridFetch(fetcher, candidate, episode = target.episode?.number, instantOnly = instantOnly || candidate.isCached)
+                val hidden = fetching?.hidden == true
+                val job = DebridFetch(fetcher, candidate, episode = target.episode?.number,
+                    stallAfter = if (hidden) UNWATCHED_STALL else Duration.ofMinutes(3), instantOnly = instantOnly || candidate.isCached)
+                currentCoroutineContext().ensureActive()
+                lastJob = job
                 currentFetch = job
-                fetching = Fetching(target, candidate, DebridFetch.State.Adding, account.service, hidden = fetching?.hidden == true, notice = notice)
+                fetching = Fetching(target, candidate, DebridFetch.State.Adding, account.service, hidden = hidden, notice = notice)
+                candidate.infoHash?.let { FetchOrigins.note(it, target, candidate) }
                 try {
-                    val url = job.run { state -> fetching = fetching?.copy(source = candidate, state = state, service = account.service) ?: Fetching(target, candidate, state, account.service) }
+                    // Only this fetch's own steps reach the screen: one that was replaced keeps quiet.
+                    val url = job.run { state ->
+                        if (currentFetch === job) fetching = fetching?.copy(source = candidate, state = state, service = account.service)
+                    }
+                    if (currentFetch !== job) throw CancellationException("The fetch was replaced.")
                     val hidden = fetching?.hidden == true
                     fetching = null
                     currentFetch = null
@@ -530,7 +560,7 @@ class PlaybackCenter(val memory: SourceMemory, val downloads: DownloadStore) : O
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    if (HTTP.isOffline(e)) { fetching = null; throw e }
+                    if (HTTP.isOffline(e)) { clearOwn(); throw e }
                     lastError = e
                     AppLog.record("Fetch ${candidate.releaseGroup ?: candidate.addon} on ${account.service.title}", e)
                     if (isRefusal(e)) {
@@ -554,13 +584,39 @@ class PlaybackCenter(val memory: SourceMemory, val downloads: DownloadStore) : O
                 }
             }
         }
-        fetching = null
-        currentFetch = null
+        clearOwn()
         throw lastError ?: NoSourcesException(any = true)
     }
 
-    /** "Play when ready": the waiting screen goes, the fetch carries on. */
-    fun hideFetch() { fetching = fetching?.copy(hidden = true) }
+    /**
+     * "Play when ready": the waiting screen goes, the fetch carries on, and a slow release gets as
+     * long as one sent to the queue before it counts as stalled.
+     */
+    fun hideFetch() {
+        fetching = fetching?.copy(hidden = true)
+        currentFetch?.allowLonger(UNWATCHED_STALL)
+    }
+
+    /** Brings the waiting screen back for the fetch that's still going (from Downloads). */
+    fun showFetch() {
+        if (fetching == null || session != null) return
+        fetching = fetching?.copy(hidden = false)
+    }
+
+    /**
+     * Something else is about to play, which ends the current fetch. One you stepped away from
+     * (Play When Ready) isn't lost: its torrent stays and the debrid queue carries on watching it.
+     * One still on screen is stopped as Cancel would. Either way the next play starts clean, with
+     * its own waiting screen.
+     */
+    private fun releaseFetch() {
+        val current = fetching ?: return
+        val job = currentFetch
+        fetching = null
+        currentFetch = null
+        if (current.hidden) onFetchHandOff?.invoke(current.target, current.source, current.service)
+        else if (job != null) scope.launch { job.forget() }
+    }
 
     /** Stops the fetch and removes the release, if Reel added it. */
     fun cancelFetch() {
@@ -677,6 +733,7 @@ class PlaybackCenter(val memory: SourceMemory, val downloads: DownloadStore) : O
         setNotice("That source didn't open. Trying the next one…")
         val startAt = position?.takeIf { it > 5 } ?: failed.startAt
         val account = settings.accountFingerprint
+        releaseFetch()
         work?.cancel()
         setPreparing(failed.target)
         closePlayer {
@@ -719,6 +776,7 @@ class PlaybackCenter(val memory: SourceMemory, val downloads: DownloadStore) : O
     }
 
     fun cancel() {
+        releaseFetch()
         work?.cancel()
         work = null
         preparing = null

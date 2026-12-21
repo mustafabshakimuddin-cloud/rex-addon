@@ -13,6 +13,10 @@ import kotlinx.serialization.json.JsonObject
 import java.io.IOException
 import kotlin.math.pow
 
+/** Which episode a release is wanted for: its season, when known, and its number. */
+@Serializable
+data class WantedEpisode(val season: Int? = null, val episode: Int)
+
 /**
  * One release from a Stremio addon (Torrentio, Comet, MediaFusion…), with the facts its free-text
  * fields carry pulled apart.
@@ -44,6 +48,11 @@ data class StreamSource(
      * adds it to find out, and takes it back off when it isn't ready at once.
      */
     val unchecked: Boolean = false,
+    /**
+     * The episode wanted from this release, set on the sources found for an episode. In a pack that
+     * names no file it picks the file, and keeps two episodes of one pack two separate items.
+     */
+    val wantedEpisode: WantedEpisode? = null,
 ) {
     val isCached: Boolean get() = cached
     val isPlayable: Boolean get() = url != null
@@ -53,7 +62,19 @@ data class StreamSource(
 
     /** Identifies the same file across addons and sessions: the torrent and the file in it. */
     val fileKey: String
-        get() = infoHash?.let { "${it.lowercase()}:${fileIndex?.toString() ?: file ?: ""}" } ?: url ?: id
+        get() = infoHash?.let { hash ->
+            val inside = fileIndex?.toString() ?: file ?: wantedEpisode?.let { "s${it.season ?: 0}e${it.episode}" } ?: ""
+            "${hash.lowercase()}:$inside"
+        } ?: url ?: id
+
+    /** A torrent of many episodes or seasons: marked a batch by its extension, or named like one. */
+    val isPack: Boolean get() = "Batch" in tags || AnimeRelease.isBatch(release)
+    /** The size given is the whole pack's: nothing names the episode's file. */
+    val sizeIsWholePack: Boolean get() = isPack && file == null && fileIndex == null
+
+    /** This release, as found for an episode (nothing changes for a film). */
+    fun forEpisode(episode: Episode?): StreamSource =
+        if (episode == null) this else copy(wantedEpisode = WantedEpisode(episode.season, episode.number))
 
     /** The scene group that made the release ("FLUX" in "Movie.2024.2160p.WEB-DL.DV-FLUX.mkv"). */
     val releaseGroup: String?

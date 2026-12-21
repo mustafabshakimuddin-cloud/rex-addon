@@ -16,6 +16,7 @@ class AppStores {
     val kitsu = TrackerStore(KitsuAccount)
     val mal = TrackerStore(MALAccount)
     val debridQueue = DebridQueue()
+    val debridTransfers = DebridTransfers()
     val releaseFeeds = ReleaseFeeds()
     /** The anime list services, in the order their shelves win in Anime Mode: AniList, MyAnimeList, Kitsu. */
     val trackers get() = listOf(anilist, mal, kitsu)
@@ -41,6 +42,9 @@ class AppStores {
             alerts.post("Ready to play", "%s is ready on %s now. Press Play.".format(target.displayTitle, service.title), AppAlert.Level.SUCCESS)
         }
         playback.fetchAccounts = { settings.fetchAccounts }
+        debridTransfers.accounts = { settings.fetchAccounts }
+        // A Play When Ready fetch that gives way to something else keeps going in the queue.
+        playback.onFetchHandOff = { target, source, service -> debridQueue.adopt(target, source, service, settings.fetchAccounts) }
         // Releases sent to a debrid account from the source list: the same alert when each is ready.
         debridQueue.onReady = { item ->
             alerts.post("Ready to play", "%s is ready on %s now. Press Play.".format(item.target.displayTitle, item.service?.title ?: "your debrid service"), AppAlert.Level.SUCCESS)

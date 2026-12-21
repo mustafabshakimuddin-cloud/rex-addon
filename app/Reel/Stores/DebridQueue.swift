@@ -60,13 +60,23 @@ final class DebridQueue {
         accounts.first { source.cachedOn.contains($0.service) } ?? accounts.first
     }
 
-    /// Adds a release; the same file twice is one item.
-    func add(_ target: PlaybackTarget, source: StreamSource) {
+    /// Adds a release; the same file twice is one item. Two episodes of one pack are two files.
+    /// With `service`, it goes to that account: the one already fetching it.
+    func add(_ target: PlaybackTarget, source: StreamSource, service: DebridService? = nil) {
         guard !items.contains(where: { $0.source.fileKey == source.fileKey && $0.status != .failed }) else { return }
         items.removeAll { $0.source.fileKey == source.fileKey }
-        items.insert(Item(id: "\(source.fileKey)@\(Int(Date().timeIntervalSince1970 * 1000))", target: target, source: source), at: 0)
+        var item = Item(id: "\(source.fileKey)@\(Int(Date().timeIntervalSince1970 * 1000))", target: target, source: source)
+        item.service = service
+        items.insert(item, at: 0)
         save()
         pump()
+    }
+
+    /// A release the waiting screen was fetching (Play When Ready) when something else started
+    /// playing: the queue carries on watching it on the same account, and says when it's ready.
+    func adopt(_ target: PlaybackTarget, source: StreamSource, service: DebridService, accounts: [DebridLink]) {
+        if self.accounts.isEmpty { resume(accounts: accounts) }
+        add(target, source: source, service: service)
     }
 
     /// Stops an item, and removes the torrent if Reel added it and it isn't finished.
@@ -108,6 +118,7 @@ final class DebridQueue {
             return
         }
         update(item.id) { $0.status = .fetching; $0.error = nil; $0.service = account.service }
+        if let hash = item.source.infoHash { FetchOrigins.note(hash, target: item.target, source: item.source) }
         // Nobody is waiting at a screen: a slow release gets half an hour before it counts as stalled.
         let fetch = DebridFetch(fetcher: api, source: item.source, episode: item.target.episode?.number,
                                 stallAfter: 30 * 60, interval: 10, sleep: sleep)

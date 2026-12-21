@@ -8,6 +8,7 @@ struct DownloadsView: View {
     @Environment(PlaybackCenter.self) private var playback
     @Environment(AppSettings.self) private var settings
     @Environment(DebridQueue.self) private var debridQueue
+    @Environment(DebridTransfers.self) private var transfers
     @State private var filter: Filter = .all
     @State private var confirmCleanup = false
 
@@ -31,8 +32,9 @@ struct DownloadsView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                // Releases sent to a debrid service from the source list.
-                if !debridQueue.items.isEmpty {
+                // What the debrid accounts are downloading, live from each service, and the releases
+                // sent to them from the source list that the service doesn't list yet.
+                if showsDebrid {
                     HStack {
                         Text("On Your Debrid Service").font(.title3.bold())
                         Spacer()
@@ -40,15 +42,31 @@ struct DownloadsView: View {
                             Button("Clear Finished") { debridQueue.clearFinished() }.font(.subheadline)
                         }
                     }
+                    ForEach(transfers.problems.sorted { $0.key.name < $1.key.name }, id: \.key) { entry in
+                        Label(String(format: "Couldn't read %@: %@".localized, entry.key.name, entry.value), systemImage: "exclamationmark.triangle.fill")
+                            .font(.caption).foregroundStyle(Theme.warning)
+                    }
                     LazyVStack(spacing: 10) {
-                        ForEach(debridQueue.items) { item in DebridQueueRow(item: item) }
+                        ForEach(liveTransfers) { transfer in DebridTransferRow(transfer: transfer) }
+                        ForEach(queueOnly) { item in DebridQueueRow(item: item) }
+                    }
+                    if liveTransfers.isEmpty && queueOnly.isEmpty {
+                        Text(transfers.loaded ? LocalizedStringKey("Nothing is downloading on your debrid service.") : LocalizedStringKey("Looking at your debrid service…"))
+                            .font(.subheadline).foregroundStyle(Theme.secondaryText)
+                            .frame(maxWidth: .infinity).padding(.vertical, 18)
                     }
                 }
                 if downloads.items.isEmpty {
-                    StateMessage(title: "No downloads",
-                                 message: "Use the download button on a film, or long-press an episode, to save it for watching offline.",
-                                 systemImage: "arrow.down.circle")
-                        .padding(.top, 60)
+                    if showsDebrid {
+                        Text("Nothing saved for offline yet.")
+                            .font(.subheadline).foregroundStyle(Theme.secondaryText)
+                            .frame(maxWidth: .infinity).padding(.top, 24)
+                    } else {
+                        StateMessage(title: "No downloads",
+                                     message: "Use the download button on a film, or long-press an episode, to save it for watching offline.",
+                                     systemImage: "arrow.down.circle")
+                            .padding(.top, 60)
+                    }
                 } else {
                     DownloadsSummary()
                     Picker("Show", selection: $filter.animation(.snappy)) {
@@ -72,6 +90,8 @@ struct DownloadsView: View {
             .readableWidth(860)
         }
         .background(Theme.Backdrop())
+        .onAppear { transfers.watch() }
+        .onDisappear { transfers.unwatch() }
         .navigationTitle("Downloads")
         .barActions {
             if !downloads.items.isEmpty {
@@ -94,6 +114,21 @@ struct DownloadsView: View {
             Button("Delete", role: .destructive) { watched.forEach(downloads.delete) }
         } message: {
             Text("They can be downloaded again later.")
+        }
+    }
+
+    /// The debrid part shows once an account can be read, or when releases were sent to one.
+    private var showsDebrid: Bool { !transfers.readable.isEmpty || !debridQueue.items.isEmpty }
+
+    private var liveTransfers: [DebridTransfer] { transfers.visible }
+
+    /// Queued releases the service doesn't list (yet): waiting their turn, failed, or on an account
+    /// that can't be read. The rest show as the service's own entry.
+    private var queueOnly: [DebridQueue.Item] {
+        let listed = Set(transfers.transfers.map(\.hash))
+        return debridQueue.items.filter { item in
+            guard let hash = item.source.infoHash?.lowercased(), item.status == .fetching || item.status == .ready else { return true }
+            return !listed.contains(hash)
         }
     }
 
@@ -308,6 +343,133 @@ private struct DebridQueueRow: View {
                 Button { queue.retry(item.id) } label: { Label("Try Again", systemImage: "arrow.clockwise") }
             }
             Button(role: .destructive) { queue.remove(item.id) } label: { Label("Remove", systemImage: "trash") }
+        }
+    }
+}
+
+
+/// One torrent on a debrid account, live from the service: what it's for, when Reel fetched it,
+/// how far along it is, and Play once it's ready. Tapping one still on its way opens the waiting
+/// screen again.
+private struct DebridTransferRow: View {
+    let transfer: DebridTransfer
+    @Environment(PlaybackCenter.self) private var playback
+    @Environment(AppSettings.self) private var settings
+    @Environment(Library.self) private var library
+    @Environment(DebridTransfers.self) private var transfers
+    @Environment(DebridQueue.self) private var queue
+    @State private var confirmRemove = false
+
+    private var origin: FetchOrigins.Origin? { FetchOrigins.origin(for: transfer.hash) }
+    private var isTheFetchUnderWay: Bool {
+        guard let fetching = playback.fetching, !transfer.hash.isEmpty else { return false }
+        return fetching.source.infoHash?.lowercased() == transfer.hash
+    }
+    private var canOpen: Bool {
+        if isTheFetchUnderWay { return true }
+        guard origin != nil else { return false }
+        if case .failed = transfer.state { return false }
+        return true
+    }
+
+    var body: some View {
+        Button(action: open) {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(origin?.target.displayTitle ?? transfer.name).font(.subheadline.weight(.semibold)).lineLimit(2)
+                    if origin != nil {
+                        Text(transfer.name).font(.caption).foregroundStyle(Theme.secondaryText).lineLimit(1)
+                    }
+                    status
+                    Text(footer).font(.caption2).foregroundStyle(Theme.secondaryText)
+                }
+                Spacer(minLength: 0)
+                if canOpen {
+                    Image(systemName: transfer.isReady ? "play.fill" : "chevron.right").foregroundStyle(Theme.accent)
+                }
+            }
+            .padding(12)
+            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .contentShape(Rectangle())
+        }
+        .cardButton()
+        .contextMenu {
+            if canOpen {
+                Button(action: open) {
+                    Label(transfer.isReady ? LocalizedStringKey("Play") : LocalizedStringKey("Show Progress"),
+                          systemImage: transfer.isReady ? "play.fill" : "gauge.with.needle")
+                }
+            }
+            Button(role: .destructive) { confirmRemove = true } label: {
+                Label(String(format: "Remove from %@".localized, transfer.service.name), systemImage: "trash")
+            }
+        }
+        .confirmationDialog(String(format: "Remove this from %@?".localized, transfer.service.name), isPresented: $confirmRemove, titleVisibility: .visible) {
+            Button("Remove", role: .destructive) { remove() }
+        } message: {
+            Text(transfer.name)
+        }
+    }
+
+    @ViewBuilder private var status: some View {
+        switch transfer.state {
+        case .downloading:
+            ProgressView(value: min(transfer.percent, 100), total: 100).tint(Theme.accent)
+            Text(Self.detail(transfer)).font(.caption).foregroundStyle(Theme.secondaryText).monospacedDigit()
+        case let .queued(step):
+            Text(Self.waiting(step, percent: transfer.percent)).font(.caption).foregroundStyle(Theme.secondaryText)
+        case .ready:
+            Text(origin == nil ? LocalizedStringKey("Ready on the service") : LocalizedStringKey("Ready to play")).font(.caption).foregroundStyle(Theme.cached)
+        case let .failed(message):
+            Text(message).font(.caption).foregroundStyle(Theme.warning).lineLimit(2)
+        }
+    }
+
+    private var footer: String {
+        var parts = [transfer.service.name]
+        if transfer.bytes > 0 { parts.append(ByteCountFormatter.string(fromByteCount: transfer.bytes, countStyle: .file)) }
+        return parts.joined(separator: " · ")
+    }
+
+    /// "42% · 3.1 MB/s · 12 sharing"
+    static func detail(_ transfer: DebridTransfer) -> String {
+        var parts = [String(format: "%d%%", Int(transfer.percent))]
+        if let speed = transfer.speed, speed > 0 { parts.append(ByteCountFormatter.string(fromByteCount: speed, countStyle: .file) + "/s") }
+        if let seeders = transfer.seeders { parts.append(String(format: "%lld sharing".localized, seeders)) }
+        return parts.joined(separator: " · ")
+    }
+
+    static func waiting(_ step: String, percent: Double) -> String {
+        let text: String
+        switch step.lowercased() {
+        case "queued", "waiting": text = "Queued".localized
+        case "magnet_conversion", "metadl": text = "Reading the torrent".localized
+        case "waiting_files_selection": text = "Choosing the file".localized
+        case "compressing", "uploading", "finishing", "moving": text = "Finishing up".localized
+        case "paused": text = "Paused".localized
+        default: text = "Getting ready".localized
+        }
+        return percent > 0 && percent < 100 ? "\(text) · \(Int(percent))%" : text
+    }
+
+    private func open() {
+        guard canOpen else { return }
+        if isTheFetchUnderWay {
+            playback.showFetch()
+        } else if let origin {
+            playback.play(origin.target, settings: settings, library: library, source: origin.source)
+        }
+    }
+
+    private func remove() {
+        Task {
+            do {
+                try await transfers.remove(transfer)
+                // A queued release for the same torrent goes too, or it would only fail later.
+                for item in queue.items where item.source.infoHash?.lowercased() == transfer.hash { queue.remove(item.id) }
+            } catch {
+                playback.errorMessage = error.localizedDescription
+            }
         }
     }
 }

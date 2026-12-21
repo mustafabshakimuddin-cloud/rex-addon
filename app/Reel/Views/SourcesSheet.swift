@@ -85,7 +85,7 @@ struct SourcesSheet: View {
     }
 
     /// Tags that can narrow the list, when at least one source carries them.
-    private static let filterTags = ["Instant", "DV", "HDR", "Atmos", "Remux", "HEVC", "AV1"]
+    private static let filterTags = ["Instant", "Pack", "DV", "HDR", "Atmos", "Remux", "HEVC", "AV1"]
 
     private var qualities: [String] {
         let present = Set(model.sources.map(\.quality))
@@ -109,6 +109,7 @@ struct SourcesSheet: View {
         switch tag {
         case "Instant": return source.isCached
         case "HDR": return source.hasHDR
+        case "Pack": return source.isPack
         default: return source.tags.contains(tag)
         }
     }
@@ -454,7 +455,9 @@ struct SourceRow: View {
             }
             verificationLine
             HStack(spacing: 14) {
-                if let size = source.size { Label(size, systemImage: "internaldrive") }
+                if let size = source.size {
+                    Label(source.sizeIsWholePack ? String(format: "%@ whole pack".localized, size) : size, systemImage: "internaldrive")
+                }
                 if let seeders = source.seeders { Label("\(seeders)", systemImage: "person.2.fill") }
                 Label(source.addon, systemImage: "puzzlepiece.extension")
                 if let provider = source.provider { Label(provider, systemImage: "globe") }
@@ -476,7 +479,9 @@ struct SourceRow: View {
 
     /// Once the file has been checked, its real format replaces the release name's claims.
     private var shownTags: [String] {
-        let claimed = Array(source.tags.prefix(4))
+        // A pack says so first, whatever its source called it ("Batch" from the extensions).
+        let named = source.tags.filter { $0 != "Batch" }
+        let claimed = Array(((source.isPack ? ["Pack"] : []) + named).prefix(4))
         guard verification != nil else { return claimed }
         return claimed.filter { !["DV", "HDR", "HDR10", "HDR10+", "HLG", "Atmos"].contains($0) }
     }

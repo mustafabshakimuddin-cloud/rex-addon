@@ -46,6 +46,7 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -60,6 +61,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import community.reel.core.DebridCloud
+import community.reel.core.DebridTransfer
+import community.reel.core.FetchOrigins
 import community.reel.core.DownloadItem
 import community.reel.core.PlaybackErrors
 import community.reel.core.formatBytes
@@ -108,9 +111,27 @@ fun DownloadsScreen() {
         }
     }) {
         val queue = stores.debridQueue.observe()
+        val transfers = stores.debridTransfers.observe()
+        // The service's own progress, refreshed every few seconds while this screen is open.
+        DisposableEffect(Unit) {
+            transfers.watch()
+            onDispose { transfers.unwatch() }
+        }
+        // The debrid part shows once an account can be read, or when releases were sent to one.
+        val showsDebrid = transfers.readable.isNotEmpty() || queue.items.isNotEmpty()
+        val live = transfers.visible
+        // Queued releases the service doesn't list (yet): waiting their turn, failed, or on an
+        // account that can't be read. The rest show as the service's own entry.
+        val listed = transfers.transfers.map { it.hash }.toSet()
+        val queueOnly = queue.items.filter { item ->
+            val hash = item.source.infoHash?.lowercase()
+            val onService = item.status == community.reel.core.DebridQueue.Status.FETCHING || item.status == community.reel.core.DebridQueue.Status.READY
+            hash == null || !onService || hash !in listed
+        }
         LazyColumn(contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.widthIn(max = 860.dp)) {
-            // Releases sent to a debrid service from the source list.
-            if (queue.items.isNotEmpty()) {
+            // What the debrid accounts are downloading, live from each service, and the releases
+            // sent to them from the source list that the service doesn't list yet.
+            if (showsDebrid) {
                 item {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("On Your Debrid Service".tr(), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
@@ -119,10 +140,22 @@ fun DownloadsScreen() {
                         }
                     }
                 }
-                items(queue.items, key = { "rd-" + it.id }) { item -> DebridQueueRow(item) }
+                items(transfers.problems.entries.sortedBy { it.key.title }, key = { "problem-" + it.key.raw }) { entry ->
+                    Text("Couldn't read %s: %s".tr(entry.key.title, entry.value), style = MaterialTheme.typography.bodySmall, color = Theme.warning)
+                }
+                items(live, key = { "live-" + it.id }) { transfer -> DebridTransferRow(transfer) }
+                items(queueOnly, key = { "rd-" + it.id }) { item -> DebridQueueRow(item) }
+                if (live.isEmpty() && queueOnly.isEmpty()) item {
+                    Text((if (transfers.loaded) "Nothing is downloading on your debrid service." else "Looking at your debrid service…").tr(),
+                        color = Theme.secondaryText, modifier = Modifier.fillMaxWidth().padding(vertical = 18.dp))
+                }
             }
             if (downloads.items.isEmpty()) {
-                item { StateMessage("No downloads", "Use the download button on a film, or long-press an episode, to save it for watching offline.", icon = Icons.Rounded.Download) }
+                if (showsDebrid) item {
+                    Text("Nothing saved for offline yet.".tr(), color = Theme.secondaryText, modifier = Modifier.fillMaxWidth().padding(top = 24.dp))
+                } else item {
+                    StateMessage("No downloads", "Use the download button on a film, or long-press an episode, to save it for watching offline.", icon = Icons.Rounded.Download)
+                }
                 return@LazyColumn
             }
             item { DownloadsSummary() }
@@ -372,4 +405,93 @@ private fun DebridQueueRow(item: community.reel.core.DebridQueue.Item) {
             MenuItem("Remove", Icons.Rounded.Delete, destructive = true) { menu = false; queue.remove(item.id) }
         }
     }
+}
+
+
+/**
+ * One torrent on a debrid account, live from the service: what it's for, when Reel fetched it, how
+ * far along it is, and Play once it's ready. Tapping one still on its way opens the waiting screen again.
+ */
+@Composable
+private fun DebridTransferRow(transfer: DebridTransfer) {
+    val stores = Env.stores
+    val playback = stores.playback.observe()
+    val scope = rememberCoroutineScope()
+    var menu by remember { mutableStateOf(false) }
+    var confirmRemove by remember { mutableStateOf(false) }
+    val origin = remember(transfer.hash) { FetchOrigins.origin(transfer.hash) }
+    val underWay = transfer.hash.isNotEmpty() && playback.fetching?.source?.infoHash?.lowercase() == transfer.hash
+    val canOpen = underWay || (origin != null && transfer.state !is DebridTransfer.State.Failed)
+    fun open() {
+        if (underWay) playback.showFetch()
+        else if (origin != null) playback.play(origin.target, stores.settings, stores.library, source = origin.source)
+    }
+    Box {
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Theme.surface)
+            .focusCard(RoundedCornerShape(16.dp), { if (canOpen) open() else menu = true }, { menu = true }).padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(origin?.target?.displayTitle ?: transfer.name, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                if (origin != null) Text(transfer.name, style = MaterialTheme.typography.bodySmall, color = Theme.secondaryText, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                when (val state = transfer.state) {
+                    DebridTransfer.State.Downloading -> {
+                        ProgressBar(minOf(transfer.percent, 100.0) / 100, Modifier.fillMaxWidth())
+                        Text(transferDetail(transfer), style = MaterialTheme.typography.bodySmall, color = Theme.secondaryText)
+                    }
+                    is DebridTransfer.State.Queued -> Text(transferWaiting(state.step, transfer.percent), style = MaterialTheme.typography.bodySmall, color = Theme.secondaryText)
+                    DebridTransfer.State.Ready -> Text((if (origin == null) "Ready on the service" else "Ready to play").tr(), style = MaterialTheme.typography.bodySmall, color = Theme.cached)
+                    is DebridTransfer.State.Failed -> Text(state.message, style = MaterialTheme.typography.bodySmall, color = Theme.warning, maxLines = 2)
+                }
+                Text(listOfNotNull(transfer.service.title, transfer.bytes.takeIf { it > 0 }?.let(::formatBytes)).joinToString(" · "),
+                    fontSize = 11.sp, color = Theme.secondaryText)
+            }
+            if (canOpen) Icon(if (transfer.isReady) Icons.Rounded.PlayArrow else Icons.Rounded.HourglassTop, null, tint = Theme.accent)
+        }
+        DropdownMenu(menu, { menu = false }) {
+            if (canOpen) MenuItem(if (transfer.isReady) "Play" else "Show Progress", if (transfer.isReady) Icons.Rounded.PlayArrow else Icons.Rounded.HourglassTop) {
+                menu = false; open()
+            }
+            MenuItem("Remove from %s".tr(transfer.service.title), Icons.Rounded.Delete, destructive = true) { menu = false; confirmRemove = true }
+        }
+    }
+    if (confirmRemove) AlertDialog(onDismissRequest = { confirmRemove = false },
+        title = { Text("Remove this from %s?".tr(transfer.service.title)) },
+        text = { Text(transfer.name) },
+        confirmButton = {
+            TextButton({
+                confirmRemove = false
+                scope.launch {
+                    try {
+                        stores.debridTransfers.remove(transfer)
+                        // A queued release for the same torrent goes too, or it would only fail later.
+                        stores.debridQueue.items.filter { it.source.infoHash?.lowercase() == transfer.hash }.forEach { stores.debridQueue.remove(it.id) }
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        playback.errorMessage = PlaybackErrors.describe(e)
+                    }
+                }
+            }) { Text("Remove".tr(), color = Theme.problem) }
+        },
+        dismissButton = { TextButton({ confirmRemove = false }) { Text("Cancel".tr()) } })
+}
+
+/** "42% · 3.1 MB/s · 12 sharing" */
+private fun transferDetail(transfer: DebridTransfer): String {
+    val parts = mutableListOf("%d%%".format(transfer.percent.toInt()))
+    transfer.speed?.takeIf { it > 0 }?.let { parts += formatBytes(it) + "/s" }
+    transfer.seeders?.let { parts += "%d sharing".tr(it) }
+    return parts.joinToString(" · ")
+}
+
+private fun transferWaiting(step: String, percent: Double): String {
+    val text = when (step.lowercase()) {
+        "queued", "waiting" -> "Queued"
+        "magnet_conversion", "metadl" -> "Reading the torrent"
+        "waiting_files_selection" -> "Choosing the file"
+        "compressing", "uploading", "finishing", "moving" -> "Finishing up"
+        "paused" -> "Paused"
+        else -> "Getting ready"
+    }.tr()
+    return if (percent > 0 && percent < 100) "$text · ${percent.toInt()}%" else text
 }

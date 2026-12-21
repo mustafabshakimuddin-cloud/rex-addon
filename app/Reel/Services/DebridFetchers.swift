@@ -166,6 +166,16 @@ struct TorBoxFetcher: TorrentFetcher {
         return .ready(link)
     }
 
+    func transfers() async throws -> [DebridTransfer] {
+        let list = try await json(Fetchers.request("\(Self.base)/torrents/mylist?bypass_cache=true", bearer: key))
+        return Fetchers.objects(list["data"]).compactMap { item in
+            guard let id = JSONValue.string(item["id"]) else { return nil }
+            return DebridTransfer(service: .torbox, torrentID: id, hash: (item["hash"] as? String) ?? "", name: (item["name"] as? String) ?? id,
+                                  bytes: Int64(Fetchers.double(item["size"]) ?? 0), added: (item["created_at"] as? String).flatMap(DateParsing.parse),
+                                  step: Self.step(item))
+        }
+    }
+
     func delete(_ id: String) async throws {
         var request = try Fetchers.request("\(Self.base)/torrents/controltorrent", method: "POST", bearer: key)
         let torrent: Any = Int(id) ?? id
@@ -204,14 +214,18 @@ struct AllDebridFetcher: TorrentFetcher {
     }
 
     /// The video files of a magnet's tree: `{n, s, l}` for a file, `{n, e: [...]}` for a folder.
+    /// Files are counted in the tree's order, those without a link too, so a file keeps the number
+    /// the addons give it (`fileIdx`) even when one before it can't be streamed.
     static func files(_ json: [String: Any]) -> [DebridFile] {
         var found: [DebridFile] = []
+        var counted = 0
         func walk(_ nodes: [[String: Any]], _ folder: String) {
             for node in nodes {
                 guard let name = node["n"] as? String else { continue }
                 if node["e"] != nil { walk(Fetchers.objects(node["e"]), "\(folder)/\(name)"); continue }
+                counted += 1
                 guard let link = node["l"] as? String else { continue }
-                found.append(DebridFile(id: found.count + 1, path: "\(folder)/\(name)", bytes: Int64(Fetchers.double(node["s"]) ?? 0), selected: true, handle: link))
+                found.append(DebridFile(id: counted, path: "\(folder)/\(name)", bytes: Int64(Fetchers.double(node["s"]) ?? 0), selected: true, handle: link))
             }
         }
         for magnet in Fetchers.objects((json["data"] as? [String: Any])?["magnets"]) { walk(Fetchers.objects(magnet["files"]), "") }
@@ -264,6 +278,16 @@ struct AllDebridFetcher: TorrentFetcher {
         return .ready(link)
     }
 
+    func transfers() async throws -> [DebridTransfer] {
+        let list = try await json(Fetchers.request(url("/v4.1/magnet/status"), form: ""))
+        return Self.magnets(list).compactMap { magnet in
+            guard let id = JSONValue.string(magnet["id"]) else { return nil }
+            return DebridTransfer(service: .alldebrid, torrentID: id, hash: (magnet["hash"] as? String) ?? "", name: (magnet["filename"] as? String) ?? id,
+                                  bytes: Int64(Fetchers.double(magnet["size"]) ?? 0),
+                                  added: Fetchers.double(magnet["uploadDate"]).map { Date(timeIntervalSince1970: $0) }, step: Self.step(magnet))
+        }
+    }
+
     func delete(_ id: String) async throws {
         _ = try await json(Fetchers.request(url("/v4/magnet/delete"), form: "id=" + Fetchers.formValue(id)))
     }
@@ -303,14 +327,14 @@ struct PremiumizeFetcher: TorrentFetcher {
     private func directFiles(_ hash: String) async throws -> [DebridFile] {
         Self.files(try await json(Fetchers.request(url("/transfer/directdl"), form: "src=" + Fetchers.formValue(Fetchers.magnet(hash)))))
     }
-    private func transfers() async throws -> [[String: Any]] {
+    private func rawTransfers() async throws -> [[String: Any]] {
         Fetchers.objects(try await json(Fetchers.request(url("/transfer/list")))["transfers"])
     }
 
     func existing(_ hash: String, source: StreamSource, episode: Int?) async -> String? {
         // Already cached: its files come straight away, and nothing is added to the account.
         if let files = try? await directFiles(hash), !files.isEmpty { return Self.direct + hash }
-        guard let list = try? await transfers() else { return nil }
+        guard let list = try? await rawTransfers() else { return nil }
         let match = list.first {
             guard ($0["src"] as? String)?.lowercased().contains(hash) == true else { return false }
             if case .failed = Self.step($0) { return false }
@@ -330,7 +354,7 @@ struct PremiumizeFetcher: TorrentFetcher {
         if id.hasPrefix(Self.direct) {
             hash = String(id.dropFirst(Self.direct.count))
         } else {
-            guard let transfer = try await transfers().first(where: { JSONValue.string($0["id"]) == id }) else { return .failed("Premiumize lost the release.") }
+            guard let transfer = try await rawTransfers().first(where: { JSONValue.string($0["id"]) == id }) else { return .failed("Premiumize lost the release.") }
             let step = Self.step(transfer)
             guard step == .waiting("downloaded", progress: 100) else { return step }
             guard let infoHash = source.infoHash else { return .failed("Premiumize lost the release.") }
@@ -339,6 +363,22 @@ struct PremiumizeFetcher: TorrentFetcher {
         guard let file = DebridFetch.pickFile(try await directFiles(hash), source: source, episode: episode) else { return .waiting("finishing", progress: 100) }
         guard let link = file.handle.flatMap(URL.init(string:)) else { return .failed("Premiumize finished but gave no link for the file.") }
         return .ready(link)
+    }
+
+    /// Premiumize lists transfers without a date or a speed: their progress and state only.
+    func transfers() async throws -> [DebridTransfer] {
+        try await rawTransfers().compactMap { transfer in
+            guard let id = JSONValue.string(transfer["id"]) else { return nil }
+            let source = (transfer["src"] as? String) ?? ""
+            return DebridTransfer(service: .premiumize, torrentID: id, hash: Self.hash(in: source) ?? "", name: (transfer["name"] as? String) ?? id,
+                                  step: Self.step(transfer))
+        }
+    }
+
+    /// The torrent's hash in a magnet link.
+    static func hash(in magnet: String) -> String? {
+        guard let range = magnet.range(of: #"btih:([0-9A-Za-z]{32,40})"#, options: .regularExpression) else { return nil }
+        return String(magnet[range].dropFirst(5)).lowercased()
     }
 
     func delete(_ id: String) async throws {

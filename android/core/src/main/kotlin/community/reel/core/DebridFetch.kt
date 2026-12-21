@@ -31,6 +31,10 @@ data class DebridTorrent(
     val seeders: Int? = null,
     val files: List<DebridFile> = emptyList(),
     val links: List<String> = emptyList(),
+    /** The torrent's name, size and when it was added, as the account lists it. */
+    val name: String = "",
+    val bytes: Long = 0,
+    val added: Instant? = null,
 )
 
 /** A file in a torrent. [id] counts from 1 in the torrent's order; [handle] is what the service needs for its link. */
@@ -71,6 +75,9 @@ class RealDebridTorrents(private val key: String) : DebridTorrents {
                     DebridFile(fileID, file["path"].string() ?: "", file["bytes"].long() ?: 0, file["selected"].int() == 1 || file["selected"].bool() == true)
                 },
                 links = json["links"].strings(),
+                name = json["filename"].string() ?: json["original_filename"].string() ?: "",
+                bytes = json["bytes"].long() ?: 0,
+                added = json["added"].string()?.let(DateParsing::parse),
             )
         }
     }
@@ -123,6 +130,8 @@ object AddedTorrents {
     fun add(id: String) = Platform.defaults.putStrings(KEY, (all() + id).toList().takeLast(200))
     fun remove(id: String) = Platform.defaults.putStrings(KEY, (all() - id).toList())
     fun contains(id: String) = id in all()
+    /** How a torrent is remembered: Real-Debrid's ids alone, as before; others by service. */
+    fun mark(id: String, service: DebridService) = if (service == DebridService.REALDEBRID) id else "${service.raw}:$id"
 }
 
 /** One look at a release on its way to playable. */
@@ -131,6 +140,70 @@ sealed interface FetchStep {
     data class Downloading(val percent: Double, val speed: Long?, val seeders: Int?) : FetchStep
     data class Ready(val url: String) : FetchStep
     data class Failed(val message: String) : FetchStep
+}
+
+/**
+ * A torrent in a debrid account as the Downloads screen shows it: how far the service has got with
+ * it, straight from the service.
+ */
+data class DebridTransfer(
+    val service: DebridService,
+    /** The account's own id for it. */
+    val torrentID: String,
+    val hash: String,
+    val name: String,
+    val bytes: Long = 0,
+    val added: Instant? = null,
+    val state: State,
+    /** 0–100. */
+    val percent: Double = 0.0,
+    /** Bytes a second, while downloading. */
+    val speed: Long? = null,
+    val seeders: Int? = null,
+) {
+    sealed interface State {
+        /** Waiting its turn, or a step before or after the download ("queued", "magnet_conversion"…). */
+        data class Queued(val step: String) : State
+        data object Downloading : State
+        data object Ready : State
+        data class Failed(val message: String) : State
+    }
+
+    val id: String get() = "${service.raw}:$torrentID"
+    val isReady: Boolean get() = state == State.Ready
+    val isActive: Boolean get() = state is State.Queued || state == State.Downloading
+
+    companion object {
+        /** A transfer from one look at the torrent the way the fetch reads it. */
+        fun of(service: DebridService, torrentID: String, hash: String, name: String, bytes: Long = 0, added: Instant? = null, step: FetchStep): DebridTransfer {
+            val base = DebridTransfer(service, torrentID, hash.lowercase(), name, bytes, added, State.Queued("queued"))
+            return when (step) {
+                is FetchStep.Waiting -> if (step.status == "downloaded") base.copy(state = State.Ready, percent = maxOf(step.progress, 100.0))
+                    else base.copy(state = State.Queued(step.status), percent = step.progress)
+                is FetchStep.Downloading -> base.copy(state = State.Downloading, percent = step.percent, speed = step.speed, seeders = step.seeders)
+                is FetchStep.Ready -> base.copy(state = State.Ready, percent = 100.0)
+                is FetchStep.Failed -> base.copy(state = State.Failed(step.message))
+            }
+        }
+
+        /**
+         * What the Downloads screen lists: everything still on its way or failed, then what finished
+         * in the last day (or, without a date, what Reel itself fetched). Moving ones first, newest first.
+         */
+        fun visible(transfers: List<DebridTransfer>, now: Instant = Instant.now(), known: Set<String> = emptySet()): List<DebridTransfer> {
+            val recent = Duration.ofHours(24)
+            fun rank(state: State) = when (state) {
+                State.Downloading -> 0
+                is State.Queued -> 1
+                is State.Failed -> 2
+                State.Ready -> 3
+            }
+            return transfers.filter { transfer ->
+                if (!transfer.isReady) true
+                else transfer.added?.let { Duration.between(it, now) <= recent } ?: (transfer.hash in known)
+            }.sortedWith(compareBy<DebridTransfer> { rank(it.state) }.thenByDescending { it.added ?: Instant.EPOCH })
+        }
+    }
 }
 
 /**
@@ -145,6 +218,8 @@ interface TorrentFetcher {
     suspend fun add(hash: String): String
     suspend fun poll(id: String, source: StreamSource, episode: Int?): FetchStep
     suspend fun delete(id: String)
+    /** Every torrent in the account, with the service's own progress: for the Downloads screen. */
+    suspend fun transfers(): List<DebridTransfer> = emptyList()
 }
 
 /** Real-Debrid: torrents wait for a file choice, and links come out in the order of the chosen files. */
@@ -185,6 +260,20 @@ class RealDebridFetcher(private val api: DebridTorrents) : TorrentFetcher {
 
     override suspend fun delete(id: String) = api.delete(id)
 
+    override suspend fun transfers(): List<DebridTransfer> = api.torrents().map { torrent ->
+        DebridTransfer.of(service, torrent.id, torrent.hash, torrent.name, torrent.bytes, torrent.added, step(torrent))
+    }
+
+    companion object {
+        /** One look at a listed torrent, without asking for its link. */
+        fun step(torrent: DebridTorrent): FetchStep = when (torrent.status) {
+            "downloaded" -> FetchStep.Waiting("downloaded", 100.0)
+            "downloading" -> FetchStep.Downloading(torrent.progress, torrent.speed, torrent.seeders)
+            in DebridFetch.failed -> FetchStep.Failed(DebridFetch.failureText(torrent.status))
+            else -> FetchStep.Waiting(torrent.status, torrent.progress)
+        }
+    }
+
     /** The link for the chosen file: Real-Debrid lists links for the selected files, in file order. */
     private fun linkFor(info: DebridTorrent, source: StreamSource, episode: Int?): String? {
         val selected = info.files.filter { it.selected }.sortedBy { it.id }
@@ -205,7 +294,7 @@ class DebridFetch(
     val source: StreamSource,
     /** The episode's number in the release's own numbering, to find its file in a batch. */
     val episode: Int? = null,
-    private val stallAfter: Duration = Duration.ofMinutes(3),
+    stallAfter: Duration = Duration.ofMinutes(3),
     private val interval: Long = 2_500,
     private val clock: () -> Instant = { now() },
     private val sleep: suspend (Long) -> Unit = { delay(it) },
@@ -225,17 +314,35 @@ class DebridFetch(
 
     val service: DebridService get() = fetcher.service
 
-    /** The torrent this fetch uses, once known. */
-    var torrentID: String? = null; private set
+    /**
+     * The torrent, whether it's to be removed, and how long it may go without progress: read by the
+     * run and changed from outside it (Cancel, Play When Ready), so behind a lock.
+     */
+    private val lock = Any()
+    private var knownTorrent: String? = null
+    private var discarded = false
+    private var stallLimit: Duration = stallAfter
 
-    /** How the account's torrent is remembered as Reel's: Real-Debrid's ids alone, as before; others by service. */
-    private fun mark(id: String) = if (fetcher.service == DebridService.REALDEBRID) id else "${fetcher.service.raw}:$id"
+    /** The torrent this fetch uses, once known. */
+    val torrentID: String? get() = synchronized(lock) { knownTorrent }
+    val stallAfter: Duration get() = synchronized(lock) { stallLimit }
+
+    /** How the account's torrent is remembered as Reel's. */
+    private fun mark(id: String) = AddedTorrents.mark(id, fetcher.service)
+
+    /** Gives a slow release longer before it counts as stalled: nobody is waiting at the screen any more. */
+    fun allowLonger(time: Duration) = synchronized(lock) { if (time > stallLimit) stallLimit = time }
 
     suspend fun run(onUpdate: (State) -> Unit = {}): String {
         val hash = source.infoHash?.lowercase() ?: throw DebridError("This release has no torrent to fetch.")
         onUpdate(State.Adding)
         val id = fetcher.existing(hash, source, episode) ?: fetcher.add(hash).also { AddedTorrents.add(mark(it)) }
-        torrentID = id
+        // Cancelled while the torrent was being added: the removal didn't know it yet, so it goes now.
+        val wasDiscarded = synchronized(lock) { knownTorrent = id; discarded }
+        if (wasDiscarded) {
+            forget()
+            throw kotlinx.coroutines.CancellationException("The fetch was cancelled.")
+        }
         try {
             return watch(id, onUpdate)
         } catch (e: Exception) {
@@ -244,9 +351,12 @@ class DebridFetch(
         }
     }
 
-    /** Removes the torrent, if Reel added it; never one the user added by hand. */
+    /**
+     * Removes the torrent, if Reel added it; never one the user added by hand. Called before the
+     * torrent is known (still being added), it is removed as soon as it is.
+     */
     suspend fun forget() {
-        val id = torrentID ?: return
+        val id = synchronized(lock) { discarded = true; knownTorrent } ?: return
         if (!AddedTorrents.contains(mark(id))) return
         runCatching { fetcher.delete(id) }
         AddedTorrents.remove(mark(id))
@@ -307,10 +417,23 @@ class DebridFetch(
             fun name(path: String) = path.substringAfterLast('/')
             source.file?.let { wanted -> videos.firstOrNull { name(it.path).equals(name(wanted), ignoreCase = true) }?.let { return it } }
             source.fileIndex?.let { index -> videos.firstOrNull { it.id == index + 1 }?.let { return it } }
-            if (episode != null) {
-                videos.filter { AnimeRelease.episodeOf(name(it.path)).second == episode }.maxByOrNull { it.bytes }?.let { return it }
+            // The episode asked for, or else the one the release was found for; in a pack of several
+            // seasons, a file of the right season wins over the same number in another.
+            val number = episode ?: source.wantedEpisode?.episode
+            if (number != null) {
+                val numbered = videos.filter { AnimeRelease.episodeOf(it.path).second == number }
+                val season = source.wantedEpisode?.season
+                val sameSeason = if (season == null) emptyList() else numbered.filter { seasonOf(it.path) == season }
+                sameSeason.ifEmpty { numbered }.maxByOrNull { it.bytes }?.let { return it }
             }
             return videos.maxByOrNull { it.bytes }
+        }
+
+        /** A file's season: from its name ("S02E05"), else from its folder ("Season 2/05.mkv"). */
+        fun seasonOf(path: String): Int? {
+            AnimeRelease.episodeOf(path).first?.let { return it }
+            val folder = path.substringBeforeLast('/', "").replace('/', ' ')
+            return if (folder.isBlank()) null else AnimeRelease.episodeOf(folder).first
         }
     }
 }

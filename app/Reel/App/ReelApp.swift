@@ -88,6 +88,7 @@ final class AppStores {
     let trakt = TraktStore()
     let trackers = AnimeTrackers()
     let debridQueue = DebridQueue()
+    let debridTransfers = DebridTransfers()
     let releaseFeeds = ReleaseFeeds()
     var anilist: TrackerStore { trackers.anilist }
     var kitsu: TrackerStore { trackers.kitsu }
@@ -137,6 +138,12 @@ final class AppStores {
         }
         let accountsSettings = settings
         playback.fetchAccounts = { [weak accountsSettings] in accountsSettings?.fetchAccounts ?? [] }
+        debridTransfers.accounts = { [weak accountsSettings] in accountsSettings?.fetchAccounts ?? [] }
+        // A Play When Ready fetch that gives way to something else keeps going in the queue.
+        let queue = debridQueue
+        playback.onFetchHandOff = { [weak accountsSettings] target, source, service in
+            queue.adopt(target, source: source, service: service, accounts: accountsSettings?.fetchAccounts ?? [])
+        }
         // Releases sent to a debrid account from the source list: the same alert when each is ready.
         debridQueue.onReady = { item in
             readyAlerts.post("Ready to play", message: String(format: "%@ is ready on %@ now. Press Play.".localized, item.target.displayTitle,
@@ -340,6 +347,7 @@ struct ReelApp: App {
     @State private var trakt: TraktStore
     @State private var trackers: AnimeTrackers
     @State private var debridQueue: DebridQueue
+    @State private var debridTransfers: DebridTransfers
     @State private var releaseFeeds: ReleaseFeeds
     @State private var alerts: AlertCenter
     @State private var upcoming: UpcomingStore
@@ -364,6 +372,7 @@ struct ReelApp: App {
         _trakt = State(wrappedValue: stores.trakt)
         _trackers = State(wrappedValue: stores.trackers)
         _debridQueue = State(wrappedValue: stores.debridQueue)
+        _debridTransfers = State(wrappedValue: stores.debridTransfers)
         _releaseFeeds = State(wrappedValue: stores.releaseFeeds)
         _alerts = State(wrappedValue: stores.alerts)
         _upcoming = State(wrappedValue: stores.upcoming)
@@ -438,6 +447,7 @@ struct ReelApp: App {
             .environment(trakt)
             .environment(trackers)
             .environment(debridQueue)
+            .environment(debridTransfers)
             .environment(releaseFeeds)
             .environment(alerts)
             .environment(upcoming)

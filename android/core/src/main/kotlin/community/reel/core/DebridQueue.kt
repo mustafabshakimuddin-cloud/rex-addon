@@ -53,12 +53,25 @@ class DebridQueue(
     /** The account a release would go to: one that has it cached, else the first. */
     fun accountFor(source: StreamSource): DebridLink? = accounts.firstOrNull { it.service in source.cachedOn } ?: accounts.firstOrNull()
 
-    /** Adds a release; the same file twice is one item. */
-    fun add(target: PlaybackTarget, source: StreamSource) {
+    /**
+     * Adds a release; the same file twice is one item. Two episodes of one pack are two files. With
+     * [service], it goes to that account: the one already fetching it.
+     */
+    fun add(target: PlaybackTarget, source: StreamSource, service: DebridService? = null) {
         if (items.any { it.source.fileKey == source.fileKey && it.status != Status.FAILED }) return
-        items = listOf(Item("${source.fileKey}@${Instant.now().toEpochMilli()}", target, source)) + items.filterNot { it.source.fileKey == source.fileKey }
+        items = listOf(Item("${source.fileKey}@${Instant.now().toEpochMilli()}", target, source, service = service)) +
+            items.filterNot { it.source.fileKey == source.fileKey }
         save()
         pump()
+    }
+
+    /**
+     * A release the waiting screen was fetching (Play When Ready) when something else started
+     * playing: the queue carries on watching it on the same account, and says when it's ready.
+     */
+    fun adopt(target: PlaybackTarget, source: StreamSource, service: DebridService, fetchAccounts: List<DebridLink>) {
+        if (accounts.isEmpty()) resume(fetchAccounts)
+        add(target, source, service)
     }
 
     /** Stops an item, and removes the torrent if Reel added it and it isn't finished. */
@@ -101,6 +114,7 @@ class DebridQueue(
             return
         }
         update(item.id) { it.copy(status = Status.FETCHING, error = null, service = account.service) }
+        item.source.infoHash?.let { FetchOrigins.note(it, item.target, item.source) }
         // Nobody is waiting at a screen: a slow release gets half an hour before it counts as stalled.
         val fetch = DebridFetch(api, item.source, episode = item.target.episode?.number,
             stallAfter = java.time.Duration.ofMinutes(30), interval = 10_000, sleep = sleep)

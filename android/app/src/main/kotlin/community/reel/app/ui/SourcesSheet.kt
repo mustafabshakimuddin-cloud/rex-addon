@@ -126,11 +126,12 @@ class SourcesModel {
 enum class SourceOrder(val title: String) { BEST("Best for you"), LARGEST("Largest"), SMALLEST("Smallest"), SEEDERS("Most seeders") }
 
 /** Tags that can narrow the list, when at least one source carries them. */
-private val filterTags = listOf("Instant", "DV", "HDR", "Atmos", "Remux", "HEVC", "AV1")
+private val filterTags = listOf("Instant", "Pack", "DV", "HDR", "Atmos", "Remux", "HEVC", "AV1")
 
 private fun matches(source: StreamSource, tag: String) = when (tag) {
     "Instant" -> source.isCached
     "HDR" -> source.hasHDR
+    "Pack" -> source.isPack
     else -> tag in source.tags
 }
 
@@ -380,7 +381,8 @@ fun SourceRow(source: StreamSource, playedWell: Boolean?, verification: SourceVe
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             QualityBadge(source.quality)
             // Once the file has been checked, its real format replaces the release name's claims.
-            val claimed = source.tags.take(4)
+            // A pack says so first, whatever its source called it ("Batch" from the extensions).
+            val claimed = ((if (source.isPack) listOf("Pack") else emptyList()) + source.tags.filter { it != "Batch" }).take(4)
             val shownTags = if (verification == null) claimed else claimed.filter { it !in listOf("DV", "HDR", "HDR10", "HDR10+", "HLG", "Atmos") }
             for (tag in shownTags) SmallTag(tag)
             Spacer(Modifier.weight(1f))
@@ -420,7 +422,7 @@ fun SourceRow(source: StreamSource, playedWell: Boolean?, verification: SourceVe
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-            source.size?.let { Fact(Icons.Rounded.SdStorage, it) }
+            source.size?.let { Fact(Icons.Rounded.SdStorage, if (source.sizeIsWholePack) "%s whole pack".tr(it) else it) }
             source.seeders?.let { Fact(Icons.Rounded.Groups, "$it") }
             Fact(Icons.Rounded.Extension, source.addon)
             source.provider?.let { Fact(Icons.Rounded.Language, it) }

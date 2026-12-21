@@ -27,6 +27,9 @@ struct StreamSource: Identifiable, Hashable, Codable {
     /// A bare torrent whose cache Reel can't ask about (Real-Debrid and AllDebrid don't say). Play
     /// adds it to find out, and takes it back off when it isn't ready at once.
     var notChecked: Bool? = nil
+    /// The episode wanted from this release, set on the sources found for an episode. In a pack
+    /// that names no file it picks the file, and keeps two episodes of one pack two separate items.
+    var wantedEpisode: WantedEpisode? = nil
 
     var isCached: Bool { cached }
     var isPlayable: Bool { url != nil }
@@ -40,8 +43,24 @@ struct StreamSource: Identifiable, Hashable, Codable {
 
     /// Identifies the same file across addons and sessions: the torrent and the file in it.
     var fileKey: String {
-        if let infoHash { return "\(infoHash.lowercased()):\(fileIndex.map(String.init) ?? file ?? "")" }
+        if let infoHash {
+            let inside = fileIndex.map(String.init) ?? file ?? wantedEpisode.map { "s\($0.season ?? 0)e\($0.episode)" } ?? ""
+            return "\(infoHash.lowercased()):\(inside)"
+        }
         return url?.absoluteString ?? id
+    }
+
+    /// A torrent of many episodes or seasons: marked a batch by its extension, or named like one.
+    var isPack: Bool { tags.contains("Batch") || AnimeRelease.isBatch(release) }
+    /// The size given is the whole pack's: nothing names the episode's file.
+    var sizeIsWholePack: Bool { isPack && file == nil && fileIndex == nil }
+
+    /// This release, as found for an episode (nothing changes for a film).
+    func forEpisode(_ episode: Episode?) -> StreamSource {
+        guard let episode else { return self }
+        var copy = self
+        copy.wantedEpisode = WantedEpisode(season: episode.season, episode: episode.number)
+        return copy
     }
 
     /// The scene group that made the release ("FLUX" in "Movie.2024.2160p.WEB-DL.DV-FLUX.mkv").
@@ -62,6 +81,12 @@ struct StreamSource: Identifiable, Hashable, Codable {
         if let addonHost, url.host == addonHost { return true }
         return false
     }
+}
+
+/// Which episode a release is wanted for: its season, when known, and its number.
+struct WantedEpisode: Hashable, Codable, Sendable {
+    var season: Int?
+    var episode: Int
 }
 
 /// Reads a Stremio `/stream/` response. Torrentio, Comet, MediaFusion and most other addons share

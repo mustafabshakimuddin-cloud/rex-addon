@@ -122,6 +122,13 @@ class TorBoxFetcher(private val key: String) : TorrentFetcher {
         return FetchStep.Ready(link)
     }
 
+    override suspend fun transfers(): List<DebridTransfer> =
+        json(request("/torrents/mylist?bypass_cache=true").build())["data"].objects().mapNotNull { item ->
+            val id = item["id"].string() ?: return@mapNotNull null
+            DebridTransfer.of(service, id, item["hash"].string() ?: "", item["name"].string() ?: id, item["size"].long() ?: 0,
+                item["created_at"].string()?.let(DateParsing::parse), step(item))
+        }
+
     override suspend fun delete(id: String) {
         val body = """{"torrent_id":${id.toLongOrNull() ?: "\"$id\""},"operation":"delete"}""".toRequestBody("application/json".toMediaType())
         json(request("/torrents/controltorrent").post(body).build())
@@ -156,15 +163,21 @@ class AllDebridFetcher(private val key: String) : TorrentFetcher {
             }
         }
 
-        /** The video files of a magnet's tree: `{n, s, l}` for a file, `{n, e: [...]}` for a folder. */
+        /**
+         * The video files of a magnet's tree: `{n, s, l}` for a file, `{n, e: [...]}` for a folder.
+         * Files are counted in the tree's order, those without a link too, so a file keeps the number
+         * the addons give it (`fileIdx`) even when one before it can't be streamed.
+         */
         fun files(json: JsonElement?): List<DebridFile> {
             val found = mutableListOf<DebridFile>()
+            var counted = 0
             fun walk(nodes: List<JsonObject>, folder: String) {
                 for (node in nodes) {
                     val name = node["n"].string() ?: continue
                     if (node["e"] != null) { walk(node["e"].objects(), "$folder/$name"); continue }
+                    counted += 1
                     val link = node["l"].string() ?: continue
-                    found += DebridFile(found.size + 1, "$folder/$name", node["s"].long() ?: 0, true, handle = link)
+                    found += DebridFile(counted, "$folder/$name", node["s"].long() ?: 0, true, handle = link)
                 }
             }
             for (magnet in json["data", "magnets"].objects()) walk(magnet["files"].objects(), "")
@@ -202,6 +215,12 @@ class AllDebridFetcher(private val key: String) : TorrentFetcher {
         return FetchStep.Ready(link)
     }
 
+    override suspend fun transfers(): List<DebridTransfer> = magnets(json(post("/v4.1/magnet/status", ""))).mapNotNull { magnet ->
+        val id = magnet["id"].string() ?: return@mapNotNull null
+        DebridTransfer.of(service, id, magnet["hash"].string() ?: "", magnet["filename"].string() ?: id, magnet["size"].long() ?: 0,
+            magnet["uploadDate"].long()?.let { java.time.Instant.ofEpochSecond(it) }, step(magnet))
+    }
+
     override suspend fun delete(id: String) {
         json(post("/v4/magnet/delete", "id=" + HTTP.queryValue(id)))
     }
@@ -215,6 +234,9 @@ class PremiumizeFetcher(private val key: String) : TorrentFetcher {
     companion object {
         @Volatile var base = "https://www.premiumize.me/api"
         private const val DIRECT = "direct:"
+
+        /** The torrent's hash in a magnet link. */
+        fun hashIn(magnet: String): String? = Regex("""btih:([0-9A-Za-z]{32,40})""").find(magnet)?.groupValues?.get(1)?.lowercase()
 
         fun files(json: JsonElement?): List<DebridFile> = json["content"].objects().mapIndexedNotNull { index, file ->
             val link = file["link"].string() ?: file["stream_link"].string() ?: return@mapIndexedNotNull null
@@ -240,12 +262,12 @@ class PremiumizeFetcher(private val key: String) : TorrentFetcher {
         Fetchers.json(request, service) { if (it["status"].string() == "error") it["message"].string() ?: "error" else null }
     private suspend fun direct(hash: String): List<DebridFile> =
         files(json(Request.Builder().url(url("/transfer/directdl")).post(formBody("src=" + HTTP.queryValue(Fetchers.magnet(hash)))).build()))
-    private suspend fun transfers() = json(Request.Builder().url(url("/transfer/list")).build())["transfers"].objects()
+    private suspend fun rawTransfers() = json(Request.Builder().url(url("/transfer/list")).build())["transfers"].objects()
 
     override suspend fun existing(hash: String, source: StreamSource, episode: Int?): String? {
         // Already cached: its files come straight away, and nothing is added to the account.
         if (runCatching { direct(hash) }.getOrNull()?.isNotEmpty() == true) return DIRECT + hash
-        val list = runCatching { transfers() }.getOrNull() ?: return null
+        val list = runCatching { rawTransfers() }.getOrNull() ?: return null
         return list.firstOrNull { it["src"].string()?.lowercase()?.contains(hash) == true && step(it) !is FetchStep.Failed }?.get("id").string()
     }
 
@@ -255,13 +277,19 @@ class PremiumizeFetcher(private val key: String) : TorrentFetcher {
 
     override suspend fun poll(id: String, source: StreamSource, episode: Int?): FetchStep {
         val hash = if (id.startsWith(DIRECT)) id.removePrefix(DIRECT) else {
-            val transfer = transfers().firstOrNull { it["id"].string() == id } ?: return FetchStep.Failed("Premiumize lost the release.")
+            val transfer = rawTransfers().firstOrNull { it["id"].string() == id } ?: return FetchStep.Failed("Premiumize lost the release.")
             val step = step(transfer)
             if (step !is FetchStep.Waiting || step.status != "downloaded") return step
             source.infoHash ?: return FetchStep.Failed("Premiumize lost the release.")
         }
         val file = DebridFetch.pickFile(direct(hash), source, episode) ?: return FetchStep.Waiting("finishing", 100.0)
         return FetchStep.Ready(file.handle ?: return FetchStep.Failed("Premiumize finished but gave no link for the file."))
+    }
+
+    /** Premiumize lists transfers without a date or a speed: their progress and state only. */
+    override suspend fun transfers(): List<DebridTransfer> = rawTransfers().mapNotNull { transfer ->
+        val id = transfer["id"].string() ?: return@mapNotNull null
+        DebridTransfer.of(service, id, hashIn(transfer["src"].string() ?: "") ?: "", transfer["name"].string() ?: id, step = step(transfer))
     }
 
     override suspend fun delete(id: String) {

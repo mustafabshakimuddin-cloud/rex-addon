@@ -23,6 +23,10 @@ struct DebridTorrent: Sendable, Equatable {
     var seeders: Int?
     var files: [DebridFile] = []
     var links: [String] = []
+    /// The torrent's name, size and when it was added, as the account lists it.
+    var name: String = ""
+    var bytes: Int64 = 0
+    var added: Date? = nil
 }
 
 /// A file in a torrent. `id` counts from 1 in the torrent's order; `handle` is what the service needs for its link.
@@ -70,7 +74,10 @@ struct RealDebridTorrents: DebridTorrents {
             speed: JSONValue.int(json["speed"]).map(Int64.init),
             seeders: JSONValue.int(json["seeders"]),
             files: files,
-            links: ((json["links"] as? [Any]) ?? []).compactMap { $0 as? String }
+            links: ((json["links"] as? [Any]) ?? []).compactMap { $0 as? String },
+            name: (json["filename"] as? String) ?? (json["original_filename"] as? String) ?? "",
+            bytes: Int64(JSONValue.int(json["bytes"]) ?? 0),
+            added: (json["added"] as? String).flatMap(DateParsing.parse)
         )
     }
 
@@ -145,6 +152,8 @@ enum AddedTorrents {
     static func add(_ id: String) { defaults.set(Array((all.union([id])).suffix(200)), forKey: key) }
     static func remove(_ id: String) { defaults.set(Array(all.subtracting([id])), forKey: key) }
     static func contains(_ id: String) -> Bool { all.contains(id) }
+    /// How a torrent is remembered: Real-Debrid's ids alone, as before; others by service.
+    static func mark(_ id: String, service: DebridService) -> String { service == .realdebrid ? id : "\(service.rawValue):\(id)" }
 }
 
 /// One look at a release on its way to playable.
@@ -153,6 +162,92 @@ enum FetchStep: Equatable, Sendable {
     case downloading(percent: Double, speed: Int64?, seeders: Int?)
     case ready(URL)
     case failed(String)
+}
+
+/// A torrent in a debrid account as the Downloads screen shows it: how far the service has got
+/// with it, straight from the service.
+struct DebridTransfer: Identifiable, Equatable, Sendable {
+    enum State: Equatable, Sendable {
+        /// Waiting its turn, or a step before or after the download ("queued", "magnet_conversion"…).
+        case queued(String)
+        case downloading
+        case ready
+        case failed(String)
+    }
+
+    var service: DebridService
+    /// The account's own id for it.
+    var torrentID: String
+    var hash: String
+    var name: String
+    var bytes: Int64 = 0
+    var added: Date?
+    var state: State
+    /// 0–100.
+    var percent: Double = 0
+    /// Bytes a second, while downloading.
+    var speed: Int64?
+    var seeders: Int?
+
+    var id: String { "\(service.rawValue):\(torrentID)" }
+    var isReady: Bool { state == .ready }
+    var isActive: Bool {
+        switch state {
+        case .queued, .downloading: return true
+        case .ready, .failed: return false
+        }
+    }
+
+    /// A transfer from one look at the torrent the way the fetch reads it.
+    init(service: DebridService, torrentID: String, hash: String, name: String, bytes: Int64 = 0, added: Date? = nil, step: FetchStep) {
+        self.service = service
+        self.torrentID = torrentID
+        self.hash = hash.lowercased()
+        self.name = name
+        self.bytes = bytes
+        self.added = added
+        switch step {
+        case let .waiting(status, progress) where status == "downloaded":
+            state = .ready
+            percent = max(progress, 100)
+        case let .waiting(status, progress):
+            state = .queued(status)
+            percent = progress
+        case let .downloading(value, speed, seeders):
+            state = .downloading
+            percent = value
+            self.speed = speed
+            self.seeders = seeders
+        case .ready:
+            state = .ready
+            percent = 100
+        case let .failed(message):
+            state = .failed(message)
+        }
+    }
+
+    /// What the Downloads screen lists: everything still on its way or failed, then what finished
+    /// in the last day (or, without a date, what Reel itself fetched). Moving ones first, newest first.
+    static func visible(_ transfers: [DebridTransfer], now: Date = Date(), known: Set<String> = []) -> [DebridTransfer] {
+        let recent: TimeInterval = 24 * 60 * 60
+        let kept = transfers.filter { transfer in
+            guard transfer.isReady else { return true }
+            if let added = transfer.added { return now.timeIntervalSince(added) <= recent }
+            return known.contains(transfer.hash)
+        }
+        func rank(_ state: State) -> Int {
+            switch state {
+            case .downloading: return 0
+            case .queued: return 1
+            case .failed: return 2
+            case .ready: return 3
+            }
+        }
+        return kept.sorted { a, b in
+            if rank(a.state) != rank(b.state) { return rank(a.state) < rank(b.state) }
+            return (a.added ?? .distantPast) > (b.added ?? .distantPast)
+        }
+    }
 }
 
 /// A debrid service's torrent API, as the fetch uses it: find a copy already in the account, add a
@@ -165,6 +260,12 @@ protocol TorrentFetcher: Sendable {
     func add(_ hash: String) async throws -> String
     func poll(_ id: String, source: StreamSource, episode: Int?) async throws -> FetchStep
     func delete(_ id: String) async throws
+    /// Every torrent in the account, with the service's own progress: for the Downloads screen.
+    func transfers() async throws -> [DebridTransfer]
+}
+
+extension TorrentFetcher {
+    func transfers() async throws -> [DebridTransfer] { [] }
 }
 
 /// Real-Debrid: torrents wait for a file choice, and links come out in the order of the chosen files.
@@ -207,6 +308,23 @@ struct RealDebridFetcher: TorrentFetcher {
 
     func delete(_ id: String) async throws { try await api.delete(id) }
 
+    func transfers() async throws -> [DebridTransfer] {
+        try await api.torrents().map { torrent in
+            DebridTransfer(service: .realdebrid, torrentID: torrent.id, hash: torrent.hash, name: torrent.name, bytes: torrent.bytes,
+                           added: torrent.added, step: Self.step(torrent))
+        }
+    }
+
+    /// One look at a listed torrent, without asking for its link.
+    static func step(_ torrent: DebridTorrent) -> FetchStep {
+        switch torrent.status {
+        case "downloaded": return .waiting("downloaded", progress: 100)
+        case "downloading": return .downloading(percent: torrent.progress, speed: torrent.speed, seeders: torrent.seeders)
+        case let status where DebridFetch.failedStatuses.contains(status): return .failed(DebridFetch.failureText(status))
+        default: return .waiting(torrent.status, progress: torrent.progress)
+        }
+    }
+
     /// The link for the chosen file: Real-Debrid lists links for the selected files, in file order.
     private func linkFor(_ info: DebridTorrent, source: StreamSource, episode: Int?) -> String? {
         let selected = info.files.filter(\.selected).sorted { $0.id < $1.id }
@@ -238,13 +356,20 @@ final class DebridFetch: @unchecked Sendable {
     let source: StreamSource
     /// The episode's number in the release's own numbering, to find its file in a batch.
     let episode: Int?
-    private let stallAfter: TimeInterval
     private let interval: TimeInterval
     private let instantOnly: Bool
     private let clock: @Sendable () -> Date
     private let sleep: @Sendable (TimeInterval) async throws -> Void
+    /// The torrent, whether it's to be removed, and how long it may go without progress: read by
+    /// the run and changed from outside it (Cancel, Play When Ready), so behind a lock.
+    private let lock = NSLock()
+    private var knownTorrent: String?
+    private var discarded = false
+    private var stallLimit: TimeInterval
+
     /// The torrent this fetch uses, once known.
-    private(set) var torrentID: String?
+    var torrentID: String? { lock.withLock { knownTorrent } }
+    var stallAfter: TimeInterval { lock.withLock { stallLimit } }
 
     var service: DebridService { fetcher.service }
 
@@ -254,7 +379,7 @@ final class DebridFetch: @unchecked Sendable {
         self.fetcher = fetcher
         self.source = source
         self.episode = episode
-        self.stallAfter = stallAfter
+        self.stallLimit = stallAfter
         self.interval = interval
         self.instantOnly = instantOnly
         self.clock = clock
@@ -269,7 +394,7 @@ final class DebridFetch: @unchecked Sendable {
     }
 
     /// How the account's torrent is remembered as Reel's: Real-Debrid's ids alone, as before; others by service.
-    private func mark(_ id: String) -> String { fetcher.service == .realdebrid ? id : "\(fetcher.service.rawValue):\(id)" }
+    private func mark(_ id: String) -> String { AddedTorrents.mark(id, service: fetcher.service) }
 
     func run(_ onUpdate: @escaping @MainActor @Sendable (State) -> Void = { _ in }) async throws -> URL {
         guard let hash = source.infoHash?.lowercased() else { throw DebridError(message: "This release has no torrent to fetch.") }
@@ -281,7 +406,15 @@ final class DebridFetch: @unchecked Sendable {
             id = try await fetcher.add(hash)
             AddedTorrents.add(mark(id))
         }
-        torrentID = id
+        // Cancelled while the torrent was being added: the removal didn't know it yet, so it goes now.
+        let wasDiscarded = lock.withLock { () -> Bool in
+            knownTorrent = id
+            return discarded
+        }
+        if wasDiscarded {
+            await forget()
+            throw CancellationError()
+        }
         do {
             return try await watch(id, onUpdate)
         } catch is CancellationError {
@@ -292,11 +425,21 @@ final class DebridFetch: @unchecked Sendable {
         }
     }
 
-    /// Removes the torrent, if Reel added it; never one the user added by hand.
+    /// Removes the torrent, if Reel added it; never one the user added by hand. Called before the
+    /// torrent is known (still being added), it is removed as soon as it is.
     func forget() async {
-        guard let id = torrentID, AddedTorrents.contains(mark(id)) else { return }
+        let known = lock.withLock { () -> String? in
+            discarded = true
+            return knownTorrent
+        }
+        guard let id = known, AddedTorrents.contains(mark(id)) else { return }
         try? await fetcher.delete(id)
         AddedTorrents.remove(mark(id))
+    }
+
+    /// Gives a slow release longer before it counts as stalled: nobody is waiting at the screen any more.
+    func allowLonger(_ seconds: TimeInterval) {
+        lock.withLock { stallLimit = max(stallLimit, seconds) }
     }
 
     private func watch(_ id: String, _ onUpdate: @escaping @MainActor @Sendable (State) -> Void) async throws -> URL {
@@ -348,7 +491,8 @@ final class DebridFetch: @unchecked Sendable {
 
     /// The file a release's episode is in: the file the addon named, then its index (counted from 1
     /// here, from 0 by the addons), then the episode number in a batch's file names, then the
-    /// largest video.
+    /// largest video. The episode is the one asked for, or else the one the release was found for;
+    /// in a pack of several seasons, a file of the right season wins over the same number in another.
     static func pickFile(_ files: [DebridFile], source: StreamSource, episode: Int?) -> DebridFile? {
         let videos = files.filter { videoExtensions.contains(($0.path as NSString).pathExtension.lowercased()) }
         let pool = videos.isEmpty ? files : videos
@@ -356,10 +500,19 @@ final class DebridFetch: @unchecked Sendable {
         if let wanted = source.file.map(name),
            let match = pool.first(where: { name($0.path).caseInsensitiveCompare(wanted) == .orderedSame }) { return match }
         if let index = source.fileIndex, let match = pool.first(where: { $0.id == index + 1 }) { return match }
-        if let episode,
-           let match = pool.filter({ AnimeRelease.episode(of: name($0.path)).episode == episode }).max(by: { $0.bytes < $1.bytes }) {
-            return match
+        if let number = episode ?? source.wantedEpisode?.episode {
+            let numbered = pool.filter { AnimeRelease.episode(of: $0.path).episode == number }
+            let season = source.wantedEpisode?.season
+            let sameSeason = numbered.filter { season != nil && Self.season(of: $0.path) == season }
+            if let match = (sameSeason.isEmpty ? numbered : sameSeason).max(by: { $0.bytes < $1.bytes }) { return match }
         }
         return pool.max { $0.bytes < $1.bytes }
+    }
+
+    /// A file's season: from its name ("S02E05"), else from its folder ("Season 2/05.mkv").
+    static func season(of path: String) -> Int? {
+        if let season = AnimeRelease.episode(of: path).season { return season }
+        let folder = (path as NSString).deletingLastPathComponent.replacingOccurrences(of: "/", with: " ")
+        return folder.isEmpty ? nil : AnimeRelease.episode(of: folder).season
     }
 }

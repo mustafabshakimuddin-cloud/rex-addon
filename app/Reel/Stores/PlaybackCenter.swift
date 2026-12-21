@@ -64,6 +64,11 @@ final class PlaybackCenter {
     @ObservationIgnored private var preparingAhead: [String: Task<Void, Never>] = [:]
     /// Told when a fetch the user stepped away from is ready.
     @ObservationIgnored var onFetchReady: ((PlaybackTarget, DebridService) -> Void)?
+    /// Told when a fetch the user stepped away from has to give way to something else that plays:
+    /// the app hands it to the debrid queue, which keeps watching it and says when it's ready.
+    @ObservationIgnored var onFetchHandOff: ((PlaybackTarget, StreamSource, DebridService) -> Void)?
+    /// How long a release nobody is waiting for at the screen may go without progress.
+    static let unwatchedStall: TimeInterval = 30 * 60
     /// The accounts that can turn a bare torrent into a link, in your order. The app supplies them from the settings.
     @ObservationIgnored var fetchAccounts: () -> [DebridLink] = { [] }
 
@@ -184,11 +189,13 @@ final class PlaybackCenter {
         let lookup = target.sourceLookup
         let extensionQuery = query.extensions.isEmpty ? nil : ExtensionQuery.make(target)
         let services = fetchAccounts().map(\.service)
+        // Each release carries the episode it was found for, so a pack's file is that episode's.
+        let episode = target.episode
         var partial: SourceFinder.Partial?
         if let report = onUpdate {
             partial = { @Sendable (found: [StreamSource]) async -> Void in
                 await MainActor.run {
-                    let kept = RefusedReleases.filter(found, fetchServices: services)
+                    let kept = RefusedReleases.filter(found, fetchServices: services).map { $0.forEpisode(episode) }
                     report(kept)
                 }
             }
@@ -197,7 +204,7 @@ final class PlaybackCenter {
         sourceTimings[key] = []
         let timing: SourceFinder.Timing = { @Sendable entry in await self.noteTiming(entry, for: key) }
         let found = try await SourceFinder.find(kind: lookup.kind, videoID: lookup.videoID, query: query, extensionQuery: extensionQuery,
-                                                onUpdate: partial, onTiming: timing)
+                                                onUpdate: partial, onTiming: timing).map { $0.forEpisode(episode) }
         sourceCache[target.videoID] = CachedSources(query: query, sources: found, at: Date())
         if sourceCache.count > 40, let oldest = sourceCache.min(by: { $0.value.at < $1.value.at })?.key {
             sourceCache[oldest] = nil
@@ -422,6 +429,7 @@ final class PlaybackCenter {
             chooseSource(for: target, fromStart: fromStart)
             return
         }
+        releaseFetch()
         work?.cancel()
         preparing = target
         errorMessage = nil
@@ -509,14 +517,32 @@ final class PlaybackCenter {
         var notice = firstNotice
         var lastError: Error?
         var refused = Set<DebridService>()
+        var lastJob: DebridFetch?
+        // Clears the waiting screen only while it is still this fetch's: a fetch that was replaced
+        // leaves the next one's alone.
+        func clearOwn() {
+            guard currentFetch == nil || currentFetch === lastJob else { return }
+            fetching = nil
+            currentFetch = nil
+        }
         for candidate in candidates {
             for account in accountsFor(candidate) where !refused.contains(account.service) {
                 guard let fetcher = Fetchers.make(account) else { continue }
-                let job = DebridFetch(fetcher: fetcher, source: candidate, episode: target.episode?.number, instantOnly: instantOnly || candidate.isCached)
+                let hidden = fetching?.hidden ?? false
+                let job = DebridFetch(fetcher: fetcher, source: candidate, episode: target.episode?.number,
+                                      stallAfter: hidden ? Self.unwatchedStall : 180, instantOnly: instantOnly || candidate.isCached)
+                try Task.checkCancellation()
+                lastJob = job
                 currentFetch = job
-                fetching = Fetching(target: target, source: candidate, state: .adding, service: account.service, hidden: fetching?.hidden ?? false, notice: notice)
+                fetching = Fetching(target: target, source: candidate, state: .adding, service: account.service, hidden: hidden, notice: notice)
+                if let hash = candidate.infoHash { FetchOrigins.note(hash, target: target, source: candidate) }
                 do {
-                    let url = try await job.run { [weak self] state in self?.fetching?.state = state }
+                    // Only this fetch's own steps reach the screen: one that was replaced keeps quiet.
+                    let url = try await job.run { [weak self, weak job] state in
+                        guard let self, let job, self.currentFetch === job else { return }
+                        self.fetching?.state = state
+                    }
+                    guard currentFetch === job else { throw CancellationError() }
                     let hidden = fetching?.hidden ?? false
                     fetching = nil
                     currentFetch = nil
@@ -532,7 +558,7 @@ final class PlaybackCenter {
                 } catch is CancellationError {
                     throw CancellationError()
                 } catch let error where HTTP.isOffline(error) {
-                    fetching = nil
+                    clearOwn()
                     throw error
                 } catch {
                     lastError = error
@@ -558,8 +584,7 @@ final class PlaybackCenter {
                 }
             }
         }
-        fetching = nil
-        currentFetch = nil
+        clearOwn()
         throw lastError ?? PlaybackError.noSources(any: true)
     }
 
@@ -571,8 +596,34 @@ final class PlaybackCenter {
         sourceCache[target.videoID] = cached
     }
 
-    /// "Play when ready": the waiting screen goes, the fetch carries on.
-    func hideFetch() { fetching?.hidden = true }
+    /// "Play when ready": the waiting screen goes, the fetch carries on, and a slow release gets as
+    /// long as one sent to the queue before it counts as stalled.
+    func hideFetch() {
+        fetching?.hidden = true
+        currentFetch?.allowLonger(Self.unwatchedStall)
+    }
+
+    /// Brings the waiting screen back for the fetch that's still going (from Downloads).
+    func showFetch() {
+        guard fetching != nil, session == nil else { return }
+        fetching?.hidden = false
+    }
+
+    /// Something else is about to play, which ends the current fetch. One you stepped away from
+    /// (Play When Ready) isn't lost: its torrent stays and the debrid queue carries on watching it.
+    /// One still on screen is stopped as Cancel would. Either way the next play starts clean,
+    /// with its own waiting screen.
+    private func releaseFetch() {
+        guard let current = fetching else { return }
+        let job = currentFetch
+        fetching = nil
+        currentFetch = nil
+        if current.hidden {
+            onFetchHandOff?(current.target, current.source, current.service)
+        } else if let job {
+            Task { await job.forget() }
+        }
+    }
 
     /// Stops the fetch and removes the release, if Reel added it.
     func cancelFetch() {
@@ -697,6 +748,7 @@ final class PlaybackCenter {
         fallbackNotice = "That source didn't open. Trying the next one…"
         let startAt = position.flatMap { $0 > 5 ? $0 : nil } ?? failed.startAt
         let account = settings.accountFingerprint
+        releaseFetch()
         work?.cancel()
         preparing = failed.target
         closePlayer { [weak self] in
@@ -747,6 +799,7 @@ final class PlaybackCenter {
                                     isLocal: true, localSubtitles: local.subtitles, reopened: saved.tracks)
             return
         }
+        releaseFetch()
         work?.cancel()
         preparing = target
         errorMessage = nil
@@ -812,6 +865,7 @@ final class PlaybackCenter {
     }
 
     func cancel() {
+        releaseFetch()
         work?.cancel()
         work = nil
         preparing = nil
