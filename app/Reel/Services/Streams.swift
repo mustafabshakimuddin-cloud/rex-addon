@@ -461,7 +461,8 @@ struct SourceQuery: Sendable, Equatable {
     var addons: [StreamAddon]
     /// The debrid accounts, in your order: the first that can play or fetch a release is used.
     var accounts: [DebridLink] = []
-    /// Releases no service has cached are listed too, to be fetched; those no one shares are left out.
+    /// Releases no service has cached are listed too, to be fetched, with no seeders included: some
+    /// sources (SeaDex) can't count seeders and report 0. Your minimum seeders setting still applies.
     var includesUncached = false
     /// Source extensions that are on. They are only asked when an account can fetch what they find.
     var extensions: [SourceExtension] = []
@@ -534,7 +535,6 @@ enum SourceFinder {
             let merged = merge(results.keys.sorted().compactMap { results[$0] }).filter { !ContentPolicy.isAdultRelease($0) }
             return await mark(merged, accounts: query.accounts, checkCache: check)
                 .filter { passes($0, query.rules, hasDebrid: query.hasDebrid) }
-                .filter { !query.includesUncached || $0.isCached || ($0.seeders ?? 1) > 0 }
         }
         let total = asks.count + (extensionQuery == nil ? 0 : extensions.count)
         var answered = 0

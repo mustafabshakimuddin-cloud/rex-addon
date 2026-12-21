@@ -148,7 +148,7 @@ final class PlaybackCenter {
     }
 
     /// What a title's sources are searched with. With Instant only off, or for anime in Anime Mode,
-    /// releases no service has cached yet are listed too, to be fetched; those no one shares are left out.
+    /// releases no service has cached yet are listed too, to be fetched.
     static func sourceQuery(for target: PlaybackTarget, settings: AppSettings, library: Library) -> SourceQuery {
         var query = settings.sourceQuery
         let fetches = !settings.fetchAccounts.isEmpty && (!settings.cachedOnly || (library.animeOnly && library.isAnimeTitle(target.item)))

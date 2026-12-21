@@ -439,7 +439,10 @@ data class SourceQuery(
     val addons: List<StreamAddon>,
     /** The debrid accounts, in your order: the first that can play or fetch a release is used. */
     val accounts: List<DebridLink> = emptyList(),
-    /** Releases no service has cached are listed too, to be fetched; those no one shares are left out. */
+    /**
+     * Releases no service has cached are listed too, to be fetched, with no seeders included: some
+     * sources (SeaDex) can't count seeders and report 0. Your minimum seeders setting still applies.
+     */
     val includesUncached: Boolean = false,
     /** Source extensions that are on. They are only asked when an account can fetch what they find. */
     val extensions: List<SourceExtension> = emptyList(),
@@ -517,7 +520,6 @@ object SourceFinder {
             // Releases from adult-only trackers or named as hentai never reach the list, whatever the title.
             val merged = merge(lists).filter { !ContentPolicy.isAdultRelease(it) }
             return mark(merged, query.accounts, checkCache = answers::check).filter { passes(it, query.rules, query.hasDebrid) }
-                .filter { !query.includesUncached || it.isCached || (it.seeders ?: 1) > 0 }
         }
         val all = jobs + extensionJobs
         if (onUpdate != null && all.size > 1) {

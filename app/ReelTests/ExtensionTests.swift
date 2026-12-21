@@ -255,8 +255,9 @@ struct ExtensionTests {
         let search: SourceFinder.ExtensionSearch = { _, _ in
             await calls.count()
             return [StreamSource(id: "ext:x:\(Self.hash)", addon: "Sample Finder", quality: "1080p", tags: [], release: "Example Show - 03",
-                                 sizeBytes: 1, seeders: 5, cached: false, infoHash: Self.hash)]
+                                 sizeBytes: 1, seeders: 0, cached: false, infoHash: Self.hash)]
         }
+        // No seeders counted (SeaDex can't count them) still lists the release.
         var query = SourceQuery(rules: SourceRules(cachedOnly: false), addons: [], accounts: [], includesUncached: true, extensions: [item])
         let withoutDebrid = await thrownError {
             _ = try await SourceFinder.find(kind: .series, videoID: "anilist:101:3", query: query, extensionQuery: Self.query,

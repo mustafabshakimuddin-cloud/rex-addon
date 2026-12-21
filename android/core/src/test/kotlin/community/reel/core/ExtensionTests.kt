@@ -282,8 +282,9 @@ class ExtensionTests {
         val search: suspend (SourceExtension, ExtensionQuery) -> List<StreamSource> = { _, _ ->
             calls += 1
             listOf(StreamSource(id = "ext:x:$hash", addon = "Sample Finder", quality = "1080p", release = "Example Show - 03",
-                                sizeBytes = 1.0, seeders = 5, cached = false, infoHash = hash))
+                                sizeBytes = 1.0, seeders = 0, cached = false, infoHash = hash))
         }
+        // No seeders counted (SeaDex can't count them) still lists the release.
         val withoutDebrid = SourceQuery(SourceRules(cachedOnly = false), emptyList(), emptyList(), includesUncached = true, extensions = listOf(item))
         val error = thrown { SourceFinder.find(MediaKind.SERIES, "anilist:101:3", withoutDebrid, query, searchExtension = search) { _, _ -> emptySet() } }
         assertTrue(error is NoAddonsException)
