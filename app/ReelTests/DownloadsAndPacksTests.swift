@@ -63,7 +63,7 @@ struct DownloadsAndPacksTests {
         #expect(source().forEpisode(nil) == source())
     }
 
-    @Test func theQueueTakesTwoEpisodesOfOnePack() {
+    @MainActor @Test func theQueueTakesTwoEpisodesOfOnePack() {
         let queue = DebridQueue(fetcher: { _ in nil }, defaults: UserDefaults(suiteName: "queue-\(UUID().uuidString)")!)
         let item = MediaItem(id: "tt1", kind: .series, name: "Show")
         queue.add(PlaybackTarget(item: item, episode: episode(1, 5)), source: source().forEpisode(episode(1, 5)))
