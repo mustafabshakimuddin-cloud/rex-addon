@@ -56,17 +56,15 @@ struct ExtensionsView: View {
         #endif
         .sheet(item: $codeShown) { item in ExtensionCodeView(item: item) }
         .sheet(item: $settingsShown) { item in ExtensionSettingsView(id: item.id) }
-        #if !os(tvOS)
-        .fileImporter(isPresented: $choosingFile, allowedContentTypes: [.javaScript, .sourceCode, .plainText, .data]) { result in
-            switch result {
-            case let .success(url): importFile(url)
-            case let .failure(failure): error = failure.localizedDescription
-            }
-        }
-        #endif
     }
 
     // MARK: Import
+
+    #if !os(tvOS)
+    /// What the file picker lets you choose: scripts, and any other file, which Reel then checks.
+    private static let scriptTypes: [UTType] = [UTType(filenameExtension: "js"), .javaScript, .sourceCode, .plainText, .text, .data, .item]
+        .compactMap { $0 }
+    #endif
 
     private var importSection: some View {
         Section {
@@ -84,6 +82,14 @@ struct ExtensionsView: View {
             #if !os(tvOS)
             Button("Import from File…") { error = nil; note = nil; choosingFile = true }
                 .disabled(importing)
+                // On the button itself: beside the page's own sheets, iOS opened the picker but
+                // ignored the file you tapped.
+                .fileImporter(isPresented: $choosingFile, allowedContentTypes: Self.scriptTypes, allowsMultipleSelection: false) { result in
+                    switch result {
+                    case let .success(urls): if let url = urls.first { importFile(url) }
+                    case let .failure(failure): error = failure.localizedDescription
+                    }
+                }
             #endif
             if let error {
                 Label(error, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange).font(.footnote)
