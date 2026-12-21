@@ -7,6 +7,9 @@ final class HomeModel {
     private(set) var hero: [MediaItem] = []
     var error: String?
     private(set) var isLoading = false
+    /// Moves on with each refresh, so a load already running doesn't stop the refresh from loading.
+    @ObservationIgnored private var generation = 0
+    @ObservationIgnored private var loadingGeneration: Int?
 
     /// Fetches the catalogue rows Home shows that aren't loaded yet. The featured carousel draws
     /// on the popular rows, so those load whenever it is shown, even when their own rows are hidden.
@@ -14,9 +17,16 @@ final class HomeModel {
         var wanted = sections.filter { $0.catalogue != nil }
         if sections.contains(.hero) { wanted += [.popularMovies, .popularSeries] }
         let missing = Array(Set(wanted)).filter { rows[$0] == nil }
-        guard !missing.isEmpty, !isLoading else { return }
+        let mine = generation
+        guard !missing.isEmpty, loadingGeneration != mine else { return }
+        loadingGeneration = mine
         isLoading = true
-        defer { isLoading = false }
+        defer {
+            if loadingGeneration == mine {
+                loadingGeneration = nil
+                isLoading = false
+            }
+        }
         let results = await withTaskGroup(of: (HomeSection, [MediaItem]?).self) { group in
             for section in missing {
                 guard let source = section.catalogue else { continue }
@@ -26,6 +36,8 @@ final class HomeModel {
             for await (section, items) in group { if let items { collected[section] = items } }
             return collected
         }
+        // A refresh started meanwhile loads its own rows.
+        guard mine == generation else { return }
         rows.merge(results) { _, new in new }
         if hero.isEmpty {
             let movies = rows[.popularMovies] ?? [], series = rows[.popularSeries] ?? []
@@ -35,6 +47,7 @@ final class HomeModel {
     }
 
     func reload(_ sections: [HomeSection], trakt: TraktStore) async {
+        generation += 1
         rows = [:]
         hero = []
         await load(sections)
@@ -73,7 +86,10 @@ struct HomeView: View {
 
     private var sections: [HomeSection] { settings.visibleHomeSections }
     /// The featured carousel runs under the status bar; anything else starts below a title.
-    private var heroFirst: Bool { sections.first == .hero && (!model.hero.isEmpty || model.isLoading) }
+    private var heroFirst: Bool {
+        // Only when the carousel will show something: this profile's rules may hide every pick.
+        sections.first == .hero && (!library.shown(model.hero, hidingWatched: false).isEmpty || (model.hero.isEmpty && model.isLoading))
+    }
 
     var body: some View {
         let metrics = CardMetrics(sizeClass, scale: cardScale)

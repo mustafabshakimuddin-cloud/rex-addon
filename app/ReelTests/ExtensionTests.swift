@@ -102,6 +102,17 @@ struct ExtensionTests {
         #expect(result.updated == 0 && result.failed == 0)
     }
 
+    @Test func filesNamedInOtherScriptsDontReplaceEachOther() throws {
+        let folder = Self.folder()
+        let first = try ExtensionInstaller.importFile(Data(Self.script.utf8), named: "日本語.js", folder: folder)
+        let second = try ExtensionInstaller.importFile(Data(Self.script.utf8), named: "中文.js", folder: folder)
+        #expect(first.id != second.id)
+        #expect(first.id.hasPrefix("file.extension-"))
+        #expect(first.name == "日本語")
+        // Plain names keep the ids they always had.
+        #expect(try ExtensionInstaller.importFile(Data(Self.script.utf8), named: "My Finder.js", folder: folder).id == "file.my-finder")
+    }
+
     @Test func refusesFilesThatArentExtensions() {
         let folder = Self.folder()
         let list = thrownError { _ = try ExtensionInstaller.importFile(Data(Self.manifest.utf8), named: "manifest.json", folder: folder) }
@@ -220,6 +231,24 @@ struct ExtensionTests {
         #expect(!ExtensionNetwork.isAllowed(URL(string: "http://[::1]/")!))
         #expect(!ExtensionNetwork.isAllowed(URL(string: "file:///etc/hosts")!))
         #expect(ExtensionNetwork.isAllowed(URL(string: "https://search.example.invalid/api")!))
+    }
+
+    /// The resolver reads short, decimal, octal and hex IPv4 forms and long IPv6 forms: none of
+    /// them reaches this device or the home network.
+    @Test func otherSpellingsOfLocalAddressesStayBlocked() {
+        for address in ["http://127.1/", "http://2130706433/", "http://0x7f000001/", "http://0177.0.0.1/", "http://0x7f.0.0.1/",
+                        "http://192.168.258/", "http://10.1/", "http://[0:0:0:0:0:0:0:1]/", "http://[::ffff:7f00:1]/",
+                        "http://[::ffff:192.168.1.1]/", "http://[fe80::1]/", "http://[fd12:3456::1]/", "http://[::]/",
+                        "http://[64:ff9b::a00:1]/", "http://localhost./", "http://printer.local./"] {
+            #expect(!ExtensionNetwork.isAllowed(URL(string: address)!), "\(address)")
+        }
+        for address in ["https://1.1.1.1/", "https://16843009/", "https://[2606:4700:4700::1111]/", "https://123.example.invalid/"] {
+            #expect(ExtensionNetwork.isAllowed(URL(string: address)!), "\(address)")
+        }
+        #expect(ExtensionNetwork.ipv4("127.1") == 0x7F00_0001)
+        #expect(ExtensionNetwork.ipv4("0x7f.0.0.1") == 0x7F00_0001)
+        #expect(ExtensionNetwork.ipv4("1.2.3.256") == nil)
+        #expect(ExtensionNetwork.ipv4("example") == nil)
     }
 
     // MARK: Installing

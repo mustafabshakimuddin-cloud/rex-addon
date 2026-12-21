@@ -121,6 +121,8 @@ class TrackerStore(private val api: TrackerAccount = AniListAccount) : Observed(
     private var library: Library? = null
     private var profile = Profile.default
     private val lock = Mutex()
+    /** Moves on every profile switch and sign-out, so work begun for one account never lands in another's. */
+    private var generation = 0
     private val scope get() = Platform.scope
     private val defaults get() = Platform.defaults
 
@@ -133,6 +135,8 @@ class TrackerStore(private val api: TrackerAccount = AniListAccount) : Observed(
 
     /** Another profile's account, list and queue. */
     fun switchProfile(profile: Profile) {
+        generation++
+        isSyncing = false
         this.profile = profile
         load()
         changed()
@@ -161,7 +165,10 @@ class TrackerStore(private val api: TrackerAccount = AniListAccount) : Observed(
 
     /** Finishes sign-in with the token the service gave. */
     suspend fun connect(token: TrackerToken) {
+        val generation = generation
         val viewer = api.viewer(token.accessToken)
+        // The profile changed while the service answered: this sign-in isn't the new profile's.
+        if (generation != this.generation) return
         store(token)
         this.viewer = viewer
         defaults.putString(viewerKey, ReelJson.encodeToString(viewer))
@@ -176,6 +183,8 @@ class TrackerStore(private val api: TrackerAccount = AniListAccount) : Observed(
     }
 
     fun disconnect() {
+        generation++
+        isSyncing = false
         token = null
         viewer = null
         entries = emptyMap()
@@ -192,7 +201,9 @@ class TrackerStore(private val api: TrackerAccount = AniListAccount) : Observed(
     private suspend fun usableToken(): String? {
         val token = token ?: return null
         if (token.refreshToken != null && token.expiresWithin(1)) {
-            api.refresh(token)?.let { store(it); return it.accessToken }
+            val generation = generation
+            val fresh = api.refresh(token)
+            if (fresh != null && generation == this.generation) { store(fresh); return fresh.accessToken }
         }
         return token.accessToken
     }
@@ -204,12 +215,15 @@ class TrackerStore(private val api: TrackerAccount = AniListAccount) : Observed(
         if (token == null) return
         val userID = viewer?.id ?: return
         lock.withLock {
+            val generation = generation
             isSyncing = true
             changed()
             try {
                 val token = usableToken() ?: return@withLock
-                send(token, userID)
+                send(token, userID, generation)
                 val list = api.list(token, userID)
+                // Another profile or a sign-out since: this list isn't for the account now in use.
+                if (generation != this.generation) return@withLock
                 entries = list.associateBy { it.mediaID }
                 runCatching { listFile.writeText(ReelJson.encodeToString(list)) }
                 lastSync = now()
@@ -218,20 +232,22 @@ class TrackerStore(private val api: TrackerAccount = AniListAccount) : Observed(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: TrackerSignedOut) {
-                disconnect()
-                syncError = e.readable()
+                if (generation == this.generation) {
+                    disconnect()
+                    syncError = e.readable()
+                }
             } catch (e: Exception) {
-                syncError = e.readable()
+                if (generation == this.generation) syncError = e.readable()
             } finally {
-                isSyncing = false
+                if (generation == this.generation) isSyncing = false
                 changed()
             }
         }
     }
 
     /** Sends the queue in order; a change the service refuses outright is dropped, one that couldn't be sent waits. */
-    private suspend fun send(token: String, userID: Int) {
-        while (pending.isNotEmpty()) {
+    private suspend fun send(token: String, userID: Int, generation: Int = this.generation) {
+        while (generation == this.generation && pending.isNotEmpty()) {
             val change = pending.first()
             try {
                 api.save(token, userID, change.mediaID, change.status, change.progress, change.score)
@@ -243,7 +259,9 @@ class TrackerStore(private val api: TrackerAccount = AniListAccount) : Observed(
                 if (HTTP.isOffline(e) || HTTP.isTransient(e)) throw e
                 AppLog.record(tracker.title, e)
             }
-            pending = pending.drop(1)
+            if (generation != this.generation) return
+            // A newer change for the same title merged in while this one was sent stays, to go next.
+            if (pending.firstOrNull() == change) pending = pending.drop(1)
             saveQueue()
         }
     }
@@ -267,16 +285,21 @@ class TrackerStore(private val api: TrackerAccount = AniListAccount) : Observed(
         if (token == null) return
         val userID = viewer?.id ?: return
         lock.withLock {
+            val generation = generation
             try {
-                send(usableToken() ?: return@withLock, userID)
+                send(usableToken() ?: return@withLock, userID, generation)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: TrackerSignedOut) {
-                disconnect()
-                syncError = e.readable()
+                if (generation == this.generation) {
+                    disconnect()
+                    syncError = e.readable()
+                }
             } catch (e: Exception) {
-                syncError = e.readable()
-                changed()
+                if (generation == this.generation) {
+                    syncError = e.readable()
+                    changed()
+                }
             }
         }
     }

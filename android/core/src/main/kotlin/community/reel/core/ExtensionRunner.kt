@@ -35,7 +35,9 @@ import java.util.concurrent.atomic.AtomicInteger
  */
 object ExtensionNetwork {
     /** What a request came back with, as an extension reads it. */
-    data class Answer(val status: Int, val statusText: String, val headers: Map<String, String>, val body: String, val url: String)
+    data class Answer(val status: Int, val statusText: String, val headers: Map<String, String>, val body: String, val url: String,
+                      /** The bytes as they came, when they aren't text (a .torrent, an image), for arrayBuffer(). */
+                      val bytes: ByteArray? = null)
 
     fun interface Fetch { suspend fun fetch(request: Request): Answer }
 
@@ -73,10 +75,12 @@ object ExtensionNetwork {
                 val source = response.body.source()
                 if (source.request(RESPONSE_LIMIT + 1L)) throw IOException("the answer is larger than Reel allows")
                 val charset = response.body.contentType()?.charset() ?: Charsets.UTF_8
-                val text = source.readByteArray().toString(charset)
+                val raw = source.readByteArray()
+                val text = raw.toString(charset)
+                val isText = runCatching { charset.newDecoder().decode(java.nio.ByteBuffer.wrap(raw)) }.isSuccess
                 val headers = HashMap<String, String>()
                 for (name in response.headers.names()) headers[name.lowercase()] = response.headers.values(name).joinToString(", ")
-                Answer(response.code, response.message, headers, text, response.request.url.toString())
+                Answer(response.code, response.message, headers, text, response.request.url.toString(), if (isText) null else raw)
             }
         }
     }
@@ -97,24 +101,75 @@ object ExtensionNetwork {
         var host = parsed.host.lowercase()
         if (host.isEmpty()) return false
         if (host.startsWith("[") && host.endsWith("]")) host = host.drop(1).dropLast(1)
+        host = host.removeSuffix(".")
         if (host == "localhost" || host.endsWith(".localhost") || host.endsWith(".local") || host.endsWith(".internal") ||
             host.endsWith(".lan") || host.endsWith(".home.arpa")) return false
         if (host.contains(':')) {
-            // IPv6: loopback, unspecified, link-local and unique-local stay off limits.
-            return !(host == "::1" || host == "::" || host == "0:0:0:0:0:0:0:1" || host == "0:0:0:0:0:0:0:0" ||
-                host.startsWith("fe8") || host.startsWith("fe9") || host.startsWith("fea") || host.startsWith("feb") ||
-                host.startsWith("fc") || host.startsWith("fd") || host.startsWith("::ffff:"))
+            // IPv6, read as the system reads it, so a long or mixed spelling can't slip past.
+            val bytes = ipv6(host) ?: return false
+            return if (bytes.size == 4) isPublicV4(toInt(bytes)) else isPublicV6(bytes)
         }
-        val octets = host.split('.').map { it.toIntOrNull() }
-        if (octets.size == 4 && octets.all { it != null }) {
-            val a = octets[0]!!
-            val b = octets[1]!!
-            if (a == 0 || a == 10 || a == 127 || a >= 224) return false
-            if (a == 169 && b == 254) return false
-            if (a == 172 && b in 16..31) return false
-            if (a == 192 && b == 168) return false
-            if (a == 100 && b in 64..127) return false
+        // Every way the resolver reads an IPv4 address: "127.1", "2130706433", "0x7f.1", "0177.0.0.1".
+        ipv4(host)?.let { return isPublicV4(it) }
+        return true
+    }
+
+    /**
+     * An IPv4 address as the system's resolver reads one (inet_aton): one to four parts, each
+     * decimal, octal (a leading 0) or hexadecimal (0x), the last filling the bytes that are left.
+     */
+    fun ipv4(host: String): Long? {
+        val parts = host.split('.')
+        if (parts.size !in 1..4) return null
+        val values = parts.map { part ->
+            val text = part.lowercase()
+            when {
+                text.startsWith("0x") -> if (text.length == 2) 0L else text.drop(2).toLongOrNull(16)
+                text.length > 1 && text.startsWith("0") -> text.drop(1).toLongOrNull(8)
+                else -> text.toLongOrNull(10)
+            }?.takeIf { it >= 0 } ?: return null
         }
+        var address = 0L
+        values.dropLast(1).forEachIndexed { index, value ->
+            if (value > 255) return null
+            address = address or (value shl (24 - 8 * index))
+        }
+        val room = 8 * (5 - values.size)
+        val last = values.last()
+        if (last >= (1L shl room)) return null
+        return address or last
+    }
+
+    fun isPublicV4(address: Long): Boolean {
+        val a = (address shr 24) and 0xFF
+        val b = (address shr 16) and 0xFF
+        if (a == 0L || a == 10L || a == 127L || a >= 224L) return false
+        if (a == 169L && b == 254L) return false
+        if (a == 172L && b in 16L..31L) return false
+        if (a == 192L && b == 168L) return false
+        if (a == 100L && b in 64L..127L) return false
+        return true
+    }
+
+    /** An IPv6 literal's bytes (no lookup: only an address is parsed); four bytes for an IPv4-mapped one. */
+    private fun ipv6(host: String): ByteArray? =
+        if (host.any { !(it.isLetterOrDigit() || it == ':' || it == '.') }) null
+        else runCatching { java.net.InetAddress.getByName(host).address }.getOrNull()
+
+    private fun toInt(bytes: ByteArray): Long = bytes.fold(0L) { acc, byte -> (acc shl 8) or (byte.toLong() and 0xFF) }
+
+    /**
+     * Loopback, unspecified, IPv4-mapped or -compatible, link-local, site-local, unique-local and
+     * multicast addresses stay off limits; NAT64 addresses are judged by the IPv4 address inside.
+     */
+    fun isPublicV6(bytes: ByteArray): Boolean {
+        if (bytes.size != 16) return false
+        val b = bytes.map { it.toInt() and 0xFF }
+        if (b.take(10).all { it == 0 }) return false
+        if (b[0] == 0xFF) return false
+        if (b[0] == 0xFE && (b[1] and 0x80) == 0x80) return false
+        if ((b[0] and 0xFE) == 0xFC) return false
+        if (b.take(12) == listOf(0x00, 0x64, 0xFF, 0x9B, 0, 0, 0, 0, 0, 0, 0, 0)) return isPublicV4(toInt(bytes.copyOfRange(12, 16)))
         return true
     }
 }
@@ -257,13 +312,15 @@ class ExtensionRunner(private val code: String, private val fetcher: ExtensionNe
           }
           g.Headers = Headers;
           class Response {
-            constructor(body, init) { init = init || {}; this._body = body == null ? '' : String(body); this.status = init.status === undefined ? 200 : init.status;
+            constructor(body, init) { init = init || {}; this._body = body == null ? '' : String(body); this._bytes64 = init.bytes64 || null; this.status = init.status === undefined ? 200 : init.status;
               this.statusText = init.statusText || ''; this.headers = new Headers(init.headers); this.url = init.url || ''; this.ok = this.status >= 200 && this.status < 300;
               this.redirected = false; this.bodyUsed = false; this.type = 'basic'; }
             text() { this.bodyUsed = true; return Promise.resolve(this._body); }
             json() { this.bodyUsed = true; try { return Promise.resolve(JSON.parse(this._body)); } catch (e) { return Promise.reject(e); } }
-            arrayBuffer() { this.bodyUsed = true; return Promise.resolve(new g.TextEncoder().encode(this._body).buffer); }
-            clone() { return new Response(this._body, { status: this.status, statusText: this.statusText, headers: this.headers, url: this.url }); }
+            arrayBuffer() { this.bodyUsed = true;
+              if (this._bytes64) { const bin = g.atob(this._bytes64); const out = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i); return Promise.resolve(out.buffer); }
+              return Promise.resolve(new g.TextEncoder().encode(this._body).buffer); }
+            clone() { return new Response(this._body, { status: this.status, statusText: this.statusText, headers: this.headers, url: this.url, bytes64: this._bytes64 }); }
           }
           g.Response = Response;
           g.AbortController = class { constructor() { this.signal = { aborted: false, reason: undefined, addEventListener: quiet, removeEventListener: quiet, throwIfAborted: quiet }; } abort(reason) { this.signal.aborted = true; this.signal.reason = reason; } };
@@ -280,7 +337,7 @@ class ExtensionRunner(private val code: String, private val fetcher: ExtensionNe
               if (init.signal && init.signal.aborted) { reject(new Error('The operation was aborted.')); return; }
               nativeFetch(String(address), String(init.method || 'GET'), JSON.stringify(flat), body == null ? null : body).then(function (answer) {
                 const r = JSON.parse(answer);
-                resolve(new Response(r.body, { status: r.status, statusText: r.statusText, headers: r.headers, url: r.url }));
+                resolve(new Response(r.body, { status: r.status, statusText: r.statusText, headers: r.headers, url: r.url, bytes64: r.bytes64 || null }));
               }, function (error) { reject(new TypeError(String((error && error.message) || error))); });
             });
           };
@@ -398,6 +455,7 @@ class ExtensionRunner(private val code: String, private val fetcher: ExtensionNe
             put("headers", JsonObject(answer.headers.mapKeys { it.key.lowercase() }.mapValues { JsonPrimitive(it.value) }))
             put("body", answer.body)
             put("url", answer.url)
+            answer.bytes?.let { put("bytes64", java.util.Base64.getEncoder().encodeToString(it)) }
         }.toString()
     }
 }

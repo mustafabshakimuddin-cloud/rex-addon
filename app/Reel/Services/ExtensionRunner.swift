@@ -29,21 +29,75 @@ enum ExtensionNetwork {
         guard let scheme = url.scheme?.lowercased(), scheme == "https" || scheme == "http",
               var host = url.host?.lowercased(), !host.isEmpty else { return false }
         if host.hasPrefix("[") && host.hasSuffix("]") { host = String(host.dropFirst().dropLast()) }
+        if host.hasSuffix(".") { host.removeLast() }
         if host == "localhost" || host.hasSuffix(".localhost") || host.hasSuffix(".local") || host.hasSuffix(".internal")
             || host.hasSuffix(".lan") || host.hasSuffix(".home.arpa") { return false }
         if host.contains(":") {
-            // IPv6: loopback, unspecified, link-local and unique-local stay off limits.
-            return !(host == "::1" || host == "::" || host.hasPrefix("fe8") || host.hasPrefix("fe9") || host.hasPrefix("fea")
-                     || host.hasPrefix("feb") || host.hasPrefix("fc") || host.hasPrefix("fd") || host.hasPrefix("::ffff:"))
+            // IPv6, read as the system reads it, so a long or mixed spelling can't slip past.
+            guard let bytes = ipv6(host) else { return false }
+            return isPublic(ipv6: bytes)
         }
-        let octets = host.split(separator: ".").map { Int($0) }
-        if octets.count == 4, octets.allSatisfy({ $0 != nil }) {
-            let a = octets[0] ?? 0, b = octets[1] ?? 0
-            if a == 0 || a == 10 || a == 127 || a >= 224 { return false }
-            if a == 169 && b == 254 { return false }
-            if a == 172 && (16...31).contains(b) { return false }
-            if a == 192 && b == 168 { return false }
-            if a == 100 && (64...127).contains(b) { return false }
+        // Every way the resolver reads an IPv4 address: "127.1", "2130706433", "0x7f.1", "0177.0.0.1".
+        if let address = ipv4(host) { return isPublic(ipv4: address) }
+        return true
+    }
+
+    /// An IPv4 address as the system's resolver reads one (inet_aton): one to four parts, each
+    /// decimal, octal (a leading 0) or hexadecimal (0x), the last filling the bytes that are left.
+    static func ipv4(_ host: String) -> UInt32? {
+        let parts = host.split(separator: ".", omittingEmptySubsequences: false)
+        guard (1...4).contains(parts.count) else { return nil }
+        var values: [UInt64] = []
+        for part in parts {
+            let text = part.lowercased()
+            let value: UInt64?
+            if text.hasPrefix("0x") {
+                value = text.count == 2 ? 0 : UInt64(text.dropFirst(2), radix: 16)
+            } else if text.count > 1, text.hasPrefix("0") {
+                value = UInt64(text.dropFirst(), radix: 8)
+            } else {
+                value = UInt64(text, radix: 10)
+            }
+            guard let value else { return nil }
+            values.append(value)
+        }
+        var address: UInt64 = 0
+        for (index, value) in values.dropLast().enumerated() {
+            guard value <= 255 else { return nil }
+            address |= value << UInt64(24 - 8 * index)
+        }
+        let room = UInt64(8 * (5 - values.count))
+        guard let last = values.last, last < (UInt64(1) << room) else { return nil }
+        return UInt32(address | last)
+    }
+
+    static func isPublic(ipv4 address: UInt32) -> Bool {
+        let a = address >> 24, b = (address >> 16) & 0xFF
+        if a == 0 || a == 10 || a == 127 || a >= 224 { return false }
+        if a == 169 && b == 254 { return false }
+        if a == 172 && (16...31).contains(b) { return false }
+        if a == 192 && b == 168 { return false }
+        if a == 100 && (64...127).contains(b) { return false }
+        return true
+    }
+
+    static func ipv6(_ host: String) -> [UInt8]? {
+        var raw = in6_addr()
+        guard host.withCString({ inet_pton(AF_INET6, $0, &raw) }) == 1 else { return nil }
+        return withUnsafeBytes(of: &raw) { Array($0) }
+    }
+
+    /// Loopback, unspecified, IPv4-mapped or -compatible, link-local, site-local, unique-local and
+    /// multicast addresses stay off limits; NAT64 addresses are judged by the IPv4 address inside.
+    static func isPublic(ipv6 bytes: [UInt8]) -> Bool {
+        guard bytes.count == 16 else { return false }
+        if bytes[0..<10].allSatisfy({ $0 == 0 }) { return false }
+        if bytes[0] == 0xFF { return false }
+        if bytes[0] == 0xFE && (bytes[1] & 0x80) == 0x80 { return false }
+        if (bytes[0] & 0xFE) == 0xFC { return false }
+        if bytes[0..<12].elementsEqual([0x00, 0x64, 0xFF, 0x9B, 0, 0, 0, 0, 0, 0, 0, 0]) {
+            let embedded = bytes[12...].reduce(UInt32(0)) { $0 << 8 | UInt32($1) }
+            return isPublic(ipv4: embedded)
         }
         return true
     }
@@ -66,6 +120,10 @@ private final class Once: @unchecked Sendable {
     private let lock = NSLock()
     private var continuation: CheckedContinuation<String, Error>?
     private var outcome: Result<String, Error>?
+    /// Whether the run began, and whether it has been counted as ended; read and written only on
+    /// the runner's queue.
+    var runStarted = false
+    var runCounted = false
 
     func set(_ continuation: CheckedContinuation<String, Error>) {
         lock.lock()
@@ -152,22 +210,27 @@ final class ExtensionRunner: @unchecked Sendable {
                 DispatchQueue.global().asyncAfter(deadline: .now() + timeout) { [weak self] in
                     once.finish(.failure(ExtensionError.timedOut))
                     self?.checkResponsive()
+                    // A script that never answers still ends its run, so the next search starts with
+                    // its own request allowance and no timers left over.
+                    self?.queue.async { self?.endRun(once) }
                 }
                 queue.async { self.start(method, queryJSON: queryJSON, optionsJSON: optionsJSON, once: once) }
             }
-        } onCancel: {
+        } onCancel: { [weak self] in
             once.finish(.failure(CancellationError()))
+            self?.queue.async { self?.endRun(once) }
         }
     }
 
     private func start(_ method: String, queryJSON: String, optionsJSON: String, once: Once) {
+        // Already over (timed out or cancelled before it began): nothing to start.
+        guard !once.runCounted else { return }
         if activeRuns == 0 { requests = 0 }
         activeRuns += 1
-        var ended = false
+        once.runStarted = true
         let done: @convention(block) (JSValue?, JSValue?) -> Void = { [weak self] error, value in
-            guard !ended else { return }
-            ended = true
-            self?.runEnded()
+            guard !once.runCounted else { return }
+            self?.endRun(once)
             if let error, !error.isNull, !error.isUndefined {
                 once.finish(.failure(ExtensionError.searchFailed(error.toString() ?? "unknown error")))
             } else {
@@ -178,9 +241,16 @@ final class ExtensionRunner: @unchecked Sendable {
         _ = run?.call(withArguments: [method, queryJSON, optionsJSON, JSValue(object: unsafeBitCast(done, to: AnyObject.self), in: context) as Any])
         if let exception = context.exception {
             context.exception = nil
-            if !ended { ended = true; runEnded() }
+            endRun(once)
             once.finish(.failure(ExtensionError.searchFailed(exception.toString() ?? "unknown error")))
         }
+    }
+
+    /// Counts one run as ended, once, whichever of its answer, time limit or cancel comes first.
+    private func endRun(_ once: Once) {
+        guard !once.runCounted else { return }
+        once.runCounted = true
+        if once.runStarted { runEnded() }
     }
 
     /// When nothing is running any more, timers left behind are dropped.
@@ -265,12 +335,15 @@ final class ExtensionRunner: @unchecked Sendable {
                     if let key = key as? String { headers[key.lowercased()] = "\(value)" }
                 }
                 let headerText = (try? JSONSerialization.data(withJSONObject: headers)).flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
-                let text = String(data: data, encoding: .utf8) ?? String(decoding: data, as: UTF8.self)
+                let decoded = String(data: data, encoding: .utf8)
+                let text = decoded ?? String(decoding: data, as: UTF8.self)
+                // Bytes that aren't text (a .torrent, an image) also go as they came, for arrayBuffer().
+                let bytes: Any = decoded == nil ? data.base64EncodedString() : NSNull()
                 let status = http?.statusCode ?? 200
                 let statusText = HTTPURLResponse.localizedString(forStatusCode: status)
                 let finalAddress = response.url?.absoluteString ?? address
                 self.queue.async {
-                    _ = reply.value.call(withArguments: [NSNull(), status, statusText, headerText, text, finalAddress])
+                    _ = reply.value.call(withArguments: [NSNull(), status, statusText, headerText, text, finalAddress, bytes])
                     self.context.exception = nil
                 }
             } catch {
@@ -419,13 +492,15 @@ final class ExtensionRunner: @unchecked Sendable {
       }
       g.Headers = Headers;
       class Response {
-        constructor(body, init) { init = init || {}; this._body = body == null ? '' : String(body); this.status = init.status === undefined ? 200 : init.status;
+        constructor(body, init) { init = init || {}; this._body = body == null ? '' : String(body); this._bytes64 = init.bytes64 || null; this.status = init.status === undefined ? 200 : init.status;
           this.statusText = init.statusText || ''; this.headers = new Headers(init.headers); this.url = init.url || ''; this.ok = this.status >= 200 && this.status < 300;
           this.redirected = false; this.bodyUsed = false; this.type = 'basic'; }
         text() { this.bodyUsed = true; return Promise.resolve(this._body); }
         json() { this.bodyUsed = true; try { return Promise.resolve(JSON.parse(this._body)); } catch (e) { return Promise.reject(e); } }
-        arrayBuffer() { this.bodyUsed = true; return Promise.resolve(new g.TextEncoder().encode(this._body).buffer); }
-        clone() { return new Response(this._body, { status: this.status, statusText: this.statusText, headers: this.headers, url: this.url }); }
+        arrayBuffer() { this.bodyUsed = true;
+          if (this._bytes64) { const bin = g.atob(this._bytes64); const out = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i); return Promise.resolve(out.buffer); }
+          return Promise.resolve(new g.TextEncoder().encode(this._body).buffer); }
+        clone() { return new Response(this._body, { status: this.status, statusText: this.statusText, headers: this.headers, url: this.url, bytes64: this._bytes64 }); }
       }
       g.Response = Response;
       g.AbortController = class { constructor() { this.signal = { aborted: false, reason: undefined, addEventListener: quiet, removeEventListener: quiet, throwIfAborted: quiet }; } abort(reason) { this.signal.aborted = true; this.signal.reason = reason; } };
@@ -441,9 +516,9 @@ final class ExtensionRunner: @unchecked Sendable {
         return new Promise(function (resolve, reject) {
           if (init.signal && init.signal.aborted) { reject(new Error('The operation was aborted.')); return; }
           nativeFetch(String(address), String(init.method || 'GET'), JSON.stringify(flat), body == null ? null : body,
-            function (error, status, statusText, headerText, text, finalURL) {
+            function (error, status, statusText, headerText, text, finalURL, bytes64) {
               if (error) { reject(new TypeError(String(error))); return; }
-              resolve(new Response(text, { status: status, statusText: statusText, headers: JSON.parse(headerText), url: finalURL }));
+              resolve(new Response(text, { status: status, statusText: statusText, headers: JSON.parse(headerText), url: finalURL, bytes64: bytes64 }));
             });
         });
       };
@@ -555,6 +630,9 @@ actor ExtensionHost {
             if found.isEmpty, let firstError { throw firstError }
             await record(item.id, working: true, message: nil, found: found.count)
             return found
+        } catch is CancellationError {
+            // The search was called off (the list closed, a newer search began): says nothing about the extension.
+            throw CancellationError()
         } catch {
             await record(item.id, working: false, message: error.localizedDescription, found: 0)
             throw error

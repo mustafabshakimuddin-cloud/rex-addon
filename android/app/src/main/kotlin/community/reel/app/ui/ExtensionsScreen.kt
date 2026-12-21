@@ -47,6 +47,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -350,12 +351,21 @@ private fun ExtensionTag(text: String, tint: Color) {
         modifier = Modifier.clip(RoundedCornerShape(5.dp)).background(tint.copy(alpha = 0.15f)).padding(horizontal = 6.dp, vertical = 2.dp))
 }
 
+/** How much of a script the code view shows. */
+private const val SHOWN_CODE_LIMIT = 200_000
+
 /** The extension's script as it is on this device, to read. */
 @Composable
 private fun ExtensionCodeDialog(item: SourceExtension, onDismiss: () -> Unit) {
     var code by remember(item.id) { mutableStateOf<String?>(null) }
     LaunchedEffect(item.id) {
-        code = withContext(Dispatchers.IO) { runCatching { ExtensionStore.code(item.id) }.getOrElse { it.readable() } }
+        code = withContext(Dispatchers.IO) {
+            // As on iPhone: a very long script is cut for showing, or the dialog stalls drawing it.
+            runCatching { ExtensionStore.code(item.id) }.map { text ->
+                if (text.length <= SHOWN_CODE_LIMIT) text
+                else text.take(SHOWN_CODE_LIMIT) + "\n\n… " + "(%d more characters)".tr(text.length - SHOWN_CODE_LIMIT)
+            }.getOrElse { it.readable() }
+        }
     }
     AlertDialog(onDismissRequest = onDismiss, title = { Text(item.name) },
         text = {
@@ -377,14 +387,21 @@ private fun ExtensionSettingsDialog(settings: AppSettings, id: String, onDismiss
     fun write(key: String, value: ExtensionValue) {
         settings.sourceExtensions = settings.sourceExtensions.map { if (it.id == id) it.copy(settings = it.settings + (key to value)) else it }
     }
+    // Moves on with Reset to Defaults, so the text fields show the defaults again.
+    var resets by remember(id) { mutableIntStateOf(0) }
     AlertDialog(onDismissRequest = onDismiss, title = { Text(item.name) },
         text = {
             Column(Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("These go to the extension with each search.".tr(), fontSize = 12.sp, color = Theme.secondaryText)
-                item.options.forEach { option -> OptionField(option, item.effectiveSettings[option.key]) { write(option.key, it) } }
+                androidx.compose.runtime.key(resets) {
+                    item.options.forEach { option -> OptionField(option, item.effectiveSettings[option.key]) { write(option.key, it) } }
+                }
             }
         },
-        dismissButton = { TextButton({ settings.sourceExtensions = settings.sourceExtensions.map { if (it.id == id) it.copy(settings = emptyMap()) else it } }) { Text("Reset to Defaults".tr(), color = Theme.problem) } },
+        dismissButton = { TextButton({
+            settings.sourceExtensions = settings.sourceExtensions.map { if (it.id == id) it.copy(settings = emptyMap()) else it }
+            resets++
+        }) { Text("Reset to Defaults".tr(), color = Theme.problem) } },
         confirmButton = { TextButton(onDismiss) { Text("Done".tr()) } })
 }
 

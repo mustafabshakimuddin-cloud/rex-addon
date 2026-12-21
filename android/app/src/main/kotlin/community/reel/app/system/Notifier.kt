@@ -107,7 +107,7 @@ object Notifier {
             val fire = EpisodeTiming.fireTime(episode.date)
             val delay = Duration.between(time, fire).toMillis().coerceAtLeast(0)
             work.enqueue(OneTimeWorkRequestBuilder<EpisodeWorker>().setInitialDelay(delay, TimeUnit.MILLISECONDS).addTag(EPISODE_TAG)
-                .setInputData(Data.Builder().putString("title", episode.item.name).putString("id", episode.item.id)
+                .setInputData(Data.Builder().putString("title", episode.item.name).putString("id", episode.item.id).putString("episode", episode.id)
                     .putString("body", "%s · %s is out.".tr(episode.episode.code, episode.episode.title)).build()).build())
         }
     }
@@ -123,7 +123,9 @@ object Notifier {
     class EpisodeWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
         override suspend fun doWork(): Result {
             val id = inputData.getString("id") ?: return Result.success()
-            post(applicationContext, id.hashCode(), NotificationCompat.Builder(applicationContext, EPISODES)
+            // One notification per episode: two out the same day don't replace each other.
+            val episode = inputData.getString("episode") ?: id
+            post(applicationContext, episode.hashCode(), NotificationCompat.Builder(applicationContext, EPISODES)
                 .setSmallIcon(R.drawable.ic_notification)
                 .setContentTitle(inputData.getString("title"))
                 .setContentText(inputData.getString("body"))

@@ -87,6 +87,11 @@ struct SetupView: View {
                     ForEach(DebridService.allCases) { Text($0 == .none ? "Choose a service" : $0.name).tag($0) }
                 }
                 .pickerStyle(.menu)
+                // The field shows the chosen service's own key, so it never goes to another service.
+                .onChange(of: settings.debridService) { _, _ in
+                    keyDraft = settings.debridKey
+                    testState = .idle
+                }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 if settings.debridService != .none {
                     SecureField("API key", text: $keyDraft)

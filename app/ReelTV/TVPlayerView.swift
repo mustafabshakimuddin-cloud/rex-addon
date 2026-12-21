@@ -52,7 +52,7 @@ struct PlayerView: View {
         ZStack {
             Color.black.ignoresSafeArea()
             picture
-            SubtitleOverlay(feed: model.subtitles, bottomInset: controlsVisible ? 260 : 60, appearance: settings.subtitleAppearance)
+            SubtitleOverlay(feed: model.subtitles, bottomInset: controlsVisible ? 260 : 60, appearance: settings.subtitleAppearance, fills: model.fillsScreen)
             catcher
 
             if let skipFlash {
@@ -557,8 +557,10 @@ struct PlayerView: View {
     private func rememberChoices() {
         guard model.hasFirstFrame, !session.isCloud else { return }
         let audio = model.audioTracks.first { $0.id == model.activeAudio }?.language
-        let wouldAutoplay = settings.autoplaySubtitles
-            && model.subtitleTracks.contains { Languages.matches($0.language ?? "", preferred: settings.preferredSubtitleLanguage) }
+        // Anime turns its subtitles on whatever their language, so "off" is worth keeping there too.
+        let wouldAutoplay = (settings.autoplaySubtitles
+            && model.subtitleTracks.contains { Languages.matches($0.language ?? "", preferred: settings.preferredSubtitleLanguage) })
+            || (library.isAnimeTitle(session.target.item) && !model.subtitleTracks.isEmpty)
         let subtitle: String? = model.activeSubtitle == nil
             ? (wouldAutoplay ? "" : nil)
             : model.subtitleTracks.first { $0.id == model.activeSubtitle }?.language
@@ -566,7 +568,7 @@ struct PlayerView: View {
         var choice = ViewingChoice(audioLanguage: audio.flatMap { $0.isEmpty || $0 == "und" ? nil : $0 },
                                    subtitleLanguage: subtitle.flatMap { $0 == "und" ? nil : $0 },
                                    subtitleDelay: model.subtitleDelay, fillsScreen: model.fillsScreen,
-                                   rate: model.boosted ? 1 : model.rate)
+                                   rate: model.chosenRate)
         choice.introStart = previous?.introStart
         choice.introEnd = previous?.introEnd
         ViewingPreferences.store(choice, for: session.target.item.id)
@@ -586,6 +588,8 @@ struct PlayerView: View {
     private func scrobble(_ action: Trakt.ScrobbleAction) {
         guard !session.isCloud, !sentStop else { return }
         if action == .stop { sentStop = true }
+        // Anime can go to AniList only (Settings → Sync and Services).
+        if !settings.animeToTrakt, library.isAnimeTitle(session.target.item) { return }
         trakt.scrobble(action, target: session.target, position: model.currentTime, duration: model.duration)
     }
 
@@ -610,7 +614,7 @@ struct PlayerView: View {
     private func playNext() {
         guard let nextEpisode else { return }
         scrobble(.stop)
-        library.record(session.target, position: model.duration, duration: model.duration, live: true)
+        model.markWatched()
         playback.playNext(PlaybackTarget(item: session.target.item, episode: nextEpisode), after: session,
                           settings: settings, library: library)
     }

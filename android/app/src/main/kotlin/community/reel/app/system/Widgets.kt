@@ -94,10 +94,13 @@ object Widgets {
         }
         val data = WidgetData(continuing, coming)
         if (data == lastWritten) return
-        File(folder, "widgets.json").writeText(ReelJson.encodeToString(WidgetData.serializer(), data))
+        // Files off the main thread: publishing runs from the app's main scope.
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            File(folder, "widgets.json").writeText(ReelJson.encodeToString(WidgetData.serializer(), data))
+            // Pictures of titles no longer shown go.
+            folder.listFiles()?.filter { it.name.endsWith(".jpg") && it.name !in keep }?.forEach { it.delete() }
+        }
         lastWritten = data
-        // Pictures of titles no longer shown go.
-        folder.listFiles()?.filter { it.name.endsWith(".jpg") && it.name !in keep }?.forEach { it.delete() }
         runCatching { ContinueWatchingWidget().updateAll(context); NextEpisodesWidget().updateAll(context) }
     }
 
@@ -105,10 +108,13 @@ object Widgets {
         url ?: return null
         val file = "$name.jpg"
         val path = File(folder, file)
-        if (path.exists()) return file
+        if (kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { path.exists() }) return file
         val result = SingletonImageLoader.get(context).execute(ImageRequest.Builder(context).data(url).size(400).allowHardware(false).build())
         val bitmap = result.image?.toBitmap() ?: return null
-        return runCatching { path.outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 70, it) }; file }.getOrNull()
+        // JPEG compression and the write are slow enough to stutter the screen on the main thread.
+        return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching { path.outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 70, it) }; file }.getOrNull()
+        }
     }
 
     fun imageFile(context: Context, name: String?) = name?.let { File(folder(context), it).takeIf { file -> file.exists() } }

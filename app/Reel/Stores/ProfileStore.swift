@@ -109,6 +109,13 @@ final class ProfileStore {
         defaults.removeObject(forKey: profile.key("player.choices"))
         defaults.removeObject(forKey: profile.key("trakt.lastActivities"))
         Keychain.write("", for: profile.key("trakt.token"))
+        // Its anime list accounts too: sign-in, account, waiting changes and the saved list.
+        for tracker in Tracker.allCases {
+            Keychain.write("", for: profile.key("\(tracker.rawValue).token"))
+            defaults.removeObject(forKey: profile.key("\(tracker.rawValue).viewer"))
+            defaults.removeObject(forKey: profile.key("\(tracker.rawValue).queue"))
+            try? FileManager.default.removeItem(at: profile.file("\(tracker.rawValue)-list"))
+        }
         save()
     }
 

@@ -46,6 +46,19 @@ class ReleaseFeedsTests {
         assertEquals("dandadan", ReleaseFeeds.showKey("Dandadan S02E05 1080p WEB H264-VARYG"))
     }
 
+    @Test fun feedsAddedTogetherAreAllLearnedOnTheFirstRead() = runBlocking {
+        val feeds = ReleaseFeeds()
+        feeds.add(server.url("/a").toString())
+        feeds.add(server.url("/b").toString())
+        val frieren = MediaItem("anilist:154587", MediaKind.SERIES, "Frieren: Beyond Journey's End",
+            anime = AnimeInfo(anilistID = 154587, titleRomaji = "Sousou no Frieren"))
+        body = rss("[SubsPlease] Sousou no Frieren - 28 (1080p) [AAAA1111].mkv")
+        assertTrue(feeds.check(listOf(frieren)).isEmpty())
+        // Both feeds were read once already, so a new episode on them is news.
+        body = rss("[SubsPlease] Sousou no Frieren - 28 (1080p) [AAAA1111].mkv", "[SubsPlease] Sousou no Frieren - 29 (1080p) [BBBB2222].mkv")
+        assertEquals(listOf(29), feeds.check(listOf(frieren)).map { it.episode })
+    }
+
     @Test fun saysWhatsNewOnceAndNeverFloods() = runBlocking {
         val feeds = ReleaseFeeds()
         feeds.add(server.url("/rss").toString())

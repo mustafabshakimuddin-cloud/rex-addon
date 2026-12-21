@@ -28,6 +28,10 @@ enum EngineHost {
         return engine
     }()
 
+    /// The player that last started a title on the engine. A player closing after another took
+    /// over (a session replaced while its window was open) leaves the engine to the new one.
+    static var owner: ObjectIdentifier?
+
     /// iPhone and iPad keep a paused video whole when the app goes to the background. The engine's
     /// default releases it 15 s after the app leaves, so any longer app switch came back to a
     /// reload that reopened the stream and sought back to the paused frame. Kept, the return is
@@ -143,6 +147,8 @@ final class PlayerModel {
     var sleepTimer: SleepTimer? {
         didSet { sleepFired = false }
     }
+    /// The length picked for the running timer, so the menu shows it picked when it opens again.
+    var sleepMinutes: Int?
     /// Raised when the sleep timer paused playback.
     private(set) var sleepFired = false
     /// Being held for double speed.
@@ -165,7 +171,14 @@ final class PlayerModel {
     let pip = PictureInPicture()
     @ObservationIgnored private var bag = Set<AnyCancellable>()
     private var started = false
+    /// Set once the player is closed: work still on its way (a reconnect, a subtitle lookup, the
+    /// lock screen picture) then leaves the shared engine, and the next title on it, alone.
+    @ObservationIgnored private var stopped = false
     private var restoring = false
+    /// Play pressed while the video was being reopened: it plays once it's back.
+    @ObservationIgnored private var playAfterRestore = false
+    /// Up Next marked this one finished: nothing saved after that (the close) moves it back.
+    @ObservationIgnored private var progressLocked = false
     private var lastSaved: Double = -100
     private var onProgress: ((Double, Double) -> Void)?
     private var loadOptions = LoadOptions()
@@ -230,8 +243,9 @@ final class PlayerModel {
                hdr: HDRDisplay.Options = HDRDisplay.Options(), styledSubtitles: Bool = false,
                autoplay: Bool = true,
                onProgress: @escaping (Double, Double) -> Void) {
-        guard !started, let engine else { return }
+        guard !started, !stopped, let engine else { return }
         started = true
+        EngineHost.owner = ObjectIdentifier(self)
         self.onProgress = onProgress
         engine.videoGravity = fillsScreen ? .resizeAspectFill : .resizeAspect
 
@@ -260,7 +274,7 @@ final class PlayerModel {
         if let artwork {
             let base = info
             Task {
-                guard let image = await ImageLoader.shared.image(for: artwork, maxPixelSize: 600) else { return }
+                guard let image = await ImageLoader.shared.image(for: artwork, maxPixelSize: 600), !stopped else { return }
                 var withArtwork = base
                 withArtwork[MPMediaItemPropertyArtwork] = Self.artwork(image)
                 engine.setNowPlayingInfo(withArtwork)
@@ -275,6 +289,7 @@ final class PlayerModel {
             #endif
             do {
                 _ = try await engine.load(url: url, startPosition: startAt, options: options)
+                guard !stopped else { return }
                 for file in localSubtitles {
                     let language = file.deletingPathExtension().pathExtension
                     let name = "\(Languages.name(for: language)) · Saved"
@@ -283,7 +298,7 @@ final class PlayerModel {
             } catch is CancellationError {
                 // A newer load replaced this one; not a failure.
             } catch {
-                errorMessage = Self.message(for: error)
+                if !stopped { errorMessage = Self.message(for: error) }
             }
         }
     }
@@ -297,7 +312,8 @@ final class PlayerModel {
 
     /// Opens a fresh address for the same file at the same place, after a link expired.
     func reload(url: URL, at position: Double?) {
-        guard let engine else { return }
+        // A fresh link that arrives after the player closed must not start the video again.
+        guard let engine, !stopped else { return }
         errorMessage = nil
         let at = position.flatMap { $0 > 1 ? $0 : nil }
         Task {
@@ -305,7 +321,7 @@ final class PlayerModel {
                 _ = try await engine.load(url: url, startPosition: at, options: loadOptions)
             } catch is CancellationError {
             } catch {
-                errorMessage = Self.message(for: error)
+                if !stopped { errorMessage = Self.message(for: error) }
             }
         }
     }
@@ -338,10 +354,28 @@ final class PlayerModel {
         setRate(rateBeforeBoost)
     }
 
+    /// Up Next: this title counts as finished, and the close that follows doesn't move it back.
+    func markWatched() {
+        guard duration > 0 else { return }
+        onProgress?(duration, duration)
+        progressLocked = true
+    }
+
+    /// The rate chosen in the menu, not the 2× of holding for speed.
+    var chosenRate: Float { boosted ? rateBeforeBoost : rate }
+
     func stop() {
+        guard !stopped else { return }
         saveProgress(force: true)
-        pip.stop()
+        stopped = true
+        fakeHDRReload?.cancel()
+        fakeHDRReload = nil
+        // The engine is shared: what it publishes from now on is the next title's.
+        bag.removeAll()
         styled.deactivate()
+        guard EngineHost.owner == nil || EngineHost.owner == ObjectIdentifier(self) else { return }
+        EngineHost.owner = nil
+        pip.stop()
         engine?.stop()
     }
 
@@ -356,7 +390,12 @@ final class PlayerModel {
     }
 
     func togglePlay() {
-        guard let engine else { return }
+        guard let engine, !stopped else { return }
+        // Pressed while the video is being reopened: it plays as soon as it's back.
+        if restoring {
+            playAfterRestore = true
+            return
+        }
         // Play after the stream was released in the background reopens it playing.
         if engine.needsForegroundVideoRestore {
             restore(playing: true)
@@ -384,14 +423,16 @@ final class PlayerModel {
     /// background the port is knocked on (a bare connection, no request); only if nothing answers
     /// is the video reopened where it was, paused, as before. A live port costs nothing.
     func checkKeptVideoAfterBackground() {
-        guard let engine, !restoring, !engine.needsForegroundVideoRestore, hasFirstFrame,
+        // Playing or in Picture in Picture, the app wasn't suspended, so the port is still there.
+        guard let engine, !stopped, !restoring, !engine.needsForegroundVideoRestore, hasFirstFrame, !isPlaying, !pip.isActive,
               let url = (engine.currentAVPlayerItem?.asset as? AVURLAsset)?.url,
               let host = url.host, ["127.0.0.1", "localhost", "::1"].contains(host),
               let port = url.port.flatMap({ UInt16(exactly: $0) }) else { return }
         Task {
             guard await Self.listens(host: host, port: port) == false else { return }
-            // The same item is still mounted, so a reload is still what's wanted.
-            guard (engine.currentAVPlayerItem?.asset as? AVURLAsset)?.url == url else { return }
+            // The same item is still mounted, still paused, so a reload is still what's wanted.
+            guard !stopped, !isPlaying, !engine.needsForegroundVideoRestore,
+                  (engine.currentAVPlayerItem?.asset as? AVURLAsset)?.url == url else { return }
             restore(playing: false)
         }
     }
@@ -431,8 +472,9 @@ final class PlayerModel {
     #endif
 
     private func restore(playing: Bool) {
-        guard let engine, !restoring else { return }
+        guard let engine, !restoring, !stopped else { return }
         restoring = true
+        playAfterRestore = false
         Task {
             defer { restoring = false }
             do {
@@ -440,10 +482,13 @@ final class PlayerModel {
                 // so the app decides. It was paused when the app left, so it comes back paused,
                 // on the same frame, unless Play was what brought it back.
                 try await engine.reloadAtCurrentPosition { $0.autoplay = playing }
+                guard !stopped else { return }
+                if playAfterRestore, !playing, engine.state != .playing { engine.togglePlayPause() }
             } catch is CancellationError {
             } catch {
-                errorMessage = Self.message(for: error)
+                if !stopped { errorMessage = Self.message(for: error) }
             }
+            playAfterRestore = false
         }
     }
 
@@ -484,14 +529,18 @@ final class PlayerModel {
     /// short fade, no reload), so on and off can be compared directly. A title that started with it
     /// off has to be reopened at the playhead once, the first time it's turned on.
     func setFakeHDR(_ on: Bool) {
-        guard let engine, var options = fakeHDROptions, on != fakeHDROn else { return }
+        guard let engine, !stopped, var options = fakeHDROptions, on != fakeHDROn else { return }
         fakeHDROn = on
         if engine.setSDRToHDREnabled(on) {
             loadOptions.sdrToHDR?.enabled = on
             return
         }
-        // Not on the route: turning it off has nothing to undo; turning it on opens the route.
-        guard on else { return }
+        // Not on the route. Turning it off: a reload opening the route may still be on its way;
+        // it finds the switch off when it lands, and later reloads open with it off.
+        guard on else {
+            loadOptions.sdrToHDR?.enabled = false
+            return
+        }
         options.enabled = true
         reloadFakeHDR(options, engine: engine)
     }
@@ -511,13 +560,23 @@ final class PlayerModel {
 
     private func reloadFakeHDR(_ options: SDRToHDROptions, engine: AetherEngine) {
         loadOptions.sdrToHDR = options
-        guard started else { return }
+        guard started, !stopped else { return }
         fakeHDRReload?.cancel()
         fakeHDRReload = Task {
             do {
                 try await engine.reloadAtCurrentPosition { $0.sdrToHDR = options }
+                guard !stopped else { return }
+                // Switched off while the route opened: back to SDR on the picture now playing.
+                if options.enabled, !fakeHDROn {
+                    _ = engine.setSDRToHDREnabled(false)
+                    loadOptions.sdrToHDR?.enabled = false
+                }
             } catch is CancellationError {
             } catch {
+                guard !stopped else { return }
+                // Nothing converted is playing, so the switch says so.
+                fakeHDROn = false
+                loadOptions.sdrToHDR?.enabled = false
                 errorMessage = Self.message(for: error)
             }
         }
@@ -536,11 +595,12 @@ final class PlayerModel {
     /// Looks the title up on OpenSubtitles. With `autoAdd`, the first result in a preferred
     /// language becomes a track, which the engine then selects by the same language preference.
     func searchOnlineSubtitles(kind: MediaKind, videoID: String, filename: String?, size: Double?, autoAdd languages: [String] = []) {
-        guard !searchingSubtitles else { return }
+        guard !searchingSubtitles, !stopped else { return }
         searchingSubtitles = true
         Task {
             defer { searchingSubtitles = false }
             let results = (try? await OnlineSubtitles.search(kind: kind, videoID: videoID, filename: filename, size: size)) ?? []
+            guard !stopped else { return }
             onlineSubtitles = results
             guard !languages.isEmpty else { return }
             let hasOwn = subtitleTracks.contains { track in
@@ -554,7 +614,7 @@ final class PlayerModel {
     }
 
     func addOnlineSubtitle(_ result: OnlineSubtitles.Result, name: String? = nil, select: Bool = true) {
-        guard let engine else { return }
+        guard let engine, !stopped else { return }
         let name = name ?? "\(Languages.name(for: result.language)) · OpenSubtitles"
         if let existing = subtitleTracks.first(where: { $0.isExternal && $0.name == name }) {
             if select { engine.selectSubtitleTrack(index: existing.id) }
@@ -619,7 +679,7 @@ final class PlayerModel {
         Task { [weak self] in
             for delay in [1.0, 3.0, 8.0] {
                 try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
-                guard let self, let engine = self.engine else { return }
+                guard let self, !self.stopped, let engine = self.engine else { return }
                 self.styled.refresh(fonts: engine.fontAttachments)
             }
         }
@@ -646,7 +706,9 @@ final class PlayerModel {
     }
 
     private func saveProgress(force: Bool) {
-        guard duration > 0, currentTime.isFinite else { return }
+        // Not before the first picture: until the opening seek lands the clock reads 0, and saving
+        // that would wipe the place a resumed title was left at.
+        guard !stopped, !progressLocked, hasFirstFrame, duration > 0, currentTime.isFinite else { return }
         if force || abs(currentTime - lastSaved) >= 10 {
             lastSaved = currentTime
             onProgress?(currentTime, duration)
@@ -673,12 +735,15 @@ final class PictureInPicture: NSObject, AVPictureInPictureControllerDelegate {
     func attach(layer: AVPlayerLayer?, engine: AetherEngine) {
         self.engine = engine
         guard let layer, AVPictureInPictureController.isPictureInPictureSupported() else {
+            if isActive { markStopped() }
             controller = nil
             possibleObservation = nil
             isPossible = false
             return
         }
         if controller?.playerLayer === layer { return }
+        // The controller being replaced won't report stopping once it's gone.
+        if controller != nil, isActive { markStopped() }
         let pip = AVPictureInPictureController(playerLayer: layer)
         pip?.delegate = self
         #if os(iOS)
@@ -699,8 +764,16 @@ final class PictureInPicture: NSObject, AVPictureInPictureControllerDelegate {
         if controller.isPictureInPictureActive { controller.stopPictureInPicture() } else { controller.startPictureInPicture() }
     }
 
+    /// Ends Picture in Picture with the player. The controller may be gone before it reports
+    /// stopping, so the engine is told here, or it would keep the pipeline alive for the next title.
     func stop() {
         controller?.stopPictureInPicture()
+        markStopped()
+    }
+
+    private func markStopped() {
+        engine?.pictureInPictureActive = false
+        if isActive { isActive = false }
     }
 
     nonisolated func pictureInPictureControllerWillStartPictureInPicture(_ controller: AVPictureInPictureController) {

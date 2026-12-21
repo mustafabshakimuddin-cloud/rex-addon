@@ -39,6 +39,15 @@ class ParsingTests {
         assertTrue(source.needsResolve)
     }
 
+    @Test fun sizesWithCommasAndBinaryUnits() {
+        assertEquals(1234.56 * 1024 * 1024, StremioStreams.bytes("1,234.56 MB"), 0.5)
+        assertEquals(1.5 * 1024 * 1024 * 1024, StremioStreams.bytes("1,5 GB"), 0.5)
+        assertEquals(1234.0 * 1024 * 1024, StremioStreams.bytes("1,234 MB"), 0.5)
+        assertEquals(1.4 * 1024 * 1024 * 1024, StremioStreams.bytes("1.4 GiB"), 0.5)
+        assertEquals(700.0 * 1024 * 1024, StremioStreams.bytes("700MiB"), 0.5)
+        assertEquals(512.0, StremioStreams.bytes("512 B"), 0.0)
+    }
+
     @Test fun tsExtensionIsNotACam() {
         assertEquals("Other", stream("[RD+] Comet", "Some.Show.S01E01.WEB.h264-GRP.ts").quality)
         assertEquals("CAM", stream("[RD+] Comet", "Movie.2025.HDTS.x264-GRP").quality)
@@ -175,5 +184,7 @@ class ParsingTests {
         assertEquals("tt0111161" to MediaKind.MOVIE, AppStores.title("reel://title/tt0111161?type=movie"))
         assertEquals("tt0903747" to MediaKind.SERIES, AppStores.title("https://www.imdb.com/title/tt0903747/?type=series"))
         assertNull(AppStores.title("https://example.com"))
+        // The upcoming-episodes widget links anime by their AniList id.
+        assertEquals("anilist:154587" to MediaKind.SERIES, AppStores.title("reel://title/anilist:154587?type=series"))
     }
 }

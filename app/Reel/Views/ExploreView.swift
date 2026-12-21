@@ -9,6 +9,8 @@ final class BrowseModel {
     private var page = 0
     private var exhausted = false
     private var key = ""
+    /// The list a page is loading for: a new filter's first page doesn't wait on the old one's.
+    private var loadingKey: String?
 
     func reset(kind: MediaKind, catalog: Cinemeta.Catalog, genre: String?) async {
         let newKey = "\(kind.rawValue)|\(catalog.rawValue)|\(genre ?? "")"
@@ -21,10 +23,16 @@ final class BrowseModel {
     }
 
     func loadMore(kind: MediaKind, catalog: Cinemeta.Catalog, genre: String?) async {
-        guard !isLoading, !exhausted else { return }
-        isLoading = true
+        guard loadingKey != key, !exhausted else { return }
         let requestKey = key
-        defer { isLoading = false }
+        loadingKey = requestKey
+        isLoading = true
+        defer {
+            if loadingKey == requestKey {
+                loadingKey = nil
+                isLoading = false
+            }
+        }
         do {
             let next = try await Cinemeta.catalog(kind, catalog, genre: genre, page: page)
             guard requestKey == key else { return }
@@ -34,6 +42,7 @@ final class BrowseModel {
             exhausted = next.isEmpty
             error = nil
         } catch {
+            guard requestKey == key else { return }
             self.error = error.localizedDescription
         }
     }
@@ -224,6 +233,8 @@ struct AddonCatalogGrid: View {
     @State private var page = 0
     @State private var done = false
     @State private var loading = false
+    /// The last page didn't come (offline, the addon down): Retry asks again rather than ending the list.
+    @State private var failed = false
 
     var body: some View {
         let metrics = CardMetrics(sizeClass, scale: cardScale)
@@ -239,7 +250,15 @@ struct AddonCatalogGrid: View {
                 }
             }
             .padding(20)
-            if loading { ProgressView().padding() }
+            if loading {
+                ProgressView().padding()
+            } else if failed {
+                Button(items.isEmpty ? "Couldn't load. Retry" : "Couldn't load more. Retry", systemImage: "arrow.clockwise") {
+                    Task { await loadMore() }
+                }
+                .buttonStyle(.glass)
+                .padding()
+            }
         }
         .background(Theme.Backdrop())
         .navigationTitle(catalog.name)
@@ -251,7 +270,14 @@ struct AddonCatalogGrid: View {
         guard !loading, !done else { return }
         loading = true
         defer { loading = false }
-        guard let next = try? await Addons.catalog(catalog, from: addon, page: page) else { done = true; return }
+        let next: [MediaItem]
+        do {
+            next = try await Addons.catalog(catalog, from: addon, page: page)
+            failed = false
+        } catch {
+            failed = !(error is CancellationError)
+            return
+        }
         let known = Set(items.map(\.id))
         let fresh = next.filter { !known.contains($0.id) }
         items += fresh
@@ -407,7 +433,8 @@ struct CatalogGrid: View {
                     .cardButton()
                     .contextMenu { TitleContextMenu(item: item) }
                     .onAppear {
-                        if item.id == model.items.last?.id {
+                        // The last poster shown, hidden and reordered ones aside, asks for the next page.
+                        if item.id == items.last?.id {
                             Task { await model.loadMore(kind: kind, catalog: catalog, genre: genre) }
                         }
                     }

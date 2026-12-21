@@ -196,7 +196,6 @@ private fun SubtitleList(model: PlayerController, searchOnline: () -> Unit) {
 
 @Composable
 private fun SpeedList(model: PlayerController) {
-    var timerMinutes by remember { mutableStateOf<Int?>(null) }
     for (value in listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)) {
         OptionRow(kotlin.math.abs(model.rate - value) < 0.01f, if (value == 1f) "Normal" else "${if (value % 1f == 0f) value.toInt().toString() else value.toString()}×") { model.changeRate(value) }
     }
@@ -205,10 +204,9 @@ private fun SpeedList(model: PlayerController) {
     val time = DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withZone(ZoneId.systemDefault())
     for (minutes in listOf(15, 30, 45, 60, 90)) {
         val timer = model.sleepTimer
-        val on = timer is SleepTimer.At && timerMinutes == minutes
+        val on = timer is SleepTimer.At && timer.minutes == minutes
         OptionRow(on, "%d minutes".tr(minutes), if (on && timer is SleepTimer.At) "Pauses at %s".tr(time.format(timer.time)) else null) {
-            model.sleepTimer = SleepTimer.At(Instant.now().plusSeconds(minutes * 60L))
-            timerMinutes = minutes
+            model.sleepTimer = SleepTimer.At(Instant.now().plusSeconds(minutes * 60L), minutes)
         }
     }
     OptionRow(model.sleepTimer == SleepTimer.EndOfEpisode, "At the end of this one") { model.sleepTimer = SleepTimer.EndOfEpisode }

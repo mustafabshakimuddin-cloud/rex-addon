@@ -98,6 +98,16 @@ struct ParsingTests {
         #expect(!clean.contains("SECRETKEY"))
         #expect(!clean.contains("SECRET2"))
         #expect(Redact.text("Authorization: Bearer abc.def") == "Authorization: Bearer •••")
+        #expect(!Redact.text("link=https%3A%2F%2Fx.example%2F%3Fapikey%3DSECRET3%26y%3D1").contains("SECRET3"))
+    }
+
+    @Test func sizesWithCommasAndBinaryUnits() {
+        #expect(StremioStreams.RawStream.bytes("1,234.56 MB") == 1234.56 * 1024 * 1024)
+        #expect(StremioStreams.RawStream.bytes("1,5 GB") == 1.5 * 1024 * 1024 * 1024)
+        #expect(StremioStreams.RawStream.bytes("1,234 MB") == 1234 * 1024 * 1024)
+        #expect(StremioStreams.RawStream.bytes("1.4 GiB") == 1.4 * 1024 * 1024 * 1024)
+        #expect(StremioStreams.RawStream.bytes("700MiB") == 700 * 1024 * 1024)
+        #expect(StremioStreams.RawStream.bytes("512 B") == 512)
     }
 
     @Test func languages() {

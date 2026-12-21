@@ -75,7 +75,6 @@ import community.reel.core.DebridCheck
 import community.reel.core.DebridService
 import community.reel.core.Languages
 import community.reel.core.readable
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private enum class SetupStep { WELCOME, WATCH, DEBRID, ADDONS, PLAYBACK, SYNC, DONE }
@@ -173,7 +172,7 @@ fun SetupScreen() {
                                 "A debrid service fetches releases for you and streams them over HTTPS. You can add more than one later, under Settings → Debrid services.")
                             FormSection {
                                 PickerRow("Service", settings.debridService, DebridService.entries.toList(),
-                                    { if (it == DebridService.NONE) "Choose a service".tr() else it.title }) { settings.debridService = it; test = TestState.Idle }
+                                    { if (it == DebridService.NONE) "Choose a service".tr() else it.title }) { settings.debridService = it; keyDraft = settings.debridKey; test = TestState.Idle }
                                 if (settings.debridService != DebridService.NONE) {
                                     TextRow(keyDraft, { keyDraft = it }, "API key", secret = true)
                                     FormRow("Test Key", titleColor = Theme.accent, onClick = if (keyDraft.isBlank() || test == TestState.Testing) null else ({
@@ -188,7 +187,7 @@ fun SetupScreen() {
                                     settings.debridService.keyPage?.let { page ->
                                         FormDivider()
                                         FormRow("Get your %s API key".tr(settings.debridService.title), icon = Icons.AutoMirrored.Rounded.OpenInNew, titleColor = Theme.accent,
-                                            onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(page))) })
+                                            onClick = { openLink(context, page.toString()) })
                                     }
                                 }
                             }
@@ -257,7 +256,7 @@ fun SetupScreen() {
                 SetupStep.WELCOME -> PillButton("Get Started".tr(), prominent = true, modifier = Modifier.fillMaxWidth()) { go(SetupStep.WATCH) }
                 SetupStep.DONE -> {
                     PillButton("Start Watching".tr(), prominent = true, modifier = Modifier.fillMaxWidth()) { finish() }
-                    TextButton({ finish(); scope.launch { delay(300); router.openSettings(SettingsPage.STATUS) } }) { Text("Check Status".tr()) }
+                    TextButton({ finish(); router.openSettings(SettingsPage.STATUS) }) { Text("Check Status".tr()) }
                 }
                 SetupStep.DEBRID -> PillButton((if (settings.isDebridConfigured || keyDraft.isNotEmpty()) "Continue" else "Continue without one").tr(), prominent = true,
                     modifier = Modifier.fillMaxWidth()) { saveKey(); go(SetupStep.ADDONS) }

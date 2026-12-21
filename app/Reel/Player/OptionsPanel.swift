@@ -174,7 +174,9 @@ struct OptionsPanel: View {
             ForEach(Array((grouped[language] ?? []).prefix(3).enumerated()), id: \.element.id) { index, result in
                 let title = index == 0 ? Languages.name(for: language) : "\(Languages.name(for: language)) \(index + 1)"
                 let name = "\(title) · OpenSubtitles"
-                row(selected: false, title: title, detail: "OpenSubtitles", tags: added.contains(name) ? ["Added"] : []) {
+                let track = model.subtitleTracks.first { $0.isExternal && $0.name == name }
+                row(selected: track != nil && track?.id == model.activeSubtitle, title: title, detail: "OpenSubtitles",
+                    tags: added.contains(name) ? ["Added"] : []) {
                     model.addOnlineSubtitle(result, name: name)
                 }
             }
@@ -197,7 +199,7 @@ struct OptionsPanel: View {
             row(selected: isTimer(minutes), title: "\(minutes) minutes",
                 detail: isTimer(minutes) ? model.sleepTimer?.title : nil, tags: []) {
                 model.sleepTimer = .at(Date().addingTimeInterval(Double(minutes) * 60))
-                timerMinutes = minutes
+                model.sleepMinutes = minutes
             }
         }
         row(selected: model.sleepTimer == .endOfEpisode, title: "At the end of this one", detail: nil, tags: []) {
@@ -205,10 +207,8 @@ struct OptionsPanel: View {
         }
     }
 
-    @State private var timerMinutes: Int?
-
     private func isTimer(_ minutes: Int) -> Bool {
-        if case .at? = model.sleepTimer { return timerMinutes == minutes }
+        if case .at? = model.sleepTimer { return model.sleepMinutes == minutes }
         return false
     }
 

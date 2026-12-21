@@ -188,6 +188,10 @@ struct PlaybackInfoView: View {
         if engine.sourceVideoCodecName == nil {
             return (.off, "Waiting for the video", "The details appear once the stream has opened.")
         }
+        if source == .sdr, let fake = engine.activeSDRToHDR, fake.enabled, fake.disabledReason == nil {
+            return (.on, "SDR source, shown as HDR",
+                    "Fake HDR is turning this SDR picture into HDR for this screen.")
+        }
         if source == .sdr {
             return (.off, "This source is SDR",
                     "The file itself has no HDR. Choose a source tagged HDR, HDR10+ or DV in Sources.")

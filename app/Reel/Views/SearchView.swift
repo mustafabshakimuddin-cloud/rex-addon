@@ -136,9 +136,11 @@ struct SearchView: View {
             query = text
             router.pendingSearch = nil
         }
-        .task(id: "\(query)|\(attempt)") {
+        // People has its own search: titles aren't looked up while it's chosen.
+        .task(id: "\(query)|\(attempt)|\(scope == .people)") {
             let text = query
             searchError = nil
+            guard scope != .people else { isSearching = false; return }
             guard !text.trimmingCharacters(in: .whitespaces).isEmpty else {
                 foundMovies = []; foundSeries = []; foundAnime = []; isSearching = false; return
             }
@@ -164,6 +166,9 @@ struct SearchView: View {
             foundAnime = (try? animeResult.get()) ?? []
             // Every source failing is an error worth showing; one failing still shows the others' titles.
             if case let .failure(error) = movieResult, case .failure = seriesResult, case .failure = animeResult {
+                searchError = PlaybackError.describe(error)
+            } else if animeOnly, case let .failure(error) = animeResult {
+                // Anime Mode asks AniList alone: its failure is the search's.
                 searchError = PlaybackError.describe(error)
             }
         }

@@ -241,6 +241,8 @@ enum AniList {
         var attempt = 0
         while true {
             await limiter.awaitTurn()
+            // Called off while it waited: nothing is sent.
+            try Task.checkCancellation()
             var request = URLRequest(url: endpoint)
             request.httpMethod = "POST"
             request.httpBody = body
@@ -354,11 +356,13 @@ enum AniList {
             self.sleep = sleep
         }
 
+        /// Waits until the limit resets. Every request that comes meanwhile waits too: the reset
+        /// time stays until it has passed, rather than going with the first request to wait.
         func awaitTurn() async {
             guard let until = resumeAt else { return }
             let wait = until.timeIntervalSince(clock())
-            resumeAt = nil
             if wait > 0 { await sleep(wait) }
+            if resumeAt == until { resumeAt = nil }
         }
 
         /// What a response said: its status, and the limit headers when present.

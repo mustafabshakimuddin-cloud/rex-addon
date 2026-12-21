@@ -19,10 +19,13 @@ class TrackerStoreTests {
         var failure: Exception? = null
         var refreshed = 0
         val tokensUsed = mutableListOf<String>()
+        /** Runs once during the next save, to change things while it's on its way. */
+        var duringSave: (() -> Unit)? = null
         override suspend fun viewer(token: String) = TrackerViewer(7, "Ren", null)
         override suspend fun list(token: String, userID: Int): List<TrackerEntry> { tokensUsed += token; failure?.let { throw it }; return list }
         override suspend fun save(token: String, userID: Int, mediaID: Int, status: String?, progress: Int?, score: Int?) {
             failure?.let { throw it }
+            duringSave?.let { duringSave = null; it() }
             saved += TrackerChange(mediaID, status, progress, score)
         }
         override suspend fun refresh(token: TrackerToken): TrackerToken {
@@ -88,6 +91,32 @@ class TrackerStoreTests {
         library.markWatched(PlaybackTarget(show, Episode("anilist:1:2", 1, 2, "E2")))
         assertEquals(1, account.saved.size)
         assertEquals(4, store.entries[1]?.progress)
+    }
+
+    @Test fun anEpisodeWatchedWhileTheLastOneIsSentIsntLost() {
+        account.list = mutableListOf(entry(1, "CURRENT", 1))
+        connect()
+        val show = anime(1)
+        account.duringSave = { library.markWatched(PlaybackTarget(show, Episode("anilist:1:3", 1, 3, "E3"))) }
+        library.markWatched(PlaybackTarget(show, Episode("anilist:1:2", 1, 2, "E2")))
+        runBlocking { store.flush() }
+        assertEquals(3, account.saved.last().progress)
+        assertTrue(store.pending.isEmpty())
+    }
+
+    @Test fun aSyncThatEndsAfterAProfileSwitchLeavesTheNewProfileAlone() {
+        connect()
+        // A change waits offline, then goes at the next sync; the profile changes while it's sent.
+        account.failure = IOException("offline", java.net.UnknownHostException())
+        store.rate(anime(3), 8)
+        account.failure = null
+        account.list = mutableListOf(entry(9, "CURRENT", 2))
+        account.duringSave = { store.switchProfile(Profile("p2", "Other", "star")) }
+        runBlocking { store.sync() }
+        assertFalse(store.isConnected)
+        assertTrue(store.entries.isEmpty())
+        assertTrue(store.pending.isEmpty())
+        assertFalse(store.isSyncing)
     }
 
     @Test fun theLastEpisodeOfAFinishedShowCompletesIt() {

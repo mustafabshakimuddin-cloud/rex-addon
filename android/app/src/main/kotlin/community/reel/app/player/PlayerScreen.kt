@@ -201,7 +201,7 @@ fun PlayerScreen(session: PlayerSession) {
     fun playNext() {
         val next = nextEpisode ?: return
         scrobble(Trakt.ScrobbleAction.STOP)
-        library.record(session.target, model.duration, model.duration, live = true)
+        model.markWatched()
         playback.playNext(PlaybackTarget(session.target.item, next), session, settings, library)
     }
 
@@ -470,7 +470,13 @@ fun PlayerScreen(session: PlayerSession) {
                         model.seek(value)
                         scrubbing = null
                         scheduleHide()
-                    }, scrubbing = scrubbing, scheduleHide = ::scheduleHide)
+                    }, scrubbing = scrubbing, scheduleHide = ::scheduleHide,
+                    // A remote's step along the bar isn't a drag past the intro: nothing is learned from it.
+                    onStep = { value ->
+                        model.seek(value)
+                        scrubbing = null
+                        scheduleHide()
+                    })
             }
 
             // Skip Intro and Up Next, bottom right, above the controls.
@@ -595,7 +601,7 @@ private fun StartupCover(session: PlayerSession) {
 @Composable
 private fun Controls(session: PlayerSession, model: PlayerController, width: androidx.compose.ui.unit.Dp, panelOpen: Boolean, reconnecting: Boolean,
                      openPanel: (OptionsTab) -> Unit, close: () -> Unit, retry: () -> Unit, onScrub: (Double) -> Unit, onCommit: (Double) -> Unit,
-                     scrubbing: Double?, scheduleHide: () -> Unit) {
+                     scrubbing: Double?, scheduleHide: () -> Unit, onStep: (Double) -> Unit = onCommit) {
     val stores = Env.stores
     val context = LocalContext.current
     val playback = stores.playback
@@ -632,7 +638,7 @@ private fun Controls(session: PlayerSession, model: PlayerController, width: and
             Spacer(Modifier.weight(1f))
             // Bottom bar
             Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(28.dp)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                TimelineBar(model, scrubbing, onScrub, onCommit, session)
+                TimelineBar(model, scrubbing, onScrub, onCommit, session, onStep)
                 val showTitles = width >= 520.dp
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                     BarButton("Sources", Icons.AutoMirrored.Rounded.List, showTitles) { playback.switchSource(session.target) }
@@ -695,7 +701,8 @@ fun PlayerChip(text: String, highlighted: Boolean = false) {
 
 /** The scrubber and time labels. Dragging previews the time (and the frame) and seeks on release. */
 @Composable
-private fun TimelineBar(model: PlayerController, scrubbing: Double?, onScrub: (Double) -> Unit, onCommit: (Double) -> Unit, session: PlayerSession) {
+private fun TimelineBar(model: PlayerController, scrubbing: Double?, onScrub: (Double) -> Unit, onCommit: (Double) -> Unit, session: PlayerSession,
+                        onStep: (Double) -> Unit = onCommit) {
     val shown = scrubbing ?: model.time.currentTime
     val duration = model.duration
     var width by remember { mutableIntStateOf(1) }
@@ -714,8 +721,8 @@ private fun TimelineBar(model: PlayerController, scrubbing: Double?, onScrub: (D
                 if (event.type != KeyEventType.KeyDown || duration <= 0) return@onPreviewKeyEvent false
                 val step = (duration / 40).coerceIn(10.0, 300.0)
                 when (event.key) {
-                    Key.DirectionLeft -> { onCommit(shown - step); true }
-                    Key.DirectionRight -> { onCommit(shown + step); true }
+                    Key.DirectionLeft -> { onStep(shown - step); true }
+                    Key.DirectionRight -> { onStep(shown + step); true }
                     else -> false
                 }
             }.focusable()

@@ -86,6 +86,8 @@ enum Redact {
         (Pattern.make(#"((?:realdebrid|alldebrid|premiumize|torbox|debridlink|easydebrid|offcloud|putio)(?:=|%3D))[^|/%&\s]+"#), "$1•••"),
         (Pattern.make(#"(/resolve/[a-z]+/)[^/\s]+"#), "$1•••"),
         (Pattern.make(#"((?:apikey|api_key|token|key)=)[^&\s]+"#), "$1•••"),
+        // The same inside a link carried in another (key%3D…), up to the next escaped character.
+        (Pattern.make(#"((?:apikey|api_key|token|key)%3D)[^&%\s]+"#), "$1•••"),
         (Pattern.make(#"(Bearer\s+)[A-Za-z0-9._-]+"#), "$1•••"),
     ]
 

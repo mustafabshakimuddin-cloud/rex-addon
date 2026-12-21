@@ -75,6 +75,21 @@ struct AniListTests {
         #expect(await waits.all == [7])
     }
 
+    @Test func everyRequestWaitsOutA429NotJustTheFirst() async {
+        let waits = Waits()
+        let start = Date(timeIntervalSince1970: 1_800_000_000)
+        // A real pause, so the second request comes while the first is still waiting.
+        let limiter = AniList.RateLimiter(clock: { start }, sleep: { seconds in
+            await waits.add(seconds)
+            try? await Task.sleep(nanoseconds: 200_000_000)
+        })
+        await limiter.record(status: 429, remaining: 0, reset: nil, retryAfter: 7)
+        async let first: Void = limiter.awaitTurn()
+        async let second: Void = limiter.awaitTurn()
+        _ = await (first, second)
+        #expect(await waits.all == [7, 7])
+    }
+
     @Test func runningOutWaitsForTheReset() async {
         let waits = Waits()
         let start = Date(timeIntervalSince1970: 1_800_000_000)

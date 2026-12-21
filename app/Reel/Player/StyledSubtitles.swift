@@ -20,8 +20,12 @@ final class StyledSubtitles {
     /// The last source time the engine reported, and when, to move smoothly between its updates.
     @ObservationIgnored private var anchorTime: Double = 0
     @ObservationIgnored private var anchorAt: CFTimeInterval = 0
-    /// Positive shows subtitles later, negative earlier.
-    @ObservationIgnored var delay: Double = 0
+    /// Positive shows subtitles later, negative earlier. A change shows at once, paused too.
+    @ObservationIgnored var delay: Double = 0 {
+        didSet { if delay != oldValue { renderer?.setTimeOffset(max(0, anchorTime - delay)) } }
+    }
+    /// Whether the last frame was a playing one, so a resume starts from the paused position.
+    @ObservationIgnored private var wasPlaying = false
 
     var isActive: Bool { renderer != nil }
 
@@ -54,9 +58,14 @@ final class StyledSubtitles {
         let renderer = Self.makeRenderer(fonts: fonts)
         renderer.loadTrack(content: builder.script())
         fontNames = Set(fonts.map(\.filename))
-        self.renderer?.freeTrack()
+        // The layer may still draw the old renderer for a frame: its track is freed after the swap.
+        let old = self.renderer
         self.renderer = renderer
         renderer.setTimeOffset(max(0, anchorTime - delay))
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 500_000_000)
+            old?.freeTrack()
+        }
     }
 
     /// New cues from the engine: their event lines join the script, which is reloaded once a burst settles.
@@ -87,6 +96,9 @@ final class StyledSubtitles {
     /// Each display frame while playing: the source time now, moved on from the last report.
     func tick(playing: Bool, rate: Float) {
         guard let renderer else { return }
+        // Just resumed: the last report is from before the pause, not half a second ago.
+        if playing && !wasPlaying { anchorAt = CACurrentMediaTime() }
+        wasPlaying = playing
         let elapsed = playing ? min(CACurrentMediaTime() - anchorAt, 0.5) * Double(rate) : 0
         renderer.setTimeOffset(max(0, anchorTime + elapsed - delay))
     }
@@ -127,6 +139,8 @@ struct StyledSubtitleLayer: View {
             AssSubtitles(renderer: renderer)
                 .onChange(of: context.date) { _, _ in styled.tick(playing: playing, rate: rate) }
         }
+        // Pausing and resuming are frames too, so a resume moves on from where it paused.
+        .onChange(of: playing) { _, now in styled.tick(playing: now, rate: rate) }
         .aspectRatio(aspect.map { CGFloat($0) }, contentMode: fills ? .fill : .fit)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .clipped()

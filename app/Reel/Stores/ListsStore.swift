@@ -15,6 +15,9 @@ struct CustomList: Codable, Identifiable, Hashable {
 @Observable
 final class ListsStore {
     private(set) var lists: [CustomList] = []
+    /// A title waiting to go into a new list, while its name is asked for. The question is asked by
+    /// the app's root view: a menu's own alert closes with the context menu it was opened from.
+    var naming: MediaItem?
 
     @ObservationIgnored private var writer: SnapshotWriter
 

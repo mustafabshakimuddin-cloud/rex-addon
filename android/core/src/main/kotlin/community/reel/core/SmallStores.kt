@@ -166,6 +166,13 @@ class ProfileStore : Observed() {
         defaults.remove(profile.key("player.choices"))
         defaults.remove(profile.key("trakt.lastActivities"))
         Platform.secrets.write("", profile.key("trakt.token"))
+        // Its anime list accounts too: sign-in, account, waiting changes and the saved list.
+        for (tracker in Tracker.entries) {
+            Platform.secrets.write("", profile.key("${tracker.key}.token"))
+            defaults.remove(profile.key("${tracker.key}.viewer"))
+            defaults.remove(profile.key("${tracker.key}.queue"))
+            profile.file("${tracker.key}-list").delete()
+        }
         save()
     }
 

@@ -173,7 +173,8 @@ fun RootOverlays() {
             SourcesSheet(target)
         }
     }
-    playback.session?.let { session -> FullScreen(dark = true) { PlayerScreen(session) } }
+    // Keyed by session: a new session gets a new player screen, and the old one closes its player.
+    playback.session?.let { session -> androidx.compose.runtime.key(session.id) { FullScreen(dark = true) { PlayerScreen(session) } } }
     // A release a debrid service is still fetching: Reel's own waiting screen, until "Play when ready".
     playback.fetching?.takeIf { !it.hidden && playback.session == null }?.let { fetching -> FullScreen(dark = true) { FetchingScreen(fetching) } }
     LaunchedEffect(playback.session) { if (playback.session == null) playback.playerDismissed() }

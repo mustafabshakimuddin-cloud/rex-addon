@@ -341,8 +341,13 @@ object ExtensionInstaller {
         if (trimmed.startsWith("{") || trimmed.startsWith("[") || fileName.lowercase().endsWith(".json")) throw ExtensionException.NotAScript()
         if (!ExtensionRunner.prepare(code).contains("__reelExtension")) throw ExtensionException.NotAScript()
         val base = fileName.substringAfterLast('/').let { if (it.contains('.')) it.substringBeforeLast('.') else it }.trim()
-        val slug = base.lowercase().map { if (it.isLetterOrDigit() && it.code < 128) it else '-' }.joinToString("")
-            .split('-').filter { it.isNotEmpty() }.joinToString("-").ifEmpty { "extension" }.take(60)
+        // Letters that don't fit an id (日本語, é) still tell files apart: a short mark of the whole
+        // name follows, so two such files don't replace each other.
+        val lost = base.lowercase().any { it.isLetterOrDigit() && it.code >= 128 }
+        val mark = if (lost) "%08x".format(ExtensionStore.stableHash(base) and 0xFFFF_FFFFL) else null
+        val stem = base.lowercase().map { if (it.isLetterOrDigit() && it.code < 128) it else '-' }.joinToString("")
+            .split('-').filter { it.isNotEmpty() }.joinToString("-").ifEmpty { "extension" }.take(if (mark == null) 60 else 51)
+        val slug = if (mark == null) stem else "$stem-$mark"
         val id = "file.$slug"
         val digest = "%08x".format(ExtensionStore.stableHash(code) and 0xFFFF_FFFFL)
         ExtensionStore.save(data, id, folder)

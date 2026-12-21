@@ -88,22 +88,31 @@ class SourcesModel {
     val verifying = mutableStateMapOf<String, Boolean>()
     val verifyErrors = mutableStateMapOf<String, String>()
 
+    /** Moves on with every load: only the newest one writes the list, so a refresh isn't undone by an older search. */
+    private var generation = 0
+
     suspend fun load(target: PlaybackTarget, playback: PlaybackCenter, query: SourceQuery, refresh: Boolean = false) {
-        if (!refresh) playback.cachedSources(target, query)?.let { sources = it; timings = playback.sourceTimings(target); isLoading = false; return }
+        val mine = ++generation
+        if (!refresh) playback.cachedSources(target, query)?.let { sources = it; timings = playback.sourceTimings(target); isLoading = false; isSearching = false; return }
         isLoading = sources.isEmpty()
         isSearching = true
         try {
-            sources = playback.sources(target, query, refresh, onTiming = { timings = it }) { partial ->
-                if (isSearching) { sources = partial; isLoading = false }
+            val found = playback.sources(target, query, refresh, onTiming = { if (mine == generation) timings = it }) { partial ->
+                if (mine == generation && isSearching) { sources = partial; isLoading = false }
             }
-            error = null
+            if (mine == generation) {
+                sources = found
+                error = null
+            }
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
-            error = PlaybackErrors.describe(e)
+            if (mine == generation) error = PlaybackErrors.describe(e)
         } finally {
-            isSearching = false
-            isLoading = false
+            if (mine == generation) {
+                isSearching = false
+                isLoading = false
+            }
         }
     }
 

@@ -86,7 +86,7 @@ import community.reel.core.TraktStore
 import community.reel.core.readable
 import kotlinx.coroutines.launch
 
-private fun open(context: Context, url: String) = context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+private fun open(context: Context, url: String) = openLink(context, url)
 
 /** Which releases are listed, and which one Play picks. */
 @Composable

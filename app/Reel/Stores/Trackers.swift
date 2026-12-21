@@ -88,7 +88,10 @@ final class TrackerStore {
 
     /// Finishes sign-in with the token the service gave.
     func connect(_ token: TrackerToken) async throws {
+        let generation = generation
         let viewer = try await api.viewer(token: token.accessToken)
+        // The profile changed while the service answered: this sign-in isn't the new profile's.
+        guard generation == self.generation else { return }
         store(token)
         self.viewer = viewer
         defaults.set(try? JSONEncoder().encode(viewer), forKey: viewerKey)
@@ -178,7 +181,8 @@ final class TrackerStore {
                     AppLog.record(title, error)
                 }
                 guard generation == self.generation else { return }
-                if self.pending.first?.mediaID == change.mediaID { self.pending.removeFirst() }
+                // A newer change for the same title merged in while this one was sent stays, to go next.
+                if self.pending.first == change { self.pending.removeFirst() }
                 self.saveQueue()
             }
         }
