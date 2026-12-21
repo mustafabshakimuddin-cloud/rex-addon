@@ -68,7 +68,7 @@ final class PlaybackCenter {
     /// the app hands it to the debrid queue, which keeps watching it and says when it's ready.
     @ObservationIgnored var onFetchHandOff: ((PlaybackTarget, StreamSource, DebridService) -> Void)?
     /// How long a release nobody is waiting for at the screen may go without progress.
-    static let unwatchedStall: TimeInterval = 30 * 60
+    nonisolated static let unwatchedStall: TimeInterval = 30 * 60
     /// The accounts that can turn a bare torrent into a link, in your order. The app supplies them from the settings.
     @ObservationIgnored var fetchAccounts: () -> [DebridLink] = { [] }
 
