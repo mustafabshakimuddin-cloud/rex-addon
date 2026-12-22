@@ -138,7 +138,7 @@ struct PlayerView: View {
         ZStack {
             picture
             styledSubtitles
-            SubtitleOverlay(feed: model.subtitles, bottomInset: controlsVisible ? 150 : 36, appearance: subtitleAppearance)
+            SubtitleOverlay(feed: model.subtitles, bottomInset: controlsVisible ? 150 : 36, appearance: subtitleAppearance, fills: model.fillsScreen)
 
             // Owns the touches above the video: one tap shows or hides the controls; two taps on
             // the left or right third skip back or ahead 10 s, two in the middle toggle fill;
@@ -228,9 +228,24 @@ struct PlayerView: View {
             ZStack {
                 picture
                 styledSubtitles
-                SubtitleOverlay(feed: model.subtitles, bottomInset: 16, appearance: subtitleAppearance)
-                Color.clear.contentShape(Rectangle())
-                    .onTapGesture(count: 2) { model.fillsScreen.toggle() }
+                SubtitleOverlay(feed: model.subtitles, bottomInset: 16, appearance: subtitleAppearance, fills: model.fillsScreen)
+                // As in the full layout: two taps on the left or right third skip, in the middle fill.
+                GeometryReader { proxy in
+                    Color.clear.contentShape(Rectangle())
+                        .onTapGesture(count: 2, coordinateSpace: .local) { location in
+                            doubleTap(at: location.x, width: proxy.size.width)
+                        }
+                }
+                if model.sleepFired && !model.isPlaying {
+                    Label("Paused by the sleep timer", systemImage: "moon.zzz.fill")
+                        .font(.subheadline.weight(.semibold))
+                        .padding(.horizontal, 14).padding(.vertical, 8)
+                        .glassEffect(.regular, in: .capsule)
+                        .frame(maxHeight: .infinity, alignment: .top)
+                        .padding(.top, 12)
+                        .allowsHitTesting(false)
+                }
+                keyboardShortcuts
                 if model.isBusy && model.hasFirstFrame {
                     ProgressView().largeControl().tint(.white).allowsHitTesting(false)
                 }
@@ -531,8 +546,10 @@ struct PlayerView: View {
         guard model.hasFirstFrame, !session.isCloud else { return }
         let audio = model.audioTracks.first { $0.id == model.activeAudio }?.language
         // "Off" is remembered only when subtitles would otherwise have come on by themselves.
-        let wouldAutoplay = settings.autoplaySubtitles
-            && model.subtitleTracks.contains { Languages.matches($0.language ?? "", preferred: settings.preferredSubtitleLanguage) }
+        // Anime turns its subtitles on whatever their language, so "off" is worth keeping there too.
+        let wouldAutoplay = (settings.autoplaySubtitles
+            && model.subtitleTracks.contains { Languages.matches($0.language ?? "", preferred: settings.preferredSubtitleLanguage) })
+            || (library.isAnimeTitle(session.target.item) && !model.subtitleTracks.isEmpty)
         let subtitle: String? = model.activeSubtitle == nil
             ? (wouldAutoplay ? "" : nil)
             : model.subtitleTracks.first { $0.id == model.activeSubtitle }?.language
@@ -540,7 +557,7 @@ struct PlayerView: View {
         var choice = ViewingChoice(audioLanguage: audio.flatMap { $0.isEmpty || $0 == "und" ? nil : $0 },
                                    subtitleLanguage: subtitle.flatMap { $0 == "und" ? nil : $0 },
                                    subtitleDelay: model.subtitleDelay, fillsScreen: model.fillsScreen,
-                                   rate: model.boosted ? 1 : model.rate)
+                                   rate: model.chosenRate)
         choice.introStart = previous?.introStart
         choice.introEnd = previous?.introEnd
         ViewingPreferences.store(choice, for: session.target.item.id)
@@ -659,7 +676,7 @@ struct PlayerView: View {
     private func playNext() {
         guard let nextEpisode else { return }
         scrobble(.stop)
-        library.record(session.target, position: model.duration, duration: model.duration, live: true)
+        model.markWatched()
         playback.playNext(PlaybackTarget(item: session.target.item, episode: nextEpisode), after: session,
                           settings: settings, library: library)
     }

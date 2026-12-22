@@ -19,6 +19,8 @@ struct CalendarView: View {
     @Environment(\.cardScale) private var cardScale
     @AppStorage("calendar.layout") private var layout: CalendarLayout = .cards
     @State private var span: Span = .upcoming
+    /// The calendar file to share, written when the list changes rather than on every redraw.
+    @State private var exportFile: URL?
 
     enum Span: String, CaseIterable, Identifiable {
         case upcoming = "Upcoming", recent = "Recent"
@@ -112,7 +114,7 @@ struct CalendarView: View {
             }
             .disabled(upcoming.isLoading)
             #else
-            if !upcoming.upcoming.isEmpty, let file = CalendarExport.write(upcoming.upcoming) {
+            if !upcoming.upcoming.isEmpty, let file = exportFile {
                 ShareLink(item: file, preview: SharePreview("Upcoming episodes")) {
                     Label("Add to Calendar", systemImage: "calendar.badge.plus")
                 }
@@ -120,6 +122,11 @@ struct CalendarView: View {
             #endif
         }
         .refreshable { await upcoming.refresh(library, force: true) }
+        #if !os(tvOS)
+        .task(id: upcoming.upcoming) {
+            exportFile = upcoming.upcoming.isEmpty ? nil : CalendarExport.write(upcoming.upcoming)
+        }
+        #endif
     }
 
     private func dayHeader(_ day: Day) -> some View {

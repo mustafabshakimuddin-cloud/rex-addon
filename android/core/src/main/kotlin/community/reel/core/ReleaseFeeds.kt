@@ -43,7 +43,8 @@ class ReleaseFeeds : Observed() {
     suspend fun check(following: List<MediaItem>): List<NewRelease> {
         val titles = following.flatMap { item -> keys(item).map { it to item } }.toMap()
         val seen = this.seen.toMutableSet()
-        val known = known
+        // Every feed read for the first time is remembered, not just the last of them.
+        val known = known.toMutableSet()
         val found = mutableListOf<NewRelease>()
         var error: String? = null
         for (url in feeds) {
@@ -63,8 +64,9 @@ class ReleaseFeeds : Observed() {
                 if (release.isBatch) continue
                 found += NewRelease(item, release.episode, release.group, feedItem.title)
             }
-            this.known = known + url
+            known += url
         }
+        this.known = known
         this.seen = seen
         lastChecked = now()
         lastError = error

@@ -142,6 +142,8 @@ class DownloadStore(private val folder: File = File(Platform.folder, "Downloads"
 
     /** Starts again from a fresh link, after the old one expired or was refused. */
     fun restart(item: DownloadItem, url: String) {
+        // The transfer still running stops first, or it could write the part file again.
+        jobs.remove(item.id)?.cancel()
         partFile(item.id).delete()
         update(item.id) { it.copy(remoteURL = url, state = DownloadItem.State.Downloading, written = 0, refusedStatus = null) }
         begin(item.id)

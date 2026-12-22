@@ -46,6 +46,8 @@ final class TraktStore {
     /// Moves on every profile switch, so work begun for one account never lands in another's
     /// library, queue or keys.
     private var generation = 0
+    /// Accounts signed out here: a refresh that was already on its way doesn't save a token for them again.
+    private var signedOut: Set<String> = []
     private var queueWriter = SnapshotWriter(url: JSONFile.url("trakt-queue.json"))
     /// The profile whose Trakt account this is.
     private var profile = Profile(id: Profile.defaultID, name: "Me", symbol: "person.fill")
@@ -125,6 +127,13 @@ final class TraktStore {
 
     func disconnect() {
         signInTask?.cancel()
+        // Work already on its way (a refresh, a sync, a send) finds the generation moved and stops.
+        generation += 1
+        refreshTask = nil
+        sendTask = nil
+        flushTask?.cancel()
+        isSyncing = false
+        signedOut.insert(keys.token)
         token = nil
         isConnected = false
         signIn = .idle
@@ -144,7 +153,10 @@ final class TraktStore {
             let deadline = Date().addingTimeInterval(TimeInterval(code.expiresIn))
             while Date() < deadline {
                 try await Task.sleep(nanoseconds: UInt64(interval) * 1_000_000_000)
-                switch await Trakt.poll(code, credentials: credentials) {
+                let answer = await Trakt.poll(code, credentials: credentials)
+                // Called off meanwhile (another profile, Cancel): the answer isn't for this one.
+                guard !Task.isCancelled else { return }
+                switch answer {
                 case .pending: continue
                 case .slowDown: interval += 5
                 case let .token(token):
@@ -297,13 +309,15 @@ final class TraktStore {
     func scrobble(_ action: Trakt.ScrobbleAction, target: PlaybackTarget, position: Double, duration: Double) {
         guard isConnected, let credentials, duration > 0 else { return }
         let progress = position / duration * 100
+        let generation = generation
         Task {
-            guard let token = await validToken() else { return }
+            guard let token = await validToken(), generation == self.generation else { return }
             do {
                 try await Trakt.scrobble(action, target: target, progress: progress, credentials: credentials, token: token)
             } catch Trakt.TraktError.status(409) {
                 // Trakt already recorded this play a moment ago; marking it again would count twice.
             } catch {
+                guard generation == self.generation else { return }
                 if action == .stop, progress >= 80 { enqueue(.history([target], watched: true, at: Date())) }
             }
         }
@@ -345,17 +359,19 @@ final class TraktStore {
         let task = Task<Trakt.Token?, Never> { [weak self] in
             do {
                 let fresh = try await Trakt.refresh(token, credentials: credentials)
-                // Saved under the account it belongs to, even if another profile is in use now.
-                self?.save(fresh, key: tokenKey)
-                if let self, generation == self.generation { self.token = fresh; self.isConnected = true }
+                // Saved under the account it belongs to, even if another profile is in use now,
+                // unless that account was signed out meanwhile.
+                guard let self, !self.signedOut.contains(tokenKey) else { return nil }
+                self.save(fresh, key: tokenKey)
+                if generation == self.generation { self.token = fresh; self.isConnected = true }
                 return fresh
             } catch let Trakt.TraktError.status(code) where code == 400 || code == 401 {
-                self?.syncError = "Trakt sign-in expired. Connect again in Settings."
+                if let self, generation == self.generation { self.syncError = "Trakt sign-in expired. Connect again in Settings." }
                 return nil
             } catch {
                 // Offline or Trakt down: the old token still works until it actually expires.
                 if token.expiresAt > Date() { return token }
-                self?.syncError = Self.describe(error)
+                if let self, generation == self.generation { self.syncError = Self.describe(error) }
                 return nil
             }
         }
@@ -371,6 +387,7 @@ final class TraktStore {
     }
 
     private func store(_ token: Trakt.Token) {
+        signedOut.remove(keys.token)
         self.token = token
         isConnected = true
         save(token, key: keys.token)

@@ -329,8 +329,13 @@ enum ExtensionInstaller {
         let base = ((fileName as NSString).lastPathComponent as NSString).deletingPathExtension.trimmingCharacters(in: .whitespaces)
         let slug = String(base.lowercased().unicodeScalars.map { CharacterSet.alphanumerics.contains($0) && $0.isASCII ? Character($0) : "-" })
             .split(separator: "-").joined(separator: "-")
-        let name = slug.isEmpty ? "extension" : slug
-        let id = "file.\(name.prefix(60))"
+        // Letters that don't fit an id (日本語, é) still tell files apart: a short mark of the
+        // whole name follows, so two such files don't replace each other.
+        let lost = base.lowercased().unicodeScalars.contains { CharacterSet.alphanumerics.contains($0) && !$0.isASCII }
+        let mark = lost ? String(format: "%08x", base.hashValueStable & 0xFFFF_FFFF) : nil
+        let stem = String((slug.isEmpty ? "extension" : slug).prefix(mark == nil ? 60 : 51))
+        let name = mark.map { "\(stem)-\($0)" } ?? stem
+        let id = "file.\(name)"
         let digest = String(format: "%08x", code.hashValueStable & 0xFFFF_FFFF)
         try ExtensionStore.save(data, for: id, in: folder)
         return SourceExtension(
@@ -338,7 +343,7 @@ enum ExtensionInstaller {
             name: base.isEmpty ? "Extension" : base,
             version: digest,
             summary: "Imported from a file on this device.",
-            code: URL(string: "\(ExtensionManifest.fileScheme):///\(name.prefix(60)).js#\(digest)")!,
+            code: URL(string: "\(ExtensionManifest.fileScheme):///\(name).js#\(digest)")!,
             source: URL(string: "\(ExtensionManifest.fileScheme):///")!
         )
     }

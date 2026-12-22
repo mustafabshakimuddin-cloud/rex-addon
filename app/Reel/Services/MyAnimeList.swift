@@ -140,7 +140,10 @@ enum MyAnimeList {
         while let url = next, pages < 30 {
             let json = try await call(url, token: token)
             rows += self.rows(json)
-            next = (json["paging"] as? [String: Any])?["next"] as? String
+            // The token goes only to MyAnimeList's own API, whatever the next page's address says.
+            next = ((json["paging"] as? [String: Any])?["next"] as? String).flatMap { link in
+                URL(string: link).flatMap { $0.scheme == "https" && $0.host == URL(string: apiBase)?.host ? link : nil }
+            }
             pages += 1
         }
         return rows

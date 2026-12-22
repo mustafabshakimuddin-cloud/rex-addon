@@ -27,10 +27,12 @@ actor TMDB {
     func person(named name: String, details: Bool = false) async -> Person? {
         let cacheKey = name.lowercased()
         if let cached = people[cacheKey], !details || cached?.biography != nil { return cached }
+        // Without a key, or offline, nothing is remembered: the next look may find them.
         guard Self.isConfigured,
               let search = try? await Self.get("search/person", query: ["query": name, "include_adult": "false"]),
-              let results = Self.object(search)["results"] as? [[String: Any]],
-              let best = results.first(where: { ($0["name"] as? String)?.caseInsensitiveCompare(name) == .orderedSame }) ?? results.first,
+              let results = Self.object(search)["results"] as? [[String: Any]] else { return nil }
+        // TMDB answered and knows no one by that name: that answer is kept.
+        guard let best = results.first(where: { ($0["name"] as? String)?.caseInsensitiveCompare(name) == .orderedSame }) ?? results.first,
               let id = best["id"] as? Int else {
             people[cacheKey] = .some(nil)
             return nil

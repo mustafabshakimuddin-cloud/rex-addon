@@ -25,11 +25,22 @@ enum Keychain {
             kSecAttrService as String: service,
             kSecAttrAccount as String: account,
         ]
-        SecItemDelete(base as CFDictionary)
-        guard !value.isEmpty else { return }
+        guard !value.isEmpty else {
+            SecItemDelete(base as CFDictionary)
+            return
+        }
+        // Changed in place: deleting first would lose the old value if adding then failed (a
+        // locked device, a full Keychain).
+        let data = Data(value.utf8)
+        let changes: [String: Any] = [kSecValueData as String: data, kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlock]
+        let updated = SecItemUpdate(base as CFDictionary, changes as CFDictionary)
+        if updated == errSecSuccess { return }
         var item = base
-        item[kSecValueData as String] = Data(value.utf8)
+        item[kSecValueData as String] = data
         item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
-        SecItemAdd(item as CFDictionary, nil)
+        let added = SecItemAdd(item as CFDictionary, nil)
+        if added != errSecSuccess {
+            AppLog.record("Keychain", "Couldn't save \(account) (\(updated), \(added))")
+        }
     }
 }

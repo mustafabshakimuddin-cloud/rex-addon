@@ -175,6 +175,8 @@ struct RootView: View {
     @Environment(AlertCenter.self) private var alerts
     @Environment(UpcomingStore.self) private var upcoming
     @Environment(ProfileStore.self) private var profiles
+    @Environment(ListsStore.self) private var lists
+    @State private var newListName = ""
 
     #if os(macOS)
     /// Settings → Player on the Mac: the stream goes to IINA, and Reel's player stays closed. IINA
@@ -329,6 +331,17 @@ struct RootView: View {
             Button("OK", role: .cancel) {}
         } message: {
             Text(playback.errorMessage ?? "")
+        }
+        // "New List…" from any title's menu: asked here, where it outlives the menu.
+        .alert("New List", isPresented: Binding(get: { lists.naming != nil }, set: { if !$0 { lists.naming = nil } })) {
+            TextField("Name", text: $newListName)
+            Button("Create") {
+                if let item = lists.naming { lists.create(newListName, with: item) }
+                newListName = ""
+            }
+            Button("Cancel", role: .cancel) { newListName = "" }
+        } message: {
+            Text("\(lists.naming?.name ?? "") is added to it.")
         }
         .alert("Add a source", isPresented: Bindable(playback).needsDebridSetup) {
             Button("Set Up") { router.openSetup() }

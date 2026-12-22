@@ -128,11 +128,13 @@ struct Scrubber: View {
             .gesture(
                 DragGesture(minimumDistance: 0)
                     .onChanged { gesture in
+                        guard width > 0 else { return }
                         dragging = true
                         onChange(Double(min(max(gesture.location.x / width, 0), 1)) * span)
                     }
                     .onEnded { gesture in
                         dragging = false
+                        guard width > 0 else { return }
                         onCommit(Double(min(max(gesture.location.x / width, 0), 1)) * span)
                     }
             )

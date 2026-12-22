@@ -95,6 +95,7 @@ final class DownloadStore {
     private let writer: SnapshotWriter
     private let relay: DownloadRelay
     private let session: URLSession
+    @ObservationIgnored private let epochs = TaskEpochs()
     private var lastPublished: [String: Date] = [:]
 
     init() {
@@ -187,10 +188,16 @@ final class DownloadStore {
         update(item.id) { $0.state = .paused }
         speeds[item.id] = nil
         lastPublished[item.id] = nil
-        session.getAllTasks { tasks in
-            for task in tasks where task.taskDescription == item.id {
+        // Only transfers already running stop: Resume pressed straight after starts one that stays.
+        let cutoff = epochs.bump(item.id)
+        session.getAllTasks { [epochs] tasks in
+            for task in tasks where task.taskDescription == item.id && epochs.startedBefore(task.taskIdentifier, cutoff: cutoff) {
                 (task as? URLSessionDownloadTask)?.cancel { data in
-                    Task { @MainActor in self.relay.storeResumeData(data, for: item.id) }
+                    Task { @MainActor in
+                        // Deleted or resumed meanwhile: the leftover isn't wanted.
+                        guard self.items[item.id]?.state == .paused else { return }
+                        self.relay.storeResumeData(data, for: item.id)
+                    }
                 }
             }
         }
@@ -216,8 +223,9 @@ final class DownloadStore {
     }
 
     func delete(_ item: DownloadItem) {
-        session.getAllTasks { tasks in
-            for task in tasks where task.taskDescription == item.id { task.cancel() }
+        let cutoff = epochs.bump(item.id)
+        session.getAllTasks { [epochs] tasks in
+            for task in tasks where task.taskDescription == item.id && epochs.startedBefore(task.taskIdentifier, cutoff: cutoff) { task.cancel() }
         }
         removeFiles(of: item)
         items[item.id] = nil
@@ -341,6 +349,7 @@ final class DownloadStore {
     }
 
     private func begin(_ task: URLSessionDownloadTask, id: String) {
+        epochs.began(task.taskIdentifier, for: id)
         task.taskDescription = id
         if let item = items[id], item.source.sizeBytes > 0 { task.countOfBytesClientExpectsToReceive = Int64(item.source.sizeBytes) }
         task.resume()
@@ -395,6 +404,28 @@ final class DownloadStore {
 /// The session's delegate. URLSession calls it on its own queue, and the downloaded file must be
 /// moved before `didFinishDownloadingTo` returns, so the move happens here and only the result
 /// goes to the main actor.
+/// Which pause or delete each transfer started after, so a pause or delete only stops the
+/// transfers that were already running when it came. Read from URLSession's own queue too.
+private final class TaskEpochs: @unchecked Sendable {
+    private let lock = NSLock()
+    private var epoch: [String: Int] = [:]
+    private var started: [Int: Int] = [:]
+
+    /// A pause or delete of a download: its number, later than every transfer started before it.
+    func bump(_ id: String) -> Int {
+        lock.withLock {
+            let next = (epoch[id] ?? 0) + 1
+            epoch[id] = next
+            return next
+        }
+    }
+
+    func began(_ task: Int, for id: String) { lock.withLock { started[task] = epoch[id] ?? 0 } }
+
+    /// Transfers from before this launch aren't listed: they count as started before.
+    func startedBefore(_ task: Int, cutoff: Int) -> Bool { lock.withLock { (started[task] ?? -1) < cutoff } }
+}
+
 private final class DownloadRelay: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
     weak var store: DownloadStore?
     private let folder: URL

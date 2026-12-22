@@ -219,21 +219,20 @@ enum StremioStreams {
             return tags
         }
 
+        /// "1.4 GB", "1,5 GB", "1,234.56 MB", "700MiB": a comma before exactly three digits groups
+        /// thousands, any other is a decimal point; KiB, MiB and GiB are KB, MB and GB.
         static func bytes(_ size: String) -> Double {
-            let parts = size.replacingOccurrences(of: ",", with: ".").split(separator: " ")
-            let number: Double
-            var unit = "B"
-            if parts.count > 1 {
-                number = Double(parts[0]) ?? 0
-                unit = String(parts[1])
+            let text = size.trimmingCharacters(in: .whitespaces)
+            let digits = String(text.prefix { $0.isNumber || $0 == "." || $0 == "," })
+            var number = digits
+            if number.contains(".") || number.range(of: #"^\d{1,3}(,\d{3})+$"#, options: .regularExpression) != nil {
+                number = number.replacingOccurrences(of: ",", with: "")
             } else {
-                let text = String(parts.first ?? "")
-                let digits = text.prefix { $0.isNumber || $0 == "." }
-                number = Double(digits) ?? 0
-                unit = String(text.dropFirst(digits.count))
+                number = number.replacingOccurrences(of: ",", with: ".")
             }
-            let powers: [String: Double] = ["B": 0, "KB": 1, "MB": 2, "GB": 3, "TB": 4]
-            return number * pow(1024, powers[unit.uppercased()] ?? 0)
+            let unit = text.dropFirst(digits.count).trimmingCharacters(in: .whitespaces).uppercased()
+            let powers: [Character: Double] = ["B": 0, "K": 1, "M": 2, "G": 3, "T": 4]
+            return (Double(number) ?? 0) * pow(1024, unit.first.flatMap { powers[$0] } ?? 0)
         }
     }
 }

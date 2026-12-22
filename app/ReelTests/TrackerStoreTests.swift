@@ -18,6 +18,9 @@ struct TrackerStoreTests {
 
         func set(list: [TrackerEntry]) { self.list = list }
         func set(failure: Error?) { self.failure = failure }
+        /// How long the next saves take, to change things while one is on its way.
+        var saveDelay: UInt64 = 0
+        func set(saveDelay: UInt64) { self.saveDelay = saveDelay }
 
         func viewer(token: String) async throws -> TrackerViewer { TrackerViewer(id: 7, name: "Ren") }
         func list(token: String, userID: Int) async throws -> [TrackerEntry] {
@@ -27,6 +30,7 @@ struct TrackerStoreTests {
         }
         func save(token: String, userID: Int, mediaID: Int, status: String?, progress: Int?, score: Int?) async throws {
             if let failure { throw failure }
+            if saveDelay > 0 { try await Task.sleep(nanoseconds: saveDelay) }
             saved.append(TrackerChange(mediaID: mediaID, status: status, progress: progress, score: score))
         }
         func refresh(_ token: TrackerToken) async throws -> TrackerToken? {
@@ -106,6 +110,19 @@ struct TrackerStoreTests {
         await store.flush()
         #expect(await account.saved.count == 1)
         #expect(store.entries[1]?.progress == 4)
+    }
+
+    @Test func anEpisodeWatchedWhileTheLastOneIsSentIsntLost() async throws {
+        await account.set(list: [entry(1, "CURRENT", progress: 1)])
+        try await connect()
+        await account.set(saveDelay: 300_000_000)
+        library.markWatched(PlaybackTarget(item: anime(1), episode: episode(1, 2)))
+        try await Task.sleep(nanoseconds: 100_000_000)   // episode 2 is on its way
+        await account.set(saveDelay: 0)
+        library.markWatched(PlaybackTarget(item: anime(1), episode: episode(1, 3)))
+        await store.flush()
+        #expect(await account.saved.last?.progress == 3)
+        #expect(store.pending.isEmpty)
     }
 
     @Test func theLastEpisodeOfAFinishedShowCompletesIt() async throws {

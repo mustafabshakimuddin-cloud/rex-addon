@@ -241,21 +241,18 @@ object StremioStreams {
         return tags
     }
 
+    /**
+     * "1.4 GB", "1,5 GB", "1,234.56 MB", "700MiB": a comma before exactly three digits groups
+     * thousands, any other is a decimal point; KiB, MiB and GiB are KB, MB and GB.
+     */
     fun bytes(size: String): Double {
-        val parts = size.replace(",", ".").split(" ").filter { it.isNotEmpty() }
-        val number: Double
-        var unit: String
-        if (parts.size > 1) {
-            number = parts[0].toDoubleOrNull() ?: 0.0
-            unit = parts[1]
-        } else {
-            val text = parts.firstOrNull() ?: ""
-            val digits = text.takeWhile { it.isDigit() || it == '.' }
-            number = digits.toDoubleOrNull() ?: 0.0
-            unit = text.drop(digits.length)
-        }
-        val powers = mapOf("B" to 0, "KB" to 1, "MB" to 2, "GB" to 3, "TB" to 4)
-        return number * 1024.0.pow(powers[unit.uppercase()] ?: 0)
+        val text = size.trim()
+        val digits = text.takeWhile { it.isDigit() || it == '.' || it == ',' }
+        val number = if (digits.contains('.') || Regex("^\\d{1,3}(,\\d{3})+$").matches(digits)) digits.replace(",", "")
+            else digits.replace(",", ".")
+        val unit = text.drop(digits.length).trim().uppercase()
+        val powers = mapOf('B' to 0, 'K' to 1, 'M' to 2, 'G' to 3, 'T' to 4)
+        return (number.toDoubleOrNull() ?: 0.0) * 1024.0.pow(unit.firstOrNull()?.let { powers[it] } ?: 0)
     }
 }
 
@@ -568,19 +565,24 @@ object SourceFinder {
     }
 
     /** Each account's answers about torrents, so the list can be put together again without asking twice. */
-    private class CacheAnswers(private val ask: suspend (List<String>, DebridLink) -> Set<String>) {
+    internal class CacheAnswers(private val ask: suspend (List<String>, DebridLink) -> Set<String>) {
         private val lock = Mutex()
         private val asked = mutableMapOf<String, MutableSet<String>>()
         private val found = mutableMapOf<String, MutableSet<String>>()
+        /** One question at a time per account, so two lists put together at once don't both ask. */
+        private val asking = mutableMapOf<String, Mutex>()
 
         suspend fun check(hashes: List<String>, account: DebridLink): Set<String> {
             val key = account.fingerprint
-            val fresh = lock.withLock { hashes.filter { it !in asked[key].orEmpty() } }
-            if (fresh.isNotEmpty()) {
-                val got = ask(fresh, account)
-                lock.withLock {
-                    asked.getOrPut(key) { mutableSetOf() } += fresh
-                    found.getOrPut(key) { mutableSetOf() } += got
+            val gate = lock.withLock { asking.getOrPut(key) { Mutex() } }
+            gate.withLock {
+                val fresh = lock.withLock { hashes.filter { it !in asked[key].orEmpty() } }
+                if (fresh.isNotEmpty()) {
+                    val got = ask(fresh, account)
+                    lock.withLock {
+                        asked.getOrPut(key) { mutableSetOf() } += fresh
+                        found.getOrPut(key) { mutableSetOf() } += got
+                    }
                 }
             }
             return lock.withLock { hashes.filter { it in found[key].orEmpty() }.toSet() }

@@ -4,8 +4,6 @@ import SwiftUI
 struct AddToListMenu: View {
     let item: MediaItem
     @Environment(ListsStore.self) private var lists
-    @State private var naming = false
-    @State private var newName = ""
 
     var body: some View {
         Menu {
@@ -15,19 +13,9 @@ struct AddToListMenu: View {
                 }
             }
             if !lists.lists.isEmpty { Divider() }
-            Button { naming = true } label: { Label("New List…", systemImage: "plus") }
+            Button { lists.naming = item } label: { Label("New List…", systemImage: "plus") }
         } label: {
             Label("Add to List", systemImage: "text.badge.plus")
-        }
-        .alert("New List", isPresented: $naming) {
-            TextField("Name", text: $newName)
-            Button("Create") {
-                lists.create(newName, with: item)
-                newName = ""
-            }
-            Button("Cancel", role: .cancel) { newName = "" }
-        } message: {
-            Text("\(item.name) is added to it.")
         }
     }
 }

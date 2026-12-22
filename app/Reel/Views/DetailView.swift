@@ -284,10 +284,16 @@ struct DetailView: View {
     @ViewBuilder private func downloadButton(_ target: PlaybackTarget) -> some View {
         let item = downloads.item(for: target)
         Button {
-            if item == nil { playback.download(target, settings: settings) }
+            if let item {
+                // A failed download tries again; one going or done needs nothing here.
+                if case .failed = item.state { playback.retryDownload(item, settings: settings) }
+            } else {
+                playback.download(target, settings: settings)
+            }
         } label: {
             switch item?.state {
             case .finished?: Image(systemName: "arrow.down.circle.fill").font(.headline)
+            case .failed?: Image(systemName: "arrow.clockwise.circle").font(.headline)
             case .downloading?:
                 ProgressView(value: item?.fraction ?? 0)
                     .progressViewStyle(.circular)
@@ -476,7 +482,11 @@ struct DetailView: View {
                             Label("Download Next \(following.count) Episodes", systemImage: "arrow.down.to.line.circle")
                         }
                     }
-                    if episodes.filter(\.hasAired).allSatisfy({ library.isWatched($0) }) {
+                    // A season with nothing aired yet has nothing to mark.
+                    let aired = episodes.filter(\.hasAired)
+                    if aired.isEmpty {
+                        EmptyView()
+                    } else if aired.allSatisfy({ library.isWatched($0) }) {
                         Button { library.markUnwatched(episodes, of: shown) } label: { Label("Mark Season as Unwatched", systemImage: "circle") }
                     } else {
                         Button { library.markWatched(episodes, of: shown) } label: { Label("Mark Season as Watched", systemImage: "checkmark.circle") }
@@ -661,15 +671,26 @@ struct MoreLikeThis: View {
     @Environment(DownloadStore.self) private var downloads
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.cardScale) private var cardScale
+    @Environment(AppSettings.self) private var settings
     @State private var items: [MediaItem] = []
 
     var body: some View {
         let metrics = CardMetrics(sizeClass, scale: cardScale)
+        // The profile's rules (Kids, NSFW, hidden watched films) apply here as on every other shelf.
+        let shown = library.shown(items, hidingWatched: settings.hideWatched)
         Group {
-            if !items.isEmpty, let genre = item.genres.first {
-                ShelfRow(title: "More Like This", subtitle: fromTrakt ? "Watched alongside it on Trakt" : "Popular in \(genre)", items: items, seeAll: {
+            if !shown.isEmpty, let genre = item.genres.first {
+                ShelfRow(title: "More Like This", subtitle: fromTrakt ? "Watched alongside it on Trakt" : "Popular in \(genre)", items: shown, seeAll: {
                     CatalogGridView(title: "\(genre) \(item.kind.title)", kind: item.kind, catalog: .popular, genre: genre)
                 }) { other in
+                    NavigationLink(value: other) { PosterCard(item: other, width: metrics.poster, mark: library.mark(for: other, downloads: downloads)) }
+                        .cardButton()
+                        .contextMenu { TitleContextMenu(item: other) }
+                }
+            } else if !shown.isEmpty, fromTrakt {
+                // Trakt's picks need no genre; there's just no genre list to see all of.
+                ShelfRow(title: "More Like This", subtitle: "Watched alongside it on Trakt", items: shown,
+                         seeAll: Optional<() -> EmptyView>.none) { other in
                     NavigationLink(value: other) { PosterCard(item: other, width: metrics.poster, mark: library.mark(for: other, downloads: downloads)) }
                         .cardButton()
                         .contextMenu { TitleContextMenu(item: other) }

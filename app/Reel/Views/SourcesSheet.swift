@@ -13,23 +13,40 @@ final class SourcesModel {
     /// Playable sources in Play's order, worked out once per list rather than on every redraw.
     @ObservationIgnored private(set) var ranked: [StreamSource]?
 
+    /// Moves on with every load: only the newest one writes the list, so a refresh isn't undone
+    /// by an older search finishing after it.
+    @ObservationIgnored private var generation = 0
+
     func load(_ target: PlaybackTarget, playback: PlaybackCenter, query: SourceQuery, refresh: Bool = false) async {
+        generation += 1
+        let mine = generation
         if !refresh, let cached = playback.cachedSources(for: target, query: query) {
             sources = cached
             isLoading = false
+            isSearching = false
             return
         }
         isLoading = sources.isEmpty
         isSearching = true
-        defer { isLoading = false; isSearching = false }
+        defer {
+            if mine == generation {
+                isLoading = false
+                isSearching = false
+            }
+        }
         do {
-            sources = try await playback.sources(for: target, query: query, refresh: refresh) { [weak self] partial in
-                guard let self, self.isSearching else { return }
+            let found = try await playback.sources(for: target, query: query, refresh: refresh) { [weak self] partial in
+                guard let self, mine == self.generation, self.isSearching else { return }
                 self.sources = partial
                 self.isLoading = false
             }
+            guard mine == generation else { return }
+            sources = found
             error = nil
+        } catch is CancellationError {
+            // The sheet closed or a newer search took over: not a failure to show.
         } catch {
+            guard mine == generation else { return }
             self.error = PlaybackError.describe(error)
         }
     }
@@ -78,6 +95,8 @@ struct SourcesSheet: View {
     @State private var text = ""
     @State private var required: Set<String> = []
     @State private var addon: String?
+    /// "Check Top 5 Formats" going through its picks; stopped when the sheet closes.
+    @State private var checking: Task<Void, Never>?
 
     enum Order: String, CaseIterable, Identifiable {
         case best = "Best for you", largest = "Largest", smallest = "Smallest", seeders = "Most seeders"
@@ -186,7 +205,6 @@ struct SourcesSheet: View {
                         .onTapGesture { playback.listNotice = nil }
                 }
             }
-            .onDisappear { playback.listNotice = nil }
             .background(Theme.Backdrop())
             .navigationTitle(target.displayTitle)
             .inlineNavigationTitle()
@@ -208,6 +226,11 @@ struct SourcesSheet: View {
             #endif
         }
         .task { await model.load(target, playback: playback, query: animeQuery) }
+        // On the sheet itself, not the list: opening Pick Rules from the list keeps the notice.
+        .onDisappear {
+            playback.listNotice = nil
+            checking?.cancel()
+        }
         // Rules changed from the sheet's own Pick Rules page: search again with them.
         .onChange(of: animeQuery) { _, query in
             Task { await model.load(target, playback: playback, query: query) }
@@ -218,10 +241,12 @@ struct SourcesSheet: View {
     /// Reads the real format of the five likeliest picks, one after another.
     private func checkTop() {
         let top = ranked.filter { $0.isCached && memory.verification(for: $0) == nil }.prefix(5)
-        Task {
+        checking?.cancel()
+        checking = Task {
             for source in top {
+                guard !Task.isCancelled else { return }
                 model.verify(source, playback: playback, settings: settings)
-                while model.verifying.contains(source.fileKey) { try? await Task.sleep(nanoseconds: 300_000_000) }
+                while model.verifying.contains(source.fileKey), !Task.isCancelled { try? await Task.sleep(nanoseconds: 300_000_000) }
             }
         }
     }

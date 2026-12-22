@@ -178,7 +178,11 @@ class AppStores {
         @Volatile var current: AppStores? = null
 
         fun title(url: String): Pair<String, MediaKind>? {
-            val id = Regex("tt\\d{5,10}").find(url)?.value ?: return null
+            // Reel's own links name the title as it is, an AniList or Kitsu one included.
+            val own = if (url.startsWith("reel://title/"))
+                java.net.URLDecoder.decode(url.removePrefix("reel://title/").substringBefore('?').substringBefore('/'), "UTF-8").takeIf { it.isNotBlank() }
+            else null
+            val id = own ?: Regex("tt\\d{5,10}").find(url)?.value ?: return null
             val type = Regex("[?&]type=([a-z]+)").find(url)?.groupValues?.get(1)
             val kind = MediaKind.of(type) ?: if (url.contains("/series/") || url.contains("/tv/")) MediaKind.SERIES else MediaKind.MOVIE
             return id to kind

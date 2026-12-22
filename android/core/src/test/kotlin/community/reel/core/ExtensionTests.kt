@@ -118,6 +118,17 @@ class ExtensionTests {
         assertEquals(0, result.failed)
     }
 
+    @Test fun filesNamedInOtherScriptsDontReplaceEachOther() {
+        val folder = Files.createTempDirectory("ext-import").toFile()
+        val first = ExtensionInstaller.importFile(script.toByteArray(), "日本語.js", folder)
+        val second = ExtensionInstaller.importFile(script.toByteArray(), "中文.js", folder)
+        assertTrue(first.id != second.id)
+        assertTrue(first.id.startsWith("file.extension-"))
+        assertEquals("日本語", first.name)
+        // Plain names keep the ids they always had.
+        assertEquals("file.my-finder", ExtensionInstaller.importFile(script.toByteArray(), "My Finder.js", folder).id)
+    }
+
     @Test fun refusesFilesThatArentExtensions() {
         val folder = Files.createTempDirectory("ext-import").toFile()
         assertTrue(thrown { ExtensionInstaller.importFile(manifest.toByteArray(), "manifest.json", folder) } is ExtensionException.NotAScript)
@@ -237,6 +248,23 @@ class ExtensionTests {
         assertFalse(ExtensionNetwork.isAllowed("http://[::1]/"))
         assertFalse(ExtensionNetwork.isAllowed("file:///etc/hosts"))
         assertTrue(ExtensionNetwork.isAllowed("https://search.example.invalid/api"))
+    }
+
+    /** The resolver reads short, decimal, octal and hex IPv4 forms and long IPv6 forms: none of them gets through. */
+    @Test fun otherSpellingsOfLocalAddressesStayBlocked() {
+        for (address in listOf("http://127.1/", "http://2130706433/", "http://0x7f000001/", "http://0177.0.0.1/", "http://0x7f.0.0.1/",
+            "http://192.168.258/", "http://10.1/", "http://[0:0:0:0:0:0:0:1]/", "http://[::ffff:7f00:1]/",
+            "http://[::ffff:192.168.1.1]/", "http://[fe80::1]/", "http://[fd12:3456::1]/", "http://[::]/",
+            "http://[64:ff9b::a00:1]/", "http://localhost./", "http://printer.local./")) {
+            assertFalse(address, ExtensionNetwork.isAllowed(address))
+        }
+        for (address in listOf("https://1.1.1.1/", "https://16843009/", "https://[2606:4700:4700::1111]/", "https://123.example.invalid/")) {
+            assertTrue(address, ExtensionNetwork.isAllowed(address))
+        }
+        assertEquals(0x7F000001L, ExtensionNetwork.ipv4("127.1"))
+        assertEquals(0x7F000001L, ExtensionNetwork.ipv4("0x7f.0.0.1"))
+        assertNull(ExtensionNetwork.ipv4("1.2.3.256"))
+        assertNull(ExtensionNetwork.ipv4("example"))
     }
 
     @Test fun readsAddressesLikeABrowser() {

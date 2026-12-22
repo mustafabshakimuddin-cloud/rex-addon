@@ -18,13 +18,20 @@ enum Backup {
     /// (those are in the Keychain) and nothing tied to this device's state.
     private static let prefixes = [
         "debrid.accounts", "torrentio.", "player.", "playback.", "sources.", "subtitles.", "appearance.", "home.",
-        "prefer.", "downloads.", "notify.", "browse.", "explore.", "library.", "search.", "setup.",
+        "prefer.", "downloads.", "notify.", "browse.", "explore.", "library.", "search.", "setup.", "anime.",
     ]
+    /// Under those prefixes but not settings: an interrupted video's stream address and this
+    /// device's own record of what the release feeds already showed.
+    private static let excluded = ["player.interrupted", "anime.feeds.seen", "anime.feeds.known"]
+
+    private static func belongs(_ key: String) -> Bool {
+        prefixes.contains { key.hasPrefix($0) } && !excluded.contains { key.hasPrefix($0) }
+    }
 
     @MainActor
     static func data(library: Library, memory: SourceMemory, lists: ListsStore? = nil) -> Data? {
         let defaults = UserDefaults.standard.dictionaryRepresentation()
-            .filter { key, _ in prefixes.contains { key.hasPrefix($0) } }
+            .filter { key, _ in belongs(key) }
         guard let libraryData = library.exportData(),
               let settings = try? PropertyListSerialization.data(fromPropertyList: defaults, format: .binary, options: 0) else { return nil }
         let file = File(app: AppConfig.name, version: 1, createdAt: Date(), library: libraryData,
@@ -52,7 +59,7 @@ enum Backup {
         memory.restore(file.sources)
         if let saved = file.lists { lists?.replaceAll(saved) }
         if let settings = try? PropertyListSerialization.propertyList(from: file.settings, format: nil) as? [String: Any] {
-            for (key, value) in settings where prefixes.contains(where: { key.hasPrefix($0) }) {
+            for (key, value) in settings where belongs(key) {
                 UserDefaults.standard.set(value, forKey: key)
             }
         }

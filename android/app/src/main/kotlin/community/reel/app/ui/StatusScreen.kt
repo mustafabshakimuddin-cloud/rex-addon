@@ -84,7 +84,7 @@ fun StatusScreen() {
     var showLog by remember { mutableStateOf(false) }
     suspend fun run() = health.run(stores.settings, stores.trakt, stores.downloads, stores.memory, stores.trackers)
     LaunchedEffect(Unit) { alerts.markSeen(); run() }
-    val openUrl = { url: String -> context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+    val openUrl = { url: String -> openLink(context, url) }
     // Worst first, so what needs doing is at the top.
     val checks = health.checks.withIndex().sortedWith(compareByDescending<IndexedValue<HealthCheck>> { it.value.level }.thenBy { it.index }).map { it.value }
     FormPage("Status", actions = {

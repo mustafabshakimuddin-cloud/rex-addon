@@ -168,11 +168,15 @@ fun DetailScreen(item: MediaItem) {
 
     LaunchedEffect(item.id) {
         model.load(item, library)
-        val target = if (shown.kind == MediaKind.MOVIE) PlaybackTarget(model.detail?.item ?: item)
+        // What loaded decides, not what was known when the page opened.
+        val loaded = model.detail?.item ?: item
+        val target = if (loaded.kind == MediaKind.MOVIE) PlaybackTarget(loaded)
         else model.detail?.let { detail -> library.nextEpisode(detail)?.let { PlaybackTarget(detail.item, it) } }
         target?.let { playback.prefetch(it, settings) }
     }
-    DisposableEffect(item.id) { onDispose { primaryTarget?.let { playback.cancelPrefetch(it) } } }
+    // The pick as it is when the page closes: a series' next episode is only known once it loaded.
+    val currentTarget by androidx.compose.runtime.rememberUpdatedState(primaryTarget)
+    DisposableEffect(item.id) { onDispose { currentTarget?.let { playback.cancelPrefetch(it) } } }
     if (model.isBlocked) {
         Box(Modifier.fillMaxSize().statusBarsPadding()) {
             StateMessage("This title isn't available in Reel", "It's hidden by this profile's content settings.")
@@ -277,7 +281,7 @@ private fun ActionButtons(shown: MediaItem, model: DetailModel, primaryTarget: P
         if (primaryTarget != null && shown.kind == MediaKind.MOVIE) DownloadButton(primaryTarget)
         model.detail?.trailerYouTubeID?.let { trailer ->
             RoundIconButton(Icons.Rounded.Movie, "Trailer") {
-                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/watch?v=$trailer")))
+                openLink(context, "https://www.youtube.com/watch?v=$trailer")
             }
         }
     }
@@ -341,7 +345,7 @@ private fun MoreMenu(shown: MediaItem, detail: MediaDetail?) {
                 context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_SUBJECT, shown.name).putExtra(Intent.EXTRA_TEXT, page), null))
                 open = false
             }
-            MenuItem(if (anilist != null) "Open on AniList" else "Open in IMDb", Icons.AutoMirrored.Rounded.OpenInNew) { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(page))); open = false }
+            MenuItem(if (anilist != null) "Open on AniList" else "Open in IMDb", Icons.AutoMirrored.Rounded.OpenInNew) { openLink(context, page); open = false }
         }
         DropdownMenu(rating, { rating = false }) {
             for (value in 10 downTo 1) DropdownMenuItem({ Text("$value – ${ratingWords[value].tr()}") }, { trakt.rate(shown, value); rating = false })

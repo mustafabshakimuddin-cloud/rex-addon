@@ -40,7 +40,12 @@ struct BackupTransferSection: View {
         }
         .onAppear {
             server.backup = { [library, memory, lists] in Backup.data(library: library, memory: memory, lists: lists) }
-            server.received = { data in pending = data }
+            // One restore at a time: a second one sent while the first waits for an answer is turned away.
+            server.received = { data in
+                guard pending == nil else { return false }
+                pending = data
+                return true
+            }
             server.start()
         }
         .onDisappear { server.stop() }
@@ -68,9 +73,12 @@ final class BackupServer {
     private(set) var address: URL?
     private(set) var error: String?
     @ObservationIgnored var backup: (@MainActor () -> Data?)?
-    @ObservationIgnored var received: (@MainActor (Data) -> Void)?
+    /// A backup sent to restore; false when one is already waiting for an answer on the TV.
+    @ObservationIgnored var received: (@MainActor (Data) -> Bool)?
     @ObservationIgnored private var listener: NWListener?
-    private static let limit = 50 * 1024 * 1024
+    /// Connections still open, closed with the page.
+    @ObservationIgnored private var connections: [ObjectIdentifier: NWConnection] = [:]
+    nonisolated fileprivate static let limit = 50 * 1024 * 1024
 
     func start() {
         guard listener == nil else { return }
@@ -93,6 +101,8 @@ final class BackupServer {
         listener?.cancel()
         listener = nil
         address = nil
+        for connection in connections.values { connection.cancel() }
+        connections.removeAll()
     }
 
     private func update(_ state: NWListener.State) {
@@ -113,6 +123,15 @@ final class BackupServer {
     }
 
     private func serve(_ connection: NWConnection) {
+        guard listener != nil else { connection.cancel(); return }
+        let id = ObjectIdentifier(connection)
+        connections[id] = connection
+        connection.stateUpdateHandler = { [weak self] state in
+            switch state {
+            case .cancelled, .failed: Task { @MainActor in self?.connections[id] = nil }
+            default: break
+            }
+        }
         connection.start(queue: .main)
         read(connection, buffer: Data())
     }
@@ -148,9 +167,13 @@ final class BackupServer {
             send(connection, status: "200 OK", type: "application/json", body: data,
                  extra: "Content-Disposition: attachment; filename=\"\(AppConfig.name) Backup \(day).json\"\r\n")
         case ("POST", "/restore"):
-            received?(request.body)
-            send(connection, status: "200 OK", type: "text/plain; charset=utf-8",
-                 body: Data("Sent. Confirm the restore on the TV.".utf8))
+            if received?(request.body) == true {
+                send(connection, status: "200 OK", type: "text/plain; charset=utf-8",
+                     body: Data("Sent. Confirm the restore on the TV.".utf8))
+            } else {
+                send(connection, status: "409 Conflict", type: "text/plain; charset=utf-8",
+                     body: Data("A backup is already waiting on the TV. Restore or cancel it there first.".utf8))
+            }
         default:
             send(connection, status: "404 Not Found", type: "text/plain", body: Data("Not found".utf8))
         }
@@ -167,7 +190,8 @@ final class BackupServer {
         let path: String
         let body: Data
 
-        /// Nil until the headers and the full body are in.
+        /// Nil until the headers and the full body are in. A length that isn't a number of bytes
+        /// (negative, or past what the server takes) counts as no body.
         init?(_ data: Data) {
             guard let end = data.range(of: Data("\r\n\r\n".utf8)),
                   let head = String(data: data[..<end.lowerBound], encoding: .utf8) else { return nil }
@@ -176,7 +200,8 @@ final class BackupServer {
             guard parts.count >= 2 else { return nil }
             let length = lines.dropFirst()
                 .first { $0.lowercased().hasPrefix("content-length:") }
-                .flatMap { Int($0.split(separator: ":", maxSplits: 1).last?.trimmingCharacters(in: .whitespaces) ?? "") } ?? 0
+                .flatMap { Int($0.split(separator: ":", maxSplits: 1).last?.trimmingCharacters(in: .whitespaces) ?? "") }
+                .map { min(max($0, 0), BackupServer.limit) } ?? 0
             let body = data[end.upperBound...]
             guard body.count >= length else { return nil }
             method = String(parts[0])

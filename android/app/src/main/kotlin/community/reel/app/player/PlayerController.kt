@@ -5,6 +5,7 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
 import android.net.Uri
+import android.os.Build
 import androidx.annotation.OptIn
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
@@ -82,7 +83,8 @@ data class TrackInfo(
 enum class VideoFormat(val label: String?) { SDR(null), HDR10("HDR10"), HDR10_PLUS("HDR10+"), HLG("HLG"), DOLBY_VISION("Dolby Vision") }
 
 sealed class SleepTimer {
-    data class At(val time: Instant) : SleepTimer()
+    /** [minutes]: the length picked, so the menu shows it picked when it opens again. */
+    data class At(val time: Instant, val minutes: Int? = null) : SleepTimer()
     data object EndOfEpisode : SleepTimer()
 }
 
@@ -133,6 +135,7 @@ class PlayerController(private val context: Context, styledSubtitles: Boolean = 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var started = false
     private var lastSaved = -100.0
+    private var progressLocked = false
     private var onProgress: ((Double, Double) -> Unit)? = null
     private var rateBeforeBoost = 1f
     private var tick: Job? = null
@@ -266,6 +269,13 @@ class PlayerController(private val context: Context, styledSubtitles: Boolean = 
         player.setMediaItem(item, ((at?.takeIf { it > 1 } ?: 0.0) * 1000).toLong())
         player.prepare()
         player.playWhenReady = true
+    }
+
+    /** Up Next: this title counts as finished, and the close that follows doesn't move it back. */
+    fun markWatched() {
+        if (duration <= 0) return
+        onProgress?.invoke(duration, duration)
+        progressLocked = true
     }
 
     fun stop() {
@@ -422,17 +432,27 @@ class PlayerController(private val context: Context, styledSubtitles: Boolean = 
 
     /** A frame for the scrubber, read from the file itself; null where the server or format doesn't allow it. */
     suspend fun thumbnail(url: String, seconds: Double): Bitmap? = withContext(Dispatchers.IO) {
-        runCatching {
-            MediaMetadataRetriever().use { retriever ->
+        // Released by hand: MediaMetadataRetriever only became closeable in Android 10, and the
+        // scaled-frame call only exists from Android 8.1.
+        val retriever = MediaMetadataRetriever()
+        try {
+            runCatching {
                 if (url.startsWith("file:")) retriever.setDataSource(Uri.parse(url).path) else retriever.setDataSource(url, mapOf("User-Agent" to HTTP.userAgent))
-                retriever.getScaledFrameAtTime((seconds * 1_000_000).toLong(), MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 320, 180)
-            }
-        }.getOrNull()
+                val time = (seconds * 1_000_000).toLong()
+                if (Build.VERSION.SDK_INT >= 27) retriever.getScaledFrameAtTime(time, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 320, 180)
+                else retriever.getFrameAtTime(time, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)?.let { frame ->
+                    val height = (320.0 * frame.height / frame.width.coerceAtLeast(1)).toInt().coerceAtLeast(1)
+                    Bitmap.createScaledBitmap(frame, 320, height, true).also { if (it !== frame) frame.recycle() }
+                }
+            }.getOrNull()
+        } finally {
+            runCatching { retriever.release() }
+        }
     }
 
     private fun saveProgress(force: Boolean) {
         val now = player.currentPosition / 1000.0
-        if (duration <= 0 || !now.isFinite()) return
+        if (progressLocked || duration <= 0 || !now.isFinite()) return
         if (force || kotlin.math.abs(now - lastSaved) >= 10) {
             lastSaved = now
             onProgress?.invoke(now, duration)

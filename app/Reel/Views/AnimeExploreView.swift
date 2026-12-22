@@ -153,6 +153,8 @@ struct AnimeGrid: View {
     @State private var done = false
     @State private var loading = false
     @State private var error: String?
+    /// Moves on with every new query: a page still on its way for the old one is dropped.
+    @State private var generation = 0
 
     var body: some View {
         let metrics = CardMetrics(sizeClass, scale: cardScale)
@@ -178,20 +180,25 @@ struct AnimeGrid: View {
             }
         }
         .task(id: "\(query.hashValue)|\(library.contentFilter.blocksNSFW)") {
+            generation += 1
             items = []
             page = 1
             done = false
             error = nil
+            // The old query's page may still be on its way; it no longer holds this one up.
+            loading = false
             await loadMore()
         }
     }
 
     private func loadMore() async {
         guard !loading, !done else { return }
+        let mine = generation
         loading = true
-        defer { loading = false }
+        defer { if mine == generation { loading = false } }
         do {
             let next = try await query.page(library.contentFilter, page: page)
+            guard mine == generation else { return }
             let known = Set(items.map(\.id))
             items += next.items.filter { !known.contains($0.id) }
             page += 1
@@ -200,6 +207,7 @@ struct AnimeGrid: View {
         } catch is CancellationError {
             return
         } catch {
+            guard mine == generation else { return }
             self.error = error.localizedDescription
         }
     }

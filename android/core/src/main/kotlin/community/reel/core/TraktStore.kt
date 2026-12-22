@@ -7,6 +7,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
@@ -56,6 +57,8 @@ class TraktStore : Observed() {
     private var sendTask: Deferred<Unit>? = null
     /** Moves on every profile switch, so work begun for one account never lands in another's. */
     private var generation = 0
+    /** Accounts signed out here: a refresh that was already on its way doesn't save a token for them again. */
+    private val signedOut = mutableSetOf<String>()
     private var queueWriter = SnapshotWriter(JSONFile.file("trakt-queue.json"))
     private var profile = Profile.default
     private val defaults get() = Platform.defaults
@@ -127,6 +130,13 @@ class TraktStore : Observed() {
 
     fun disconnect() {
         signInJob?.cancel()
+        // Work already on its way (a refresh, a sync, a send) finds the generation moved and stops.
+        generation += 1
+        refreshTask = null
+        sendTask = null
+        flushJob?.cancel()
+        isSyncing = false
+        signedOut += tokenKey
         token = null
         isConnected = false
         signIn = SignIn.Idle
@@ -148,7 +158,10 @@ class TraktStore : Observed() {
             val deadline = now().plusSeconds(code.expiresIn.toLong())
             while (now().isBefore(deadline)) {
                 delay(interval * 1000L)
-                when (val result = Trakt.poll(code, credentials)) {
+                val result = Trakt.poll(code, credentials)
+                // Called off meanwhile (another profile, Cancel): the answer isn't for this one.
+                kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                when (result) {
                     Trakt.PollResult.Pending -> continue
                     Trakt.PollResult.SlowDown -> interval += 5
                     is Trakt.PollResult.Success -> {
@@ -364,20 +377,25 @@ class TraktStore : Observed() {
         val task = scope.async {
             try {
                 val fresh = Trakt.refresh(token, credentials)
-                // Saved under the account it belongs to, even if another profile is in use now.
+                // Saved under the account it belongs to, even if another profile is in use now,
+                // unless that account was signed out meanwhile.
+                if (tokenKey in signedOut) return@async null
                 Platform.secrets.write(ReelJson.encodeToString(fresh), tokenKey)
                 if (generation == this@TraktStore.generation) { this@TraktStore.token = fresh; isConnected = true; changed() }
                 fresh
             } catch (e: Trakt.TraktException) {
                 if (e.code == 400 || e.code == 401) {
-                    syncError = "Trakt sign-in expired. Connect again in Settings."
-                    changed()
+                    // Only the account still in use hears about it.
+                    if (generation == this@TraktStore.generation) {
+                        syncError = "Trakt sign-in expired. Connect again in Settings."
+                        changed()
+                    }
                     null
-                } else fallback(token, e)
+                } else fallback(token, e, generation)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                fallback(token, e)
+                fallback(token, e, generation)
             }
         }
         refreshTask = task
@@ -387,10 +405,12 @@ class TraktStore : Observed() {
     }
 
     /** Offline or Trakt down: the old token still works until it actually expires. */
-    private fun fallback(token: Trakt.Token, error: Exception): Trakt.Token? {
+    private fun fallback(token: Trakt.Token, error: Exception, generation: Int): Trakt.Token? {
         if (token.expiresAt.isAfter(now())) return token
-        syncError = describe(error)
-        changed()
+        if (generation == this.generation) {
+            syncError = describe(error)
+            changed()
+        }
         return null
     }
 
@@ -398,6 +418,7 @@ class TraktStore : Observed() {
         if (HTTP.isOffline(error)) "Couldn't reach Trakt. It will sync when you're back online." else error.readable()
 
     private fun store(token: Trakt.Token) {
+        signedOut -= tokenKey
         this.token = token
         isConnected = true
         Platform.secrets.write(ReelJson.encodeToString(token), tokenKey)

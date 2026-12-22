@@ -190,8 +190,14 @@ final class AppStores {
         anilist.switchProfile(profile)
         kitsu.switchProfile(profile)
         mal.switchProfile(profile)
+        // Every tab starts over: pages open from the last profile could show its titles.
         router.homePath = NavigationPath()
         router.libraryPath = NavigationPath()
+        router.explorePath = NavigationPath()
+        router.calendarPath = NavigationPath()
+        router.searchPath = NavigationPath()
+        playback.choosingSource = nil
+        playback.listNotice = nil
     }
 
     /// Back in the foreground: sync, tidy downloads, and look at the debrid plan once a day.

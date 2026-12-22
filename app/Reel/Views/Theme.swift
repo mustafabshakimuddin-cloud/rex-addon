@@ -164,6 +164,8 @@ struct RemoteImage: View {
     var targetWidth: CGFloat = 400
     @Environment(\.displayScale) private var scale
     @State private var image: UIImage?
+    /// The address the picture showing came from.
+    @State private var shownURL: URL?
 
     var body: some View {
         ZStack {
@@ -178,10 +180,13 @@ struct RemoteImage: View {
         }
         .animation(.easeOut(duration: 0.25), value: image != nil)
         .task(id: url) {
-            guard let url else { image = nil; return }
+            // A new address doesn't keep showing the last picture while its own loads.
+            if shownURL != url { image = nil; shownURL = nil }
+            guard let url else { return }
             // Posters are taller than wide, so the long side is ~1.5x the width; backdrops are wider.
             let pixels = Int(targetWidth * scale * 1.5)
             image = await ImageLoader.shared.image(for: url, maxPixelSize: min(pixels, 2400))
+            shownURL = url
         }
     }
 }
@@ -192,6 +197,7 @@ struct TitleLogo: View {
     var maxHeight: CGFloat = 90
     @State private var logo: UIImage?
     @State private var failed = false
+    @State private var shownLogo: URL?
 
     var body: some View {
         Group {
@@ -209,9 +215,12 @@ struct TitleLogo: View {
             }
         }
         .task(id: item.logo) {
+            // Another title's logo never stays up: start from nothing for this one.
+            if shownLogo != item.logo { logo = nil; failed = false; shownLogo = nil }
             guard let url = item.logo else { return }
             logo = await ImageLoader.shared.image(for: url, maxPixelSize: 900)
             failed = logo == nil
+            shownLogo = url
         }
     }
 }

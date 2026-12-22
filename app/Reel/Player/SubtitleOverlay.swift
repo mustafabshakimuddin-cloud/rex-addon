@@ -8,11 +8,13 @@ struct SubtitleOverlay: View {
     /// Lift text above the controls while they are showing.
     var bottomInset: CGFloat
     var appearance = SubtitleAppearance()
+    /// The picture fills the screen (cropped) rather than fitting: picture subtitles follow it.
+    var fills = false
 
     var body: some View {
         // Redraws only when the set of cues on screen changes, not on every clock tick.
         if !feed.visible.isEmpty {
-            SubtitleLayer(cues: feed.visible, bottomInset: bottomInset, appearance: appearance)
+            SubtitleLayer(cues: feed.visible, bottomInset: bottomInset, appearance: appearance, fills: fills)
         }
     }
 }
@@ -41,6 +43,7 @@ private struct SubtitleLayer: View {
     let cues: [SubtitleCue]
     var bottomInset: CGFloat
     var appearance: SubtitleAppearance
+    var fills = false
     @ScaledMetric(relativeTo: .body) private var textSizeFactor: CGFloat = 1
 
     var body: some View {
@@ -135,7 +138,9 @@ private struct SubtitleLayer: View {
     @ViewBuilder
     private func imageCue(_ image: SubtitleImage, in size: CGSize) -> some View {
         let canvas = image.canvasSize
-        let scale = canvas.width > 0 && canvas.height > 0 ? min(size.width / canvas.width, size.height / canvas.height) : 1
+        let fit = canvas.width > 0 && canvas.height > 0
+        let scale = fit ? (fills ? max(size.width / canvas.width, size.height / canvas.height)
+                                 : min(size.width / canvas.width, size.height / canvas.height)) : 1
         let shown = CGSize(width: canvas.width * scale, height: canvas.height * scale)
         let origin = CGPoint(x: (size.width - shown.width) / 2, y: (size.height - shown.height) / 2)
         let frame = CGRect(
