@@ -195,6 +195,8 @@ struct DebridTransfer: Identifiable, Equatable, Sendable {
     /// Bytes a second, while downloading.
     var speed: Int64?
     var seeders: Int?
+    /// Which of your accounts lists it (its fingerprint), when more than one of a service is read.
+    var account: String?
 
     var id: String { "\(service.rawValue):\(torrentID)" }
     var isReady: Bool { state == .ready }

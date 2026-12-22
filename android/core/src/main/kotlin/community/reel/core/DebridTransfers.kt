@@ -31,11 +31,11 @@ class DebridTransfers(
     private var watchers = 0
     private var loop: Job? = null
 
-    /** One account per service: the first of each, as the fetch uses them. */
+    /** Every account once, of any service: yours, and any an addon's link downloads to. */
     val readable: List<DebridLink>
         get() {
-            val seen = mutableSetOf<DebridService>()
-            return accounts().filter { it.isSet && fetcher(it) != null && seen.add(it.service) }
+            val seen = mutableSetOf<String>()
+            return accounts().filter { it.isSet && fetcher(it) != null && seen.add(it.fingerprint) }
         }
 
     /** What the screen lists: everything still on its way or failed, and what finished lately. */
@@ -68,8 +68,8 @@ class DebridTransfers(
             accounts.map { account ->
                 async {
                     val api = fetcher(account)
-                    account.service to try {
-                        Result.success(api?.transfers() ?: emptyList())
+                    account to try {
+                        Result.success((api?.transfers() ?: emptyList()).map { it.copy(account = account.fingerprint) })
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
@@ -81,10 +81,12 @@ class DebridTransfers(
         withContext(Platform.main) {
             val found = mutableListOf<DebridTransfer>()
             val failed = mutableMapOf<DebridService, String>()
-            for ((service, result) in answers) {
-                result.onSuccess { found += it }.onFailure { error ->
-                    failed[service] = error.readable()
-                    found += transfers.filter { it.service == service }
+            // Two keys for one account list the same torrents: each once.
+            val seen = mutableSetOf<String>()
+            for ((account, result) in answers) {
+                result.onSuccess { list -> found += list.filter { seen.add(it.id) } }.onFailure { error ->
+                    failed[account.service] = error.readable()
+                    found += transfers.filter { it.account == account.fingerprint && seen.add(it.id) }
                 }
             }
             // What the services say is done or failed is no longer downloading, whoever was watching it.
@@ -102,7 +104,8 @@ class DebridTransfers(
 
     /** Removes a torrent from its account. */
     suspend fun remove(transfer: DebridTransfer) {
-        val account = readable.firstOrNull { it.service == transfer.service } ?: return
+        val account = readable.firstOrNull { it.fingerprint == transfer.account }
+            ?: readable.firstOrNull { it.service == transfer.service } ?: return
         val api = fetcher(account) ?: return
         api.delete(transfer.torrentID)
         AddedTorrents.remove(AddedTorrents.mark(transfer.torrentID, transfer.service))

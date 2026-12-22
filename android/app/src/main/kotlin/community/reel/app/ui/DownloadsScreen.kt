@@ -148,7 +148,7 @@ fun DownloadsScreen() {
                 if (live.isEmpty() && queueOnly.isEmpty()) item {
                     // Names the services that were read, and what finished there before today, so an
                     // empty list still shows whose it is and that it was read.
-                    val names = transfers.readable.map { it.service.title }
+                    val names = transfers.readable.map { it.service.title }.distinct()
                     val older = transfers.transfers.size
                     val emptyText = when {
                         !transfers.loaded -> "Looking at your debrid service…".tr()

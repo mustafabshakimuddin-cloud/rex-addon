@@ -124,7 +124,8 @@ struct DownloadsView: View {
 
     /// Names the services that were read, so an empty list says whose it is.
     private var emptyDebridText: String {
-        let names = transfers.readable.map(\.service.name)
+        var seen = Set<DebridService>()
+        let names = transfers.readable.filter { seen.insert($0.service).inserted }.map(\.service.name)
         guard !names.isEmpty else { return "Nothing is downloading on your debrid service.".localized }
         let empty = String(format: "Nothing is downloading on %@.".localized, ListFormatter.localizedString(byJoining: names))
         // What the account holds that finished before today, so an empty list still shows it was read.

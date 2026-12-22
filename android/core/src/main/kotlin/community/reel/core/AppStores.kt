@@ -42,7 +42,8 @@ class AppStores {
             alerts.post("Ready to play", "%s is ready on %s now. Press Play.".format(target.displayTitle, service.title), AppAlert.Level.SUCCESS)
         }
         playback.fetchAccounts = { settings.fetchAccounts }
-        debridTransfers.accounts = { settings.fetchAccounts }
+        // Your accounts, and any an addon's own link downloads to: what Torrentio fetches goes there.
+        debridTransfers.accounts = { settings.fetchAccounts + Addons.linkedAccounts(settings.addons).filter { it.service.canFetch } }
         // A Play When Ready fetch that gives way to something else keeps going in the queue.
         playback.onFetchHandOff = { target, source, service -> debridQueue.adopt(target, source, service, settings.fetchAccounts) }
         // Releases sent to a debrid account from the source list: the same alert when each is ready.

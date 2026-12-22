@@ -476,7 +476,8 @@ final class PlaybackCenter {
                             // waiting screen when it has to download first.
                             self.preparing = nil
                             try await self.fetch(target, candidates: Array(fetchables.prefix(source == nil ? Self.maxAttempts : 1)),
-                                                 startAt: startAt, accountsFor: accountsFor, instantOnly: !waitForDownloads && source == nil)
+                                                 startAt: startAt, accountsFor: accountsFor, instantOnly: !waitForDownloads && source == nil,
+                                                 picked: source != nil)
                         } else {
                             try await self.open(target, candidates: direct, startAt: startAt, account: account,
                                                 attempts: source == nil ? Self.maxAttempts : 1, keepAlternates: source == nil)
@@ -502,24 +503,9 @@ final class PlaybackCenter {
                     self.preparing = nil
                     try await self.fetch(target, candidates: [Self.waiting(picked)], startAt: startAt,
                                          accountsFor: { _ in Self.waitAccounts(picked, accountsFor(picked)) })
-                } catch let error where source != nil && Self.isRefusal(error) {
-                    // The release picked from the list was refused by the debrid service: say so and
-                    // carry on with the best of the rest, as Play would.
-                    let refusal = error.localizedDescription
-                    let all = try await self.sources(for: target, query: query)
-                    let rest = SourceRanker.rank(all, memory: self.memory, preferGroup: preferGroup, preferences: preferences, preferPack: preferPack)
-                        .filter { $0.id != source?.id }
-                    guard !rest.isEmpty else { throw error }
-                    if let first = rest.first, fetchable(first) {
-                        self.preparing = nil
-                        try await self.fetch(target, candidates: Array(rest.filter(fetchable).prefix(Self.maxAttempts)), startAt: startAt,
-                                             accountsFor: accountsFor, instantOnly: !waitForDownloads,
-                                             notice: String(format: "%@ Trying the next release.".localized, refusal))
-                    } else {
-                        try await self.open(target, candidates: rest.filter { !fetchable($0) }, startAt: startAt, account: account,
-                                            attempts: Self.maxAttempts, keepAlternates: true)
-                    }
                 }
+                // Anything else, a refusal over a copyright claim included, goes back to the list with
+                // why: you picked this release, so another isn't played in its place.
             } catch is CancellationError {
                 self.preparing = nil
             } catch {
@@ -547,7 +533,8 @@ final class PlaybackCenter {
     }
 
     private func fetch(_ target: PlaybackTarget, candidates: [StreamSource], startAt: Double?,
-                       accountsFor: (StreamSource) -> [DebridLink], instantOnly: Bool = false, notice firstNotice: String? = nil) async throws {
+                       accountsFor: (StreamSource) -> [DebridLink], instantOnly: Bool = false, notice firstNotice: String? = nil,
+                       picked: Bool = false) async throws {
         var notice = firstNotice
         var lastError: Error?
         var refused = Set<DebridService>()
@@ -564,7 +551,7 @@ final class PlaybackCenter {
                 guard let fetcher = Fetchers.make(account) else { continue }
                 let hidden = fetching?.hidden ?? false
                 let job = DebridFetch(fetcher: fetcher, source: candidate, episode: target.episode?.number,
-                                      stallAfter: hidden ? Self.unwatchedStall : 180, instantOnly: instantOnly || candidate.isCached)
+                                      stallAfter: hidden ? Self.unwatchedStall : 180, instantOnly: instantOnly || (candidate.isCached && !picked))
                 try Task.checkCancellation()
                 lastJob = job
                 currentFetch = job

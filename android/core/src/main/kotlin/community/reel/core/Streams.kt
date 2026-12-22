@@ -393,6 +393,37 @@ object Addons {
         }
     }
 
+    /**
+     * Debrid accounts written into addon addresses on their own configure pages: Torrentio's
+     * `realdebrid=KEY|…` options and Comet's settings. Those addons download to these accounts,
+     * which may not be the ones set in Reel.
+     */
+    fun linkedAccounts(addons: List<StreamAddon>): List<DebridLink> {
+        val found = mutableListOf<DebridLink>()
+        for (addon in addons.filter { it.enabled }) {
+            val segment = addon.base.trimEnd('/').substringAfterLast('/')
+            val config = cometConfig(segment)
+            if (config != null) {
+                val service = DebridService.of(config["debridService"].string()?.lowercase())
+                val key = config["debridApiKey"].string()
+                if (service != null && key != null) found += DebridLink(service, key)
+                for (entry in config["debridServices"].objects()) {
+                    val each = DebridService.of(entry["service"].string()?.lowercase()) ?: continue
+                    found += DebridLink(each, entry["apiKey"].string() ?: continue)
+                }
+                continue
+            }
+            val text = runCatching { java.net.URLDecoder.decode(segment, "UTF-8") }.getOrDefault(segment)
+            for (option in text.split('|')) {
+                val parts = option.split('=', limit = 2)
+                if (parts.size != 2) continue
+                val service = DebridService.of(parts[0].lowercase())?.takeIf { it != DebridService.NONE } ?: continue
+                found += DebridLink(service, parts[1])
+            }
+        }
+        return found.filter { it.isSet }
+    }
+
     /** Comet's settings: base64 JSON with a `debridService` field, or null when the segment isn't that. */
     fun cometConfig(segment: String): kotlinx.serialization.json.JsonObject? {
         if (segment.length < 8) return null

@@ -403,6 +403,34 @@ enum Addons {
         }
     }
 
+    /// Debrid accounts written into addon addresses on their own configure pages: Torrentio's
+    /// `realdebrid=KEY|…` options and Comet's settings. Those addons download to these accounts,
+    /// which may not be the ones set in Reel.
+    static func linkedAccounts(_ addons: [StreamAddon]) -> [DebridLink] {
+        var found: [DebridLink] = []
+        for addon in addons where addon.enabled {
+            let segment = lastSegment(addon.base)
+            if let config = cometConfig(segment) {
+                if let name = config["debridService"] as? String, let service = DebridService(rawValue: name.lowercased()),
+                   let key = config["debridApiKey"] as? String {
+                    found.append(DebridLink(service: service, key: key))
+                }
+                for entry in (config["debridServices"] as? [[String: Any]]) ?? [] {
+                    guard let name = entry["service"] as? String, let service = DebridService(rawValue: name.lowercased()),
+                          let key = entry["apiKey"] as? String else { continue }
+                    found.append(DebridLink(service: service, key: key))
+                }
+                continue
+            }
+            for option in (segment.removingPercentEncoding ?? segment).split(separator: "|") {
+                let parts = option.split(separator: "=", maxSplits: 1).map(String.init)
+                guard parts.count == 2, let service = DebridService(rawValue: parts[0].lowercased()), service != .none else { continue }
+                found.append(DebridLink(service: service, key: parts[1]))
+            }
+        }
+        return found.filter(\.isSet)
+    }
+
     /// Comet's settings: base64 JSON with a `debridService` field, or nil when the segment isn't that.
     static func cometConfig(_ segment: String) -> [String: Any]? {
         guard segment.count >= 8 else { return nil }

@@ -162,13 +162,30 @@ struct DownloadsAndPacksTests {
         let rd = Fake(.realdebrid), torbox = Fake(.torbox)
         let store = DebridTransfers(fetcher: { $0.service == .realdebrid ? rd : torbox }, sleep: { _ in })
         store.accounts = { [DebridLink(service: .realdebrid, key: "a"), DebridLink(service: .torbox, key: "b"), DebridLink(service: .realdebrid, key: "c")] }
-        #expect(store.readable.count == 2)
+        // Every key is read, two of one service included; the same torrent listed by both shows once.
+        #expect(store.readable.count == 3)
         await store.refresh()
         #expect(store.transfers.count == 2)
+        #expect(store.transfers.allSatisfy { $0.account != nil })
         torbox.fail = true
         await store.refresh()
         #expect(store.transfers.count == 2)
         #expect(store.problems[.torbox] != nil)
+    }
+
+    /// What an addon's own link downloads to: Torrentio's options and Comet's settings.
+    @Test func accountsWrittenIntoAddonLinksAreRead() {
+        let comet = Data(#"{"debridService":"torbox","debridApiKey":"TB1","debridServices":[{"service":"alldebrid","apiKey":"AD1"}]}"#.utf8)
+            .base64EncodedString()
+        let addons = [
+            StreamAddon(id: "com.stremio.torrentio.addon", name: "Torrentio", base: "https://torrentio.strem.fun/qualityfilter=cam|realdebrid=RD1", types: []),
+            StreamAddon(id: "comet", name: "Comet", base: "https://comet.example/\(comet)", types: []),
+            StreamAddon(id: "off", name: "Off", base: "https://torrentio.strem.fun/premiumize=PM1", types: [], enabled: false),
+            StreamAddon(id: "plain", name: "Plain", base: "https://torrentio.strem.fun", types: []),
+        ]
+        let found = Addons.linkedAccounts(addons)
+        #expect(found == [DebridLink(service: .realdebrid, key: "RD1"), DebridLink(service: .torbox, key: "TB1"),
+                          DebridLink(service: .alldebrid, key: "AD1")])
     }
 
     @Test func originsRememberWhatEachTorrentWasFor() {

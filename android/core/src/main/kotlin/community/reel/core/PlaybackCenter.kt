@@ -485,7 +485,7 @@ class PlaybackCenter(val memory: SourceMemory, val downloads: DownloadStore) : O
                         // waiting screen when it has to download first.
                         setPreparing(null)
                         fetch(target, fetchables.take(if (!picked) MAX_ATTEMPTS else 1), startAt, accountsFor,
-                            instantOnly = !waitForDownloads && !picked, firstNotice = notice)
+                            instantOnly = !waitForDownloads && !picked, firstNotice = notice, picked = picked)
                     } else {
                         if (notice != null) setNotice(notice)
                         open(target, direct, startAt, account, if (!picked) MAX_ATTEMPTS else 1, keepAlternates = !picked)
@@ -521,11 +521,9 @@ class PlaybackCenter(val memory: SourceMemory, val downloads: DownloadStore) : O
                         fetch(target, listOf(waiting(source)), startAt, { waitOn })
                         return@launch
                     }
-                    // The release you picked was refused over a copyright claim: go on to the best of the rest.
-                    if (source == null || e is CancellationException || !isRefusal(e)) throw e
-                    val rest = SourceRanker.rank(sources(target, query), memory, preferGroup, preferences, preferPack)
-                        .filter { it.id != source.id }.ifEmpty { throw e }
-                    start(rest, picked = false, notice = "%s Trying the next release.".format(e.readable()))
+                    // Anything else, a refusal over a copyright claim included, goes back to the list
+                    // with why: you picked this release, so another isn't played in its place.
+                    throw e
                 }
             } catch (e: CancellationException) {
                 setPreparing(null)
@@ -553,7 +551,9 @@ class PlaybackCenter(val memory: SourceMemory, val downloads: DownloadStore) : O
      */
     private suspend fun fetch(target: PlaybackTarget, candidates: List<StreamSource>, startAt: Double?,
                               accountsFor: (StreamSource) -> List<DebridLink>, instantOnly: Boolean = false,
-                              firstNotice: String? = null) {
+                              firstNotice: String? = null,
+                              /** A release you picked: downloaded when it isn't ready, even if it was marked instant. */
+                              picked: Boolean = false) {
         var notice: String? = firstNotice
         var lastError: Throwable? = null
         val refused = mutableSetOf<DebridService>()
@@ -570,7 +570,7 @@ class PlaybackCenter(val memory: SourceMemory, val downloads: DownloadStore) : O
                 val fetcher = Fetchers.make(account) ?: continue
                 val hidden = fetching?.hidden == true
                 val job = DebridFetch(fetcher, candidate, episode = target.episode?.number,
-                    stallAfter = if (hidden) UNWATCHED_STALL else Duration.ofMinutes(3), instantOnly = instantOnly || candidate.isCached)
+                    stallAfter = if (hidden) UNWATCHED_STALL else Duration.ofMinutes(3), instantOnly = instantOnly || (candidate.isCached && !picked))
                 currentCoroutineContext().ensureActive()
                 lastJob = job
                 currentFetch = job

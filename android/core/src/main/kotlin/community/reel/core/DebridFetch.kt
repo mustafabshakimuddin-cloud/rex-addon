@@ -166,6 +166,8 @@ data class DebridTransfer(
     /** Bytes a second, while downloading. */
     val speed: Long? = null,
     val seeders: Int? = null,
+    /** Which of your accounts lists it (its fingerprint), when more than one of a service is read. */
+    val account: String? = null,
 ) {
     sealed interface State {
         /** Waiting its turn, or a step before or after the download ("queued", "magnet_conversion"…). */

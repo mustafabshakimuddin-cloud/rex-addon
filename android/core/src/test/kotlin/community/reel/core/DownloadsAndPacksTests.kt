@@ -143,13 +143,29 @@ class DownloadsAndPacksTests {
         val torbox = FakeService(DebridService.TORBOX)
         val store = DebridTransfers(fetcher = { if (it.service == DebridService.REALDEBRID) rd else torbox }, sleep = {})
         store.accounts = { listOf(DebridLink(DebridService.REALDEBRID, "a"), DebridLink(DebridService.TORBOX, "b"), DebridLink(DebridService.REALDEBRID, "c")) }
-        assertEquals(2, store.readable.size)
+        // Every key is read, two of one service included; the same torrent listed by both shows once.
+        assertEquals(3, store.readable.size)
         store.refresh()
         assertEquals(2, store.transfers.size)
+        assertTrue(store.transfers.all { it.account != null })
         torbox.fail = true
         store.refresh()
         assertEquals(2, store.transfers.size)
         assertNotNull(store.problems[DebridService.TORBOX])
+    }
+
+    /** What an addon's own link downloads to: Torrentio's options and Comet's settings. */
+    @Test fun accountsWrittenIntoAddonLinksAreRead() {
+        val comet = java.util.Base64.getEncoder().encodeToString(
+            """{"debridService":"torbox","debridApiKey":"TB1","debridServices":[{"service":"alldebrid","apiKey":"AD1"}]}""".toByteArray())
+        val addons = listOf(
+            StreamAddon("com.stremio.torrentio.addon", "Torrentio", "https://torrentio.strem.fun/qualityfilter=cam|realdebrid=RD1"),
+            StreamAddon("comet", "Comet", "https://comet.example/$comet"),
+            StreamAddon("off", "Off", "https://torrentio.strem.fun/premiumize=PM1", enabled = false),
+            StreamAddon("plain", "Plain", "https://torrentio.strem.fun"),
+        )
+        assertEquals(listOf(DebridLink(DebridService.REALDEBRID, "RD1"), DebridLink(DebridService.TORBOX, "TB1"), DebridLink(DebridService.ALLDEBRID, "AD1")),
+            Addons.linkedAccounts(addons))
     }
 
     @Test fun originsRememberWhatEachTorrentWasFor() {

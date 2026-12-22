@@ -138,7 +138,11 @@ final class AppStores {
         }
         let accountsSettings = settings
         playback.fetchAccounts = { [weak accountsSettings] in accountsSettings?.fetchAccounts ?? [] }
-        debridTransfers.accounts = { [weak accountsSettings] in accountsSettings?.fetchAccounts ?? [] }
+        // Your accounts, and any an addon's own link downloads to: what Torrentio fetches goes there.
+        debridTransfers.accounts = { [weak accountsSettings] in
+            guard let settings = accountsSettings else { return [] }
+            return settings.fetchAccounts + Addons.linkedAccounts(settings.addons).filter(\.service.canFetch)
+        }
         // A Play When Ready fetch that gives way to something else keeps going in the queue.
         let queue = debridQueue
         playback.onFetchHandOff = { [weak accountsSettings] target, source, service in

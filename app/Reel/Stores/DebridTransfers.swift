@@ -28,10 +28,10 @@ final class DebridTransfers {
         self.sleep = sleep
     }
 
-    /// One account per service: the first of each, as the fetch uses them.
+    /// Every account once, of any service: yours, and any an addon's link downloads to.
     var readable: [DebridLink] {
-        var seen = Set<DebridService>()
-        return accounts().filter { $0.isSet && fetcher($0) != nil && seen.insert($0.service).inserted }
+        var seen = Set<String>()
+        return accounts().filter { $0.isSet && fetcher($0) != nil && seen.insert($0.fingerprint).inserted }
     }
 
     /// What the screen lists: everything still on its way or failed, and what finished lately.
@@ -61,25 +61,36 @@ final class DebridTransfers {
     /// One look at every account. An account that fails this once keeps what it showed before.
     func refresh() async {
         let accounts = readable
-        var answers: [DebridService: Result<[DebridTransfer], Error>] = [:]
-        await withTaskGroup(of: (DebridService, Result<[DebridTransfer], Error>).self) { group in
+        var answers: [String: Result<[DebridTransfer], Error>] = [:]
+        await withTaskGroup(of: (String, Result<[DebridTransfer], Error>).self) { group in
             for account in accounts {
                 guard let api = fetcher(account) else { continue }
+                let id = account.fingerprint
                 group.addTask {
-                    do { return (account.service, .success(try await api.transfers())) } catch { return (account.service, .failure(error)) }
+                    do {
+                        let list = try await api.transfers().map { transfer -> DebridTransfer in
+                            var transfer = transfer
+                            transfer.account = id
+                            return transfer
+                        }
+                        return (id, .success(list))
+                    } catch { return (id, .failure(error)) }
                 }
             }
-            for await (service, result) in group { answers[service] = result }
+            for await (id, result) in group { answers[id] = result }
         }
         guard !Task.isCancelled else { return }
         var found: [DebridTransfer] = []
         var problems: [DebridService: String] = [:]
+        var seenTorrents = Set<String>()
         for account in accounts {
-            switch answers[account.service] {
-            case let .success(list)?: found += list
+            switch answers[account.fingerprint] {
+            case let .success(list)?:
+                // Two keys for one account list the same torrents: each once.
+                found += list.filter { seenTorrents.insert($0.id).inserted }
             case let .failure(error)?:
                 problems[account.service] = error.localizedDescription
-                found += transfers.filter { $0.service == account.service }
+                found += transfers.filter { $0.account == account.fingerprint && seenTorrents.insert($0.id).inserted }
             case nil: break
             }
         }
@@ -96,7 +107,8 @@ final class DebridTransfers {
 
     /// Removes a torrent from its account.
     func remove(_ transfer: DebridTransfer) async throws {
-        guard let account = readable.first(where: { $0.service == transfer.service }), let api = fetcher(account) else { return }
+        guard let account = readable.first(where: { $0.fingerprint == transfer.account }) ?? readable.first(where: { $0.service == transfer.service }),
+              let api = fetcher(account) else { return }
         try await api.delete(transfer.torrentID)
         AddedTorrents.remove(AddedTorrents.mark(transfer.torrentID, service: transfer.service))
         transfers.removeAll { $0.id == transfer.id }
