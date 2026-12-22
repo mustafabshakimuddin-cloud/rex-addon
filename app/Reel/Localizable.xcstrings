@@ -262,6 +262,35 @@
         }
       }
     },
+    "%lld older torrents are on the account.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld ältere Torrents sind im Konto."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hay %lld torrents anteriores en la cuenta."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld torrents plus anciens sont sur le compte."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "账户中还有 %lld 个较早的种子。"
+          }
+        }
+      }
+    },
     "%lld on your debrid service": {
       "extractionState": "manual",
       "localizations": {
@@ -10843,6 +10872,35 @@
           "stringUnit": {
             "state": "translated",
             "value": "“我的片单”为空"
+          }
+        }
+      }
+    },
+    "Nothing is downloading on %@.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auf %@ wird nichts heruntergeladen."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se está descargando nada en %@."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rien n'est en cours de téléchargement sur %@."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 上没有正在下载的内容。"
           }
         }
       }

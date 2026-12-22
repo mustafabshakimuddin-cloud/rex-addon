@@ -146,7 +146,17 @@ fun DownloadsScreen() {
                 items(live, key = { "live-" + it.id }) { transfer -> DebridTransferRow(transfer) }
                 items(queueOnly, key = { "rd-" + it.id }) { item -> DebridQueueRow(item) }
                 if (live.isEmpty() && queueOnly.isEmpty()) item {
-                    Text((if (transfers.loaded) "Nothing is downloading on your debrid service." else "Looking at your debrid service…").tr(),
+                    // Names the services that were read, and what finished there before today, so an
+                    // empty list still shows whose it is and that it was read.
+                    val names = transfers.readable.map { it.service.title }
+                    val older = transfers.transfers.size
+                    val emptyText = when {
+                        !transfers.loaded -> "Looking at your debrid service…".tr()
+                        names.isEmpty() -> "Nothing is downloading on your debrid service.".tr()
+                        else -> "Nothing is downloading on %s.".tr(names.joinToString(" & ")) +
+                            (if (older > 0) " " + "%d older torrents are on the account.".tr(older) else "")
+                    }
+                    Text(emptyText,
                         color = Theme.secondaryText, modifier = Modifier.fillMaxWidth().padding(vertical = 18.dp))
                 }
             }

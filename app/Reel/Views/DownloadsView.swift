@@ -51,7 +51,7 @@ struct DownloadsView: View {
                         ForEach(queueOnly) { item in DebridQueueRow(item: item) }
                     }
                     if liveTransfers.isEmpty && queueOnly.isEmpty {
-                        Text(transfers.loaded ? LocalizedStringKey("Nothing is downloading on your debrid service.") : LocalizedStringKey("Looking at your debrid service…"))
+                        Text(transfers.loaded ? emptyDebridText : "Looking at your debrid service…".localized)
                             .font(.subheadline).foregroundStyle(Theme.secondaryText)
                             .frame(maxWidth: .infinity).padding(.vertical, 18)
                     }
@@ -121,6 +121,16 @@ struct DownloadsView: View {
     private var showsDebrid: Bool { !transfers.readable.isEmpty || !debridQueue.items.isEmpty }
 
     private var liveTransfers: [DebridTransfer] { transfers.visible }
+
+    /// Names the services that were read, so an empty list says whose it is.
+    private var emptyDebridText: String {
+        let names = transfers.readable.map(\.service.name)
+        guard !names.isEmpty else { return "Nothing is downloading on your debrid service.".localized }
+        let empty = String(format: "Nothing is downloading on %@.".localized, ListFormatter.localizedString(byJoining: names))
+        // What the account holds that finished before today, so an empty list still shows it was read.
+        let older = transfers.transfers.count
+        return older == 0 ? empty : empty + " " + String(format: "%lld older torrents are on the account.".localized, older)
+    }
 
     /// Queued releases the service doesn't list (yet): waiting their turn, failed, or on an account
     /// that can't be read. The rest show as the service's own entry.
