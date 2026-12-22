@@ -46,7 +46,7 @@ struct DebridFetchTests {
         account.script = [("magnet_conversion", 0), ("waiting_files_selection", 0), ("downloading", 20), ("downloading", 70), ("downloaded", 100)]
         let url = try await DebridFetch(api: account, source: source(), sleep: { _ in }).run()
         #expect(url.absoluteString == "https://download.example/2.mkv")
-        #expect(account.calls == ["list", "add abc", "select [2]", "unrestrict"])
+        #expect(account.calls == ["list", "add abc", "select [1, 2]", "unrestrict"])
         #expect(AddedTorrents.contains("NEW"))
     }
 

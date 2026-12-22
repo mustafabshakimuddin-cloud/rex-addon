@@ -28,6 +28,16 @@ class DownloadsAndPacksTests {
 
     // Packs
 
+    /** Real-Debrid keeps every video of a pack, so the next episode plays from the same copy; a single release keeps only its file. */
+    @Test fun aPackKeepsEveryEpisodeOnRealDebrid() {
+        val files = listOf(DebridFile(1, "/Show/Show - 01.mkv", 500, false), DebridFile(2, "/Show/Show - 02.mkv", 500, false),
+            DebridFile(3, "/Show/Show - 02.ass", 1, false))
+        val pack = source(release = "[Group] Show (01-02) [Batch]").forEpisode(episode(1, 2))
+        assertEquals(listOf(1, 2), DebridFetch.filesToKeep(files, pack, null))
+        val single = source(release = "[Group] Show - 02", file = "Show - 02.mkv")
+        assertEquals(listOf(2), DebridFetch.filesToKeep(files, single, null))
+    }
+
     @Test fun aPackOfSeveralSeasonsGivesTheRightSeasonsFile() {
         val files = listOf(DebridFile(1, "/Show/Season 1/Show S01E05.mkv", 900, false),
             DebridFile(2, "/Show/Season 2/Show S02E05.mkv", 500, false),

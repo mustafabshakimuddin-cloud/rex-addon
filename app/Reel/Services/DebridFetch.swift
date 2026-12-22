@@ -298,10 +298,10 @@ struct RealDebridFetcher: TorrentFetcher {
         let info = try await api.info(id)
         switch info.status {
         case "waiting_files_selection":
-            guard let file = DebridFetch.pickFile(info.files, source: source, episode: episode) else {
+            guard let files = DebridFetch.filesToKeep(info.files, source: source, episode: episode) else {
                 return .failed("Couldn't find the episode's file in this release.")
             }
-            try await api.selectFiles(id, files: [file.id])
+            try await api.selectFiles(id, files: files)
             return .waiting(info.status)
         case "downloaded":
             guard let link = linkFor(info, source: source, episode: episode) else { return .failed("Real-Debrid finished but gave no link for the file.") }
@@ -529,6 +529,16 @@ final class DebridFetch: @unchecked Sendable {
             if let match = byPosition(pool, number: number, season: season) { return match }
         }
         return pool.max { $0.bytes < $1.bytes }
+    }
+
+    /// The files Real-Debrid is told to keep. A single release: the file that plays. A pack: every
+    /// video in it, so one copy serves each episode and the next one finds it already there,
+    /// rather than the pack being added again for every episode. Nil when no file fits.
+    static func filesToKeep(_ files: [DebridFile], source: StreamSource, episode: Int?) -> [Int]? {
+        guard let wanted = pickFile(files, source: source, episode: episode) else { return nil }
+        guard source.isPack else { return [wanted.id] }
+        let videos = files.filter { videoExtensions.contains(($0.path as NSString).pathExtension.lowercased()) }
+        return Set(videos.map(\.id) + [wanted.id]).sorted()
     }
 
     /// A pack numbered across the whole show ("29" to "56" for season 2) has no file numbered 1:

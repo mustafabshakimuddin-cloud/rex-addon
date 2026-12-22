@@ -26,6 +26,18 @@ struct DownloadsAndPacksTests {
 
     // MARK: Packs
 
+    /// Real-Debrid keeps every video of a pack, so the next episode plays from the same copy; a
+    /// single release keeps only its file.
+    @Test func aPackKeepsEveryEpisodeOnRealDebrid() {
+        let files = [DebridFile(id: 1, path: "/Show/Show - 01.mkv", bytes: 500, selected: false),
+                     DebridFile(id: 2, path: "/Show/Show - 02.mkv", bytes: 500, selected: false),
+                     DebridFile(id: 3, path: "/Show/Show - 02.ass", bytes: 1, selected: false)]
+        let pack = source(release: "[Group] Show (01-02) [Batch]").forEpisode(episode(1, 2))
+        #expect(DebridFetch.filesToKeep(files, source: pack, episode: nil) == [1, 2])
+        let single = source(release: "[Group] Show - 02", file: "Show - 02.mkv")
+        #expect(DebridFetch.filesToKeep(files, source: single, episode: nil) == [2])
+    }
+
     @Test func aPackOfSeveralSeasonsGivesTheRightSeasonsFile() {
         let files = [DebridFile(id: 1, path: "/Show/Season 1/Show S01E05.mkv", bytes: 900, selected: false),
                      DebridFile(id: 2, path: "/Show/Season 2/Show S02E05.mkv", bytes: 500, selected: false),

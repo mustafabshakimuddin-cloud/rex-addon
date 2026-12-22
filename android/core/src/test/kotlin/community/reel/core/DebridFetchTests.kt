@@ -44,7 +44,7 @@ class DebridFetchTests {
         val states = mutableListOf<DebridFetch.State>()
         val url = DebridFetch(account, source(), sleep = {}).run { states += it }
         assertEquals("https://download.example/2.mkv", url)
-        assertEquals(listOf("list", "add abc", "select [2]", "unrestrict"), account.calls)
+        assertEquals(listOf("list", "add abc", "select [1, 2]", "unrestrict"), account.calls)
         assertTrue(states.any { it is DebridFetch.State.Downloading && it.percent == 70.0 })
         assertTrue(states.last() is DebridFetch.State.Ready)
         assertTrue(AddedTorrents.contains("NEW"))

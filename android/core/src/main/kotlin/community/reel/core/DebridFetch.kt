@@ -252,8 +252,8 @@ class RealDebridFetcher(private val api: DebridTorrents) : TorrentFetcher {
         val info = api.info(id)
         return when (info.status) {
             "waiting_files_selection" -> {
-                val file = DebridFetch.pickFile(info.files, source, episode) ?: return FetchStep.Failed("Couldn't find the episode's file in this release.")
-                api.selectFiles(id, listOf(file.id))
+                val files = DebridFetch.filesToKeep(info.files, source, episode) ?: return FetchStep.Failed("Couldn't find the episode's file in this release.")
+                api.selectFiles(id, files)
                 FetchStep.Waiting(info.status)
             }
             "downloaded" -> {
@@ -445,6 +445,18 @@ class DebridFetch(
                 byPosition(videos, number, season)?.let { return it }
             }
             return videos.maxByOrNull { it.bytes }
+        }
+
+        /**
+         * The files Real-Debrid is told to keep. A single release: the file that plays. A pack: every
+         * video in it, so one copy serves each episode and the next one finds it already there,
+         * rather than the pack being added again for every episode. Null when no file fits.
+         */
+        fun filesToKeep(files: List<DebridFile>, source: StreamSource, episode: Int?): List<Int>? {
+            val wanted = pickFile(files, source, episode) ?: return null
+            if (!source.isPack) return listOf(wanted.id)
+            val videos = files.filter { it.path.substringAfterLast('.').lowercase() in videoExtensions }
+            return (videos.map { it.id } + wanted.id).toSortedSet().toList()
         }
 
         /**
