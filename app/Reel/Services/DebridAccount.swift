@@ -52,7 +52,8 @@ enum DebridAccount {
             request.setValue(HTTP.userAgent, forHTTPHeaderField: "User-Agent")
             return request
         }
-        let encoded = key.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? key
+        // A key goes in a query value: &, = and + are escaped too, which the query set leaves alone.
+        let encoded = key.addingPercentEncoding(withAllowedCharacters: .alphanumerics.union(CharacterSet(charactersIn: "-._~"))) ?? key
         switch service {
         case .realdebrid: return make("https://api.real-debrid.com/rest/1.0/user", bearer: true)
         case .alldebrid: return make("https://api.alldebrid.com/v4/user?agent=\(AppConfig.name)&apikey=\(encoded)", bearer: true)

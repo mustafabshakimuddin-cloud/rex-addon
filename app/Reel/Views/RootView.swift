@@ -218,6 +218,10 @@ struct RootView: View {
         .environment(\.cardScale, settings.posterSize.scale)
         .environment(\.showsRatings, settings.showRatings)
         .overlay(alignment: .bottom) { preparingHUD }
+        #if os(tvOS)
+        // The Siri Remote's focus stays on the waiting screen rather than moving to what's under it.
+        .disabled(playback.fetching.map { !$0.hidden && playback.session == nil } ?? false)
+        #endif
         // A release a debrid service is still fetching: Reel's own waiting screen, until "Play when ready".
         .overlay {
             if let fetching = playback.fetching, !fetching.hidden, playback.session == nil {

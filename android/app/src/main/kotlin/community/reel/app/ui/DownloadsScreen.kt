@@ -348,6 +348,9 @@ fun CloudFilesScreen(entry: DebridCloud.Entry) {
                     scope.launch {
                         try {
                             stores.playback.playCloudFile(file.name, file.bytes, DebridCloud.link(file, settings.debridService, settings.debridKey))
+                        } catch (e: kotlinx.coroutines.CancellationException) {
+                            // The screen closed while the link was fetched: nothing went wrong.
+                            throw e
                         } catch (e: Exception) {
                             stores.playback.errorMessage = PlaybackErrors.describe(e)
                         } finally {

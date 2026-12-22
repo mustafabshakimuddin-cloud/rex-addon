@@ -172,7 +172,7 @@ object DebridCloud {
         if (entry.files.isNotEmpty()) return entry.files.filter { isVideo(it.name) }
         return when (service) {
             DebridService.REALDEBRID -> {
-                val info = json(request("https://api.real-debrid.com/rest/1.0/torrents/info/${entry.id}", key))
+                val info = json(request("https://api.real-debrid.com/rest/1.0/torrents/info/${enc(entry.id)}", key))
                 // Links follow the selected files in order.
                 val links = info["links"].strings()
                 val selected = info["files"].objects().filter { it["selected"].int() == 1 }
@@ -182,7 +182,7 @@ object DebridCloud {
                 }
             }
             DebridService.ALLDEBRID -> {
-                val json = json(request("https://api.alldebrid.com/v4/magnet/files?agent=${AppConfig.NAME}&apikey=${enc(key)}&id%5B%5D=${entry.id}", key, post = true))
+                val json = json(request("https://api.alldebrid.com/v4/magnet/files?agent=${AppConfig.NAME}&apikey=${enc(key)}&id%5B%5D=${enc(entry.id)}", key, post = true))
                 val found = mutableListOf<File>()
                 // Files come as a tree: {n: name, s: size, l: link} or {n: folder, e: [children]}.
                 fun walk(nodes: List<kotlinx.serialization.json.JsonObject>) {

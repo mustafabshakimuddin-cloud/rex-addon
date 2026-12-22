@@ -8,6 +8,11 @@ struct DebridCloudView: View {
     @State private var loading = true
     @State private var error: String?
     @State private var query = ""
+    /// Which of your services is shown, when more than one can list its files.
+    @State private var picked: DebridService?
+
+    private var accounts: [DebridLink] { settings.debridAccounts.filter { $0.isSet && DebridCloud.supports($0.service) } }
+    private var account: DebridLink? { accounts.first { $0.service == picked } ?? accounts.first }
 
     private var shown: [DebridCloud.Entry] {
         let words = query.lowercased().split(separator: " ").map(String.init)
@@ -26,13 +31,13 @@ struct DebridCloudView: View {
                 }
                 .listRowBackground(Color.clear)
             } else if entries.isEmpty {
-                StateMessage(title: "Nothing here yet", message: "Releases you play or download through \(settings.debridService.name) appear here.",
+                StateMessage(title: "Nothing here yet", message: "Releases you play or download through \(account?.service.name ?? "") appear here.",
                              systemImage: "tray")
                     .listRowBackground(Color.clear)
             }
             ForEach(shown) { entry in
                 NavigationLink {
-                    DebridCloudFilesView(entry: entry)
+                    if let account { DebridCloudFilesView(entry: entry, account: account) }
                 } label: {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(entry.name).font(.subheadline.weight(.semibold)).lineLimit(2)
@@ -50,18 +55,34 @@ struct DebridCloudView: View {
         .groupedList()
         .clearListBackground()
         .background(Theme.Backdrop())
-        .navigationTitle("\(settings.debridService.name) Files")
+        .navigationTitle("\(account?.service.name ?? "") Files")
         .searchable(text: $query, prompt: "Search your files")
+        .barActions {
+            if accounts.count > 1 {
+                Picker("Service", selection: Binding(get: { account?.service }, set: { picked = $0 })) {
+                    ForEach(accounts, id: \.service) { Text($0.service.name).tag(Optional($0.service)) }
+                }
+                .pickerStyle(.menu)
+            }
+        }
         .refreshable { await load() }
-        .task { await load() }
+        .task(id: account?.service) {
+            entries = []
+            error = nil
+            await load()
+        }
     }
 
     private func load() async {
+        guard let account else { loading = false; return }
         loading = true
         defer { loading = false }
         do {
-            entries = try await DebridCloud.list(service: settings.debridService, key: settings.debridKey)
+            let found = try await DebridCloud.list(service: account.service, key: account.key)
+            guard account.service == self.account?.service else { return }
+            entries = found
             error = nil
+        } catch is CancellationError {
         } catch {
             self.error = PlaybackError.describe(error)
         }
@@ -71,7 +92,7 @@ struct DebridCloudView: View {
 /// The video files of one release in the account.
 private struct DebridCloudFilesView: View {
     let entry: DebridCloud.Entry
-    @Environment(AppSettings.self) private var settings
+    let account: DebridLink
     @Environment(PlaybackCenter.self) private var playback
     @State private var files: [DebridCloud.File] = []
     @State private var loading = true
@@ -114,7 +135,7 @@ private struct DebridCloudFilesView: View {
         .task {
             defer { loading = false }
             do {
-                files = try await DebridCloud.files(of: entry, service: settings.debridService, key: settings.debridKey)
+                files = try await DebridCloud.files(of: entry, service: account.service, key: account.key)
             } catch {
                 self.error = PlaybackError.describe(error)
             }
@@ -126,7 +147,7 @@ private struct DebridCloudFilesView: View {
         Task {
             defer { opening = nil }
             do {
-                let url = try await DebridCloud.link(for: file, service: settings.debridService, key: settings.debridKey)
+                let url = try await DebridCloud.link(for: file, service: account.service, key: account.key)
                 playback.playCloudFile(name: file.name, size: file.bytes, url: url)
             } catch {
                 playback.errorMessage = PlaybackError.describe(error)

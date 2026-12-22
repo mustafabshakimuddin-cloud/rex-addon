@@ -211,6 +211,9 @@ class DebridFetchTests {
         val addon = source().copy(url = "https://torrentio.example/resolve/realdebrid/KEY123/abc/null/0/Show%20-%2002.mkv")
         assertEquals(DebridLink(DebridService.REALDEBRID, "KEY123"), PlaybackCenter.linkAccount(addon))
         assertEquals(listOf(DebridService.REALDEBRID), PlaybackCenter.waitAccounts(addon, emptyList()).map { it.service })
+        // Your TorBox doesn't take its place: the download is already running on Real-Debrid.
+        assertEquals(listOf(DebridService.REALDEBRID, DebridService.TORBOX),
+            PlaybackCenter.waitAccounts(addon, listOf(DebridLink(DebridService.TORBOX, "TB"))).map { it.service })
         assertEquals(null, PlaybackCenter.linkAccount(addon.copy(url = "https://addon.example/play/abc")))
     }
 }

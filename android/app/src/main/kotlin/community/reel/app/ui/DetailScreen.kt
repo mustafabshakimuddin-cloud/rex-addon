@@ -172,7 +172,7 @@ fun DetailScreen(item: MediaItem) {
         val loaded = model.detail?.item ?: item
         val target = if (loaded.kind == MediaKind.MOVIE) PlaybackTarget(loaded)
         else model.detail?.let { detail -> library.nextEpisode(detail)?.let { PlaybackTarget(detail.item, it) } }
-        target?.let { playback.prefetch(it, settings) }
+        target?.let { playback.prefetch(it, settings, library) }
     }
     // The pick as it is when the page closes: a series' next episode is only known once it loaded.
     val currentTarget by androidx.compose.runtime.rememberUpdatedState(primaryTarget)

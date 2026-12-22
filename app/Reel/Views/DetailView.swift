@@ -130,7 +130,7 @@ struct DetailView: View {
         #endif
         .task {
             await model.load(item, library: library)
-            if let target = primaryTarget { playback.prefetch(target, settings: settings) }
+            if let target = primaryTarget { playback.prefetch(target, settings: settings, library: library) }
         }
         .onDisappear { if let target = primaryTarget { playback.cancelPrefetch(target) } }
         .userActivity(TitleActivity.type) { activity in

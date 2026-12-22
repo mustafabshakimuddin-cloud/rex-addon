@@ -163,7 +163,7 @@ struct PlayerView: View {
         if let nextEpisode, let startsAt = upNextStart, !preparedNext {
             TimeTrigger(time: model.time, at: max(0, startsAt - 90)) {
                 preparedNext = true
-                playback.prefetch(PlaybackTarget(item: session.target.item, episode: nextEpisode), settings: settings,
+                playback.prefetch(PlaybackTarget(item: session.target.item, episode: nextEpisode), settings: settings, library: library,
                                   immediately: true, prepare: settings.autoPlayNext)
             }
         }
@@ -607,7 +607,7 @@ struct PlayerView: View {
         let next = ordered[index + 1]
         guard next.hasAired else { return }
         nextEpisode = next
-        playback.prefetch(PlaybackTarget(item: session.target.item, episode: next), settings: settings,
+        playback.prefetch(PlaybackTarget(item: session.target.item, episode: next), settings: settings, library: library,
                           immediately: true, prepare: false)
     }
 

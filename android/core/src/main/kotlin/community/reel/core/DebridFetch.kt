@@ -89,7 +89,9 @@ class RealDebridTorrents(private val key: String) : DebridTorrents {
         if (!answer.ok) {
             val json = parseJson(answer.body)
             val message = json["error"].string()?.replace('_', ' ') ?: "Real-Debrid answered ${answer.status}."
-            val code = json["error_code"].int()
+            // Without Real-Debrid's own code, a refused key, a forbidden account or a rate limit is
+            // still told by the HTTP status, so the next account gets the release.
+            val code = json["error_code"].int() ?: answer.status.takeIf { it in setOf(401, 403, 429) }
             if (code == DebridError.REFUSED_CODE || message.contains("infring", ignoreCase = true)) {
                 throw DebridError("Real-Debrid won't serve this release: it was taken down after a copyright claim.", DebridError.REFUSED_CODE)
             }
@@ -126,10 +128,13 @@ class RealDebridTorrents(private val key: String) : DebridTorrents {
 /** The torrents Reel added to a debrid account itself: the only ones it ever deletes. */
 object AddedTorrents {
     private const val KEY = "debrid.addedTorrents"
-    fun all(): Set<String> = (Platform.defaults.strings(KEY) ?: emptyList()).toSet()
-    fun add(id: String) = Platform.defaults.putStrings(KEY, (all() + id).toList().takeLast(200))
-    fun remove(id: String) = Platform.defaults.putStrings(KEY, (all() - id).toList())
-    fun contains(id: String) = id in all()
+    /** Kept in the order added, so the oldest are the ones dropped past 200. */
+    private fun list(): List<String> = Platform.defaults.strings(KEY) ?: emptyList()
+    // Fetches add and remove from several coroutines at once: one change at a time, none lost.
+    @Synchronized fun all(): Set<String> = list().toSet()
+    @Synchronized fun add(id: String) = Platform.defaults.putStrings(KEY, (list().filter { it != id } + id).takeLast(200))
+    @Synchronized fun remove(id: String) = Platform.defaults.putStrings(KEY, list().filter { it != id })
+    @Synchronized fun contains(id: String) = id in list()
     /** How a torrent is remembered: Real-Debrid's ids alone, as before; others by service. */
     fun mark(id: String, service: DebridService) = if (service == DebridService.REALDEBRID) id else "${service.raw}:$id"
 }

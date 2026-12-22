@@ -359,7 +359,7 @@ struct PlayerView: View {
                 // A minute and a half before Up Next, get its stream ready so it starts at once.
                 TimeTrigger(time: model.time, at: max(0, startsAt - 90)) {
                     preparedNext = true
-                    playback.prefetch(PlaybackTarget(item: session.target.item, episode: nextEpisode), settings: settings,
+                    playback.prefetch(PlaybackTarget(item: session.target.item, episode: nextEpisode), settings: settings, library: library,
                                       immediately: true, prepare: settings.autoPlayNext, preferPack: session.source.infoHash)
                 }
             }
@@ -669,7 +669,7 @@ struct PlayerView: View {
         guard let next = EpisodeFlags.next(ordered, after: index, flags: flags, skip: settings.skipFiller), next.hasAired else { return }
         nextEpisode = next
         // Look its sources up now, so the switch at the credits is quick.
-        playback.prefetch(PlaybackTarget(item: session.target.item, episode: next), settings: settings,
+        playback.prefetch(PlaybackTarget(item: session.target.item, episode: next), settings: settings, library: library,
                           immediately: true, prepare: false)
     }
 

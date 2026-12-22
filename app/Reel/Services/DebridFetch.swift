@@ -96,7 +96,9 @@ struct RealDebridTorrents: DebridTorrents {
         guard (200..<300).contains(status) else {
             let body = json as? [String: Any]
             let message = (body?["error"] as? String)?.replacingOccurrences(of: "_", with: " ") ?? "Real-Debrid answered \(status)."
-            let code = JSONValue.int(body?["error_code"])
+            // Without Real-Debrid's own code, a refused key, a forbidden account or a rate limit is
+            // still told by the HTTP status, so the next account gets the release.
+            let code = JSONValue.int(body?["error_code"]) ?? ([401, 403, 429].contains(status) ? status : nil)
             if code == DebridError.refusedCode || message.localizedCaseInsensitiveContains("infring") {
                 throw DebridError(message: "Real-Debrid won't serve this release: it was taken down after a copyright claim.", code: DebridError.refusedCode)
             }
@@ -147,11 +149,15 @@ struct RealDebridTorrents: DebridTorrents {
 /// The torrents Reel added to the debrid account itself: the only ones it ever deletes.
 enum AddedTorrents {
     private static let key = "debrid.addedTorrents"
+    /// Fetches add and remove from several tasks at once: one change at a time, none lost.
+    private static let lock = NSLock()
     nonisolated(unsafe) static var defaults = UserDefaults.standard
-    static var all: Set<String> { Set(defaults.stringArray(forKey: key) ?? []) }
-    static func add(_ id: String) { defaults.set(Array((all.union([id])).suffix(200)), forKey: key) }
-    static func remove(_ id: String) { defaults.set(Array(all.subtracting([id])), forKey: key) }
-    static func contains(_ id: String) -> Bool { all.contains(id) }
+    /// Kept in the order added, so the oldest are the ones dropped past 200.
+    private static var list: [String] { defaults.stringArray(forKey: key) ?? [] }
+    static var all: Set<String> { lock.withLock { Set(list) } }
+    static func add(_ id: String) { lock.withLock { defaults.set(Array((list.filter { $0 != id } + [id]).suffix(200)), forKey: key) } }
+    static func remove(_ id: String) { lock.withLock { defaults.set(list.filter { $0 != id }, forKey: key) } }
+    static func contains(_ id: String) -> Bool { lock.withLock { list.contains(id) } }
     /// How a torrent is remembered: Real-Debrid's ids alone, as before; others by service.
     static func mark(_ id: String, service: DebridService) -> String { service == .realdebrid ? id : "\(service.rawValue):\(id)" }
 }

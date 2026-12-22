@@ -262,7 +262,7 @@ fun PlayerScreen(session: PlayerSession) {
             community.reel.core.EpisodeFlags.forEpisodes(target.item, ordered.drop(index + 1).take(40)) else emptyMap()
         val next = community.reel.core.EpisodeFlags.next(ordered, index, flags, settings.skipFiller)?.takeIf { it.hasAired } ?: return@LaunchedEffect
         nextEpisode = next
-        playback.prefetch(PlaybackTarget(target.item, next), settings, immediately = true, prepare = false)
+        playback.prefetch(PlaybackTarget(target.item, next), settings, library, immediately = true, prepare = false)
     }
 
     // The screen stays on while a film plays.
@@ -365,7 +365,7 @@ fun PlayerScreen(session: PlayerSession) {
         snapshotFlow { model.time.currentTime >= maxOf(0.0, at - 90) }.collect { reached ->
             if (reached && !preparedNext) {
                 preparedNext = true
-                playback.prefetch(PlaybackTarget(session.target.item, next), settings, immediately = true, prepare = settings.autoPlayNext,
+                playback.prefetch(PlaybackTarget(session.target.item, next), settings, library, immediately = true, prepare = settings.autoPlayNext,
                     preferPack = session.source.infoHash)
             }
         }

@@ -140,6 +140,11 @@ struct DebridFetchTests {
         addon.url = URL(string: "https://torrentio.example/resolve/realdebrid/KEY123/abc/null/0/Show%20-%2002.mkv")
         #expect(PlaybackCenter.linkAccount(addon) == DebridLink(service: .realdebrid, key: "KEY123"))
         #expect(PlaybackCenter.waitAccounts(addon, []).map(\.service) == [.realdebrid])
+        // Your TorBox doesn't take its place: the download is already running on Real-Debrid.
+        #expect(PlaybackCenter.waitAccounts(addon, [DebridLink(service: .torbox, key: "TB")]).map(\.service) == [.realdebrid, .torbox])
+        // A key with an escaped slash stays one key.
+        addon.url = URL(string: "https://torrentio.example/resolve/realdebrid/AB%2FCD/abc/null/0/x.mkv")
+        #expect(PlaybackCenter.linkAccount(addon)?.key == "AB/CD")
         addon.url = URL(string: "https://addon.example/play/abc")
         #expect(PlaybackCenter.linkAccount(addon) == nil)
     }

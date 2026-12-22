@@ -78,6 +78,9 @@ final class PlaybackCenter {
     private var work: Task<Void, Never>?
     private var prefetchTasks: [String: Task<Void, Never>] = [:]
     private var sourceCache: [String: CachedSources] = [:]
+    /// Counts searches per title: only the newest one writes its timings and the cache, so an
+    /// older, slower search can't put its list or times over a newer one's.
+    @ObservationIgnored private var sourceSearches: [String: Int] = [:]
     private var resolvedCache: [String: (url: URL, at: Date)] = [:]
     /// Run once the player's full-screen cover has finished closing (RootView calls
     /// `playerDismissed`), instead of guessing how long the animation takes.
@@ -113,8 +116,12 @@ final class PlaybackCenter {
     /// or else the account its link was made for.
     static func waitAccounts(_ source: StreamSource, _ accounts: [DebridLink]) -> [DebridLink] {
         let ordered = Self.accounts(accounts, preferring: source.debridTag)
-        if !ordered.isEmpty { return ordered }
-        return linkAccount(source).map { [$0] } ?? []
+        // The account the link was made for is the one already downloading it: watched there
+        // first, rather than added again to another service of yours.
+        if let link = linkAccount(source), !ordered.contains(where: { $0.service == link.service }) {
+            return [link] + ordered
+        }
+        return ordered
     }
 
     /// The release as a torrent to watch on the account until it's ready.
@@ -129,8 +136,10 @@ final class PlaybackCenter {
     /// links name the service and key (`/resolve/realdebrid/KEY/…`), Comet's carry its settings. Used
     /// only on this device, to follow that link's download when no account is set up in Reel.
     static func linkAccount(_ source: StreamSource) -> DebridLink? {
-        guard let url = source.url else { return nil }
-        let parts = url.path.split(separator: "/").map { String($0).removingPercentEncoding ?? String($0) }
+        guard let url = source.url,
+              let path = URLComponents(url: url, resolvingAgainstBaseURL: false)?.percentEncodedPath else { return nil }
+        // Split before decoding, once: a key holding %2F stays one segment.
+        let parts = path.split(separator: "/").map { String($0).removingPercentEncoding ?? String($0) }
         var found: DebridLink?
         if let index = parts.firstIndex(of: "resolve"), parts.count > index + 2, let service = DebridService(rawValue: parts[index + 1].lowercased()) {
             found = DebridLink(service: service, key: parts[index + 2])
@@ -201,18 +210,23 @@ final class PlaybackCenter {
             }
         }
         let key = target.videoID
+        let search = (sourceSearches[key] ?? 0) + 1
+        sourceSearches[key] = search
         sourceTimings[key] = []
-        let timing: SourceFinder.Timing = { @Sendable entry in await self.noteTiming(entry, for: key) }
+        let timing: SourceFinder.Timing = { @Sendable entry in await self.noteTiming(entry, for: key, search: search) }
         let found = try await SourceFinder.find(kind: lookup.kind, videoID: lookup.videoID, query: query, extensionQuery: extensionQuery,
                                                 onUpdate: partial, onTiming: timing).map { $0.forEpisode(episode) }
-        sourceCache[target.videoID] = CachedSources(query: query, sources: found, at: Date())
-        if sourceCache.count > 40, let oldest = sourceCache.min(by: { $0.value.at < $1.value.at })?.key {
-            sourceCache[oldest] = nil
+        if sourceSearches[key] == search {
+            sourceCache[target.videoID] = CachedSources(query: query, sources: found, at: Date())
+            if sourceCache.count > 40, let oldest = sourceCache.min(by: { $0.value.at < $1.value.at })?.key {
+                sourceCache[oldest] = nil
+            }
         }
         return RefusedReleases.filter(found, fetchServices: services)
     }
 
-    private func noteTiming(_ timing: SourceTiming, for key: String) {
+    private func noteTiming(_ timing: SourceTiming, for key: String, search: Int) {
+        guard sourceSearches[key] == search else { return }
         sourceTimings[key] = SourceTiming.adding(timing, to: sourceTimings[key] ?? [])
     }
 
@@ -298,9 +312,11 @@ final class PlaybackCenter {
     /// Called by a title page: look up its sources now so Play and the source list don't wait.
     /// With "Get streams ready" on, also resolve the likely pick and fetch its first bytes. A
     /// second after the page opens, so flicking through titles doesn't search for each one.
-    func prefetch(_ target: PlaybackTarget, settings: AppSettings, immediately: Bool = false, prepare: Bool? = nil, preferPack: String? = nil) {
+    func prefetch(_ target: PlaybackTarget, settings: AppSettings, library: Library, immediately: Bool = false, prepare: Bool? = nil,
+                  preferPack: String? = nil) {
         guard settings.canFindSources else { return }
-        let query = settings.sourceQuery
+        // The same search Play and the source list run, so they find it cached.
+        let query = Self.sourceQuery(for: target, settings: settings, library: library)
         let prepare = prepare ?? settings.prepareAhead
         let account = settings.accountFingerprint
         let preferences = settings.sourcePreferences(anime: AnimeCatalog.anilistID(target.item) != nil)
@@ -451,15 +467,33 @@ final class PlaybackCenter {
                     guard !candidates.isEmpty else { throw PlaybackError.noSources(any: !all.isEmpty) }
                 }
                 do {
-                    if let first = candidates.first, fetchable(first) {
-                        // A torrent for a debrid account: Reel adds it and plays it when ready, with its own
-                        // waiting screen when it has to download first.
-                        self.preparing = nil
-                        try await self.fetch(target, candidates: Array(candidates.filter(fetchable).prefix(source == nil ? Self.maxAttempts : 1)),
-                                             startAt: startAt, accountsFor: accountsFor, instantOnly: !waitForDownloads && source == nil)
-                    } else {
-                        try await self.open(target, candidates: candidates.filter { !fetchable($0) }, startAt: startAt, account: account,
-                                            attempts: source == nil ? Self.maxAttempts : 1, keepAlternates: source == nil)
+                    let fetchables = candidates.filter(fetchable)
+                    let direct = candidates.filter { !fetchable($0) }
+                    let fetchFirst = candidates.first.map(fetchable) ?? false
+                    do {
+                        if fetchFirst {
+                            // A torrent for a debrid account: Reel adds it and plays it when ready, with its own
+                            // waiting screen when it has to download first.
+                            self.preparing = nil
+                            try await self.fetch(target, candidates: Array(fetchables.prefix(source == nil ? Self.maxAttempts : 1)),
+                                                 startAt: startAt, accountsFor: accountsFor, instantOnly: !waitForDownloads && source == nil)
+                        } else {
+                            try await self.open(target, candidates: direct, startAt: startAt, account: account,
+                                                attempts: source == nil ? Self.maxAttempts : 1, keepAlternates: source == nil)
+                        }
+                    } catch let error where source == nil && !(error is CancellationError) && !HTTP.isOffline(error)
+                        && !(fetchFirst ? direct : fetchables).isEmpty {
+                        // Play's pick: when the best kind of source fails (every torrent, or every addon
+                        // link), the other kind is tried before giving up.
+                        AppLog.record("Play \(target.displayTitle)", error)
+                        if fetchFirst {
+                            try await self.open(target, candidates: direct, startAt: startAt, account: account,
+                                                attempts: Self.maxAttempts, keepAlternates: true)
+                        } else {
+                            self.preparing = nil
+                            try await self.fetch(target, candidates: Array(fetchables.prefix(Self.maxAttempts)), startAt: startAt,
+                                                 accountsFor: accountsFor, instantOnly: !waitForDownloads)
+                        }
                     }
                 } catch ResolveError.downloading where source.map({ Self.canWait(for: $0, accounts: Self.waitAccounts($0, accountsFor($0))) }) ?? false {
                     // The addon handed the release you picked to your debrid service, which is still

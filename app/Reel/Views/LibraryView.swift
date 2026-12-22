@@ -131,9 +131,11 @@ struct LibraryView: View {
                 let next = upcoming.upcoming.first
                 linkTile("Calendar", detail: next.map { "Next: \($0.item.name)" } ?? "Upcoming episodes", systemImage: "calendar")
             }
-            if settings.isDebridConfigured && DebridCloud.supports(settings.debridService) {
+            // Every service of yours that can list its files, not only the first.
+            let cloud = settings.debridAccounts.filter { $0.isSet && DebridCloud.supports($0.service) }
+            if let first = cloud.first {
                 NavigationLink(value: LibraryPage.cloud) {
-                    linkTile("\(settings.debridService.name) Files", detail: "What's in your account", systemImage: "icloud.and.arrow.down")
+                    linkTile(cloud.count == 1 ? "\(first.service.name) Files" : "Debrid Files", detail: "What's in your account", systemImage: "icloud.and.arrow.down")
                 }
             }
             if !downloads.items.isEmpty {

@@ -97,8 +97,11 @@ class PlaybackCenter(val memory: SourceMemory, val downloads: DownloadStore) : O
     private var work: Job? = null
     private val prefetchJobs = mutableMapOf<String, Job>()
     private data class CachedSources(val query: SourceQuery, var sources: List<StreamSource>, val at: Instant)
-    private val sourceCache = mutableMapOf<String, CachedSources>()
-    private val resolvedCache = mutableMapOf<String, Pair<String, Instant>>()
+    // Read and written from more than one coroutine at a time.
+    private val sourceCache = java.util.concurrent.ConcurrentHashMap<String, CachedSources>()
+    private val resolvedCache = java.util.concurrent.ConcurrentHashMap<String, Pair<String, Instant>>()
+    /** Counts searches per title: only the newest one writes its timings and the cache. */
+    private val sourceSearches = java.util.concurrent.ConcurrentHashMap<String, Int>()
     /** Run once the player has finished closing, instead of guessing how long that takes. */
     private var afterDismiss: (() -> Unit)? = null
     private val scope get() = Platform.scope
@@ -181,8 +184,11 @@ class PlaybackCenter(val memory: SourceMemory, val downloads: DownloadStore) : O
         /** Where to watch a picked addon release download: your accounts, the addon's own service first, or else the account its link was made for. */
         fun waitAccounts(source: StreamSource, mine: List<DebridLink>): List<DebridLink> {
             val ordered = accounts(mine, preferring = source.debridTag)
-            if (ordered.isNotEmpty()) return ordered
-            return listOfNotNull(linkAccount(source))
+            // The account the link was made for is the one already downloading it: watched there
+            // first, rather than added again to another service of yours.
+            val link = linkAccount(source)
+            if (link != null && ordered.none { it.service == link.service }) return listOf(link) + ordered
+            return ordered
         }
 
         /** The account the addon used goes first: it already has the torrent. */
@@ -220,15 +226,21 @@ class PlaybackCenter(val memory: SourceMemory, val downloads: DownloadStore) : O
             { list -> report(withoutRefused(list).map { it.forEpisode(episode) }) }
         }
         val key = target.videoID
+        val search = sourceSearches.merge(key, 1) { a, b -> a + b } ?: 1
         sourceTimings[key] = emptyList()
         val timing: suspend (SourceTiming) -> Unit = { entry ->
-            val list = sourceTimings.compute(key) { _, old -> SourceTiming.adding(entry, old ?: emptyList()) } ?: emptyList()
-            onTiming?.invoke(list)
+            // An older search still answering doesn't mix its times into the newer one's.
+            if (sourceSearches[key] == search) {
+                val list = sourceTimings.compute(key) { _, old -> SourceTiming.adding(entry, old ?: emptyList()) } ?: emptyList()
+                onTiming?.invoke(list)
+            }
         }
         val found = withoutRefused(SourceFinder.find(lookup.kind, lookup.videoID, query, extensionQuery, onUpdate = partial, onTiming = timing))
             .map { it.forEpisode(episode) }
-        sourceCache[target.videoID] = CachedSources(query, found, now())
-        if (sourceCache.size > 40) sourceCache.minByOrNull { it.value.at }?.key?.let { sourceCache.remove(it) }
+        if (sourceSearches[key] == search) {
+            sourceCache[target.videoID] = CachedSources(query, found, now())
+            if (sourceCache.size > 40) sourceCache.minByOrNull { it.value.at }?.key?.let { sourceCache.remove(it) }
+        }
         return found
     }
 
@@ -332,9 +344,11 @@ class PlaybackCenter(val memory: SourceMemory, val downloads: DownloadStore) : O
      * With "Get streams ready" on, also resolve the likely pick and fetch its first bytes. A second
      * after the page opens, so flicking through titles doesn't search for each one.
      */
-    fun prefetch(target: PlaybackTarget, settings: AppSettings, immediately: Boolean = false, prepare: Boolean? = null, preferPack: String? = null) {
+    fun prefetch(target: PlaybackTarget, settings: AppSettings, library: Library, immediately: Boolean = false, prepare: Boolean? = null,
+                 preferPack: String? = null) {
         if (!settings.canFindSources) return
-        val query = settings.sourceQuery
+        // The same search Play and the source list run, so they find it cached.
+        val query = sourceQuery(target, settings, library)
         val shouldPrepare = prepare ?: settings.prepareAhead
         val account = settings.accountFingerprint
         val preferences = settings.sourcePreferences(AnimeCatalog.anilistID(target.item) != null)
@@ -462,16 +476,33 @@ class PlaybackCenter(val memory: SourceMemory, val downloads: DownloadStore) : O
         val waitForDownloads = fetchesUncached(query)
         work = scope.launch {
             suspend fun start(candidates: List<StreamSource>, picked: Boolean, notice: String? = null) {
-                val first = candidates.first()
-                if (fetchable(first)) {
-                    // A torrent for a debrid account: Reel adds it and plays it when ready, with its own
-                    // waiting screen when it has to download first.
-                    setPreparing(null)
-                    fetch(target, candidates.filter(fetchable).take(if (!picked) MAX_ATTEMPTS else 1), startAt, accountsFor,
-                        instantOnly = !waitForDownloads && !picked, firstNotice = notice)
-                } else {
-                    if (notice != null) setNotice(notice)
-                    open(target, candidates.filterNot(fetchable), startAt, account, if (!picked) MAX_ATTEMPTS else 1, keepAlternates = !picked)
+                val fetchFirst = fetchable(candidates.first())
+                val fetchables = candidates.filter(fetchable)
+                val direct = candidates.filterNot(fetchable)
+                try {
+                    if (fetchFirst) {
+                        // A torrent for a debrid account: Reel adds it and plays it when ready, with its own
+                        // waiting screen when it has to download first.
+                        setPreparing(null)
+                        fetch(target, fetchables.take(if (!picked) MAX_ATTEMPTS else 1), startAt, accountsFor,
+                            instantOnly = !waitForDownloads && !picked, firstNotice = notice)
+                    } else {
+                        if (notice != null) setNotice(notice)
+                        open(target, direct, startAt, account, if (!picked) MAX_ATTEMPTS else 1, keepAlternates = !picked)
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    // Play's pick: when the best kind of source fails (every torrent, or every addon
+                    // link), the other kind is tried before giving up.
+                    val other = if (fetchFirst) direct else fetchables
+                    if (picked || other.isEmpty() || HTTP.isOffline(e)) throw e
+                    AppLog.record("Play ${target.displayTitle}", e)
+                    if (fetchFirst) open(target, direct, startAt, account, MAX_ATTEMPTS, keepAlternates = true)
+                    else {
+                        setPreparing(null)
+                        fetch(target, fetchables.take(MAX_ATTEMPTS), startAt, accountsFor, instantOnly = !waitForDownloads)
+                    }
                 }
             }
             try {

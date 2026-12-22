@@ -107,7 +107,7 @@ enum DebridCloud {
         if !entry.files.isEmpty { return entry.files.filter { isVideo($0.name) } }
         switch service {
         case .realdebrid:
-            let info = try await jsonObject(request("https://api.real-debrid.com/rest/1.0/torrents/info/\(entry.id)", key: key))
+            let info = try await jsonObject(request("https://api.real-debrid.com/rest/1.0/torrents/info/\(encoded(entry.id))", key: key))
             // Links follow the selected files in order.
             let links = info["links"] as? [String] ?? []
             let selected = (info["files"] as? [[String: Any]] ?? []).filter { ($0["selected"] as? Int) == 1 }
@@ -118,7 +118,7 @@ enum DebridCloud {
                 return File(id: "\(file["id"] ?? link)", name: name, bytes: int64(file["bytes"]), handle: link)
             }
         case .alldebrid:
-            var files = request("https://api.alldebrid.com/v4/magnet/files?agent=\(AppConfig.name)&apikey=\(encoded(key))&id[]=\(entry.id)", key: key)
+            var files = request("https://api.alldebrid.com/v4/magnet/files?agent=\(AppConfig.name)&apikey=\(encoded(key))&id%5B%5D=\(encoded(entry.id))", key: key)
             files.httpMethod = "POST"
             let json = try await jsonObject(files)
             let magnets = (json["data"] as? [String: Any])?["magnets"] as? [[String: Any]] ?? []
@@ -154,7 +154,7 @@ enum DebridCloud {
             let parts = file.handle.split(separator: ":")
             guard parts.count == 2 else { throw CloudError.noLink }
             let json = try await jsonObject(request(
-                "https://api.torbox.app/v1/api/torrents/requestdl?token=\(encoded(key))&torrent_id=\(parts[0])&file_id=\(parts[1])", key: key))
+                "https://api.torbox.app/v1/api/torrents/requestdl?token=\(encoded(key))&torrent_id=\(encoded(String(parts[0])))&file_id=\(encoded(String(parts[1])))", key: key))
             guard let text = json["data"] as? String, let url = URL(string: text) else { throw CloudError.noLink }
             return url
         case .premiumize:
