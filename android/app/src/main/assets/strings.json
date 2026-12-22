@@ -1,5 +1,6 @@
 {
 "de": {
+"%d older torrents are on the account.": "%d ältere Torrents sind im Konto.",
 "%d on your debrid service": "%d auf deinem Debrid-Dienst",
 "%d services": "%d Dienste",
 "%d sharing": "%d teilen",
@@ -376,6 +377,7 @@
 "Nothing here": "Hier ist nichts",
 "Nothing here yet": "Noch nichts hier",
 "Nothing in My List": "Nichts in „Meine Liste“",
+"Nothing is downloading on %s.": "Auf %s wird nichts heruntergeladen.",
 "Nothing is downloading on your debrid service.": "Auf deinem Debrid-Dienst wird gerade nichts geladen.",
 "Nothing matches": "Keine Treffer",
 "Nothing matches these filters.": "Nichts passt zu diesen Filtern.",
@@ -696,6 +698,7 @@
 "“Instant” sources are already cached by your debrid service and start straight away. A size limit keeps 4K remuxes off a slow connection.": "„Sofortige“ Quellen liegen schon im Cache deines Debrid-Dienstes und starten sofort. Eine Größengrenze hält 4K-Remuxe von einer langsamen Verbindung fern."
 },
 "es": {
+"%d older torrents are on the account.": "Hay %d torrents anteriores en la cuenta.",
 "%d on your debrid service": "%d en tu servicio debrid",
 "%d services": "%d servicios",
 "%d sharing": "%d compartiendo",
@@ -1072,6 +1075,7 @@
 "Nothing here": "Aquí no hay nada",
 "Nothing here yet": "Aún no hay nada",
 "Nothing in My List": "Mi lista está vacía",
+"Nothing is downloading on %s.": "No se está descargando nada en %s.",
 "Nothing is downloading on your debrid service.": "No se está descargando nada en tu servicio debrid.",
 "Nothing matches": "Nada coincide",
 "Nothing matches these filters.": "Nada coincide con estos filtros.",
@@ -1392,6 +1396,7 @@
 "“Instant” sources are already cached by your debrid service and start straight away. A size limit keeps 4K remuxes off a slow connection.": "Las fuentes “instantáneas” ya están en caché en tu servicio debrid y empiezan al momento. Un límite de tamaño evita los remux 4K en una conexión lenta."
 },
 "fr": {
+"%d older torrents are on the account.": "%d torrents plus anciens sont sur le compte.",
 "%d on your debrid service": "%d sur ton service debrid",
 "%d services": "%d services",
 "%d sharing": "%d partagent",
@@ -1768,6 +1773,7 @@
 "Nothing here": "Rien ici",
 "Nothing here yet": "Rien pour l’instant",
 "Nothing in My List": "Rien dans Ma liste",
+"Nothing is downloading on %s.": "Rien n'est en cours de téléchargement sur %s.",
 "Nothing is downloading on your debrid service.": "Rien n'est en cours de téléchargement sur ton service debrid.",
 "Nothing matches": "Aucune correspondance",
 "Nothing matches these filters.": "Rien ne correspond à ces filtres.",
@@ -2088,6 +2094,7 @@
 "“Instant” sources are already cached by your debrid service and start straight away. A size limit keeps 4K remuxes off a slow connection.": "Les sources « instantanées » sont déjà en cache chez votre service debrid et démarrent aussitôt. Une limite de taille écarte les remux 4K d’une connexion lente."
 },
 "zh": {
+"%d older torrents are on the account.": "账户中还有 %d 个较早的种子。",
 "%d on your debrid service": "Debrid 服务上有 %d 个",
 "%d services": "%d 个服务",
 "%d sharing": "%d 人分享中",
@@ -2464,6 +2471,7 @@
 "Nothing here": "这里什么都没有",
 "Nothing here yet": "这里还什么都没有",
 "Nothing in My List": "“我的片单”为空",
+"Nothing is downloading on %s.": "%s 上没有正在下载的内容。",
 "Nothing is downloading on your debrid service.": "你的 Debrid 服务上没有正在下载的内容。",
 "Nothing matches": "没有匹配项",
 "Nothing matches these filters.": "没有符合这些筛选条件的内容。",

@@ -33,7 +33,8 @@ enum Fetchers {
 
     static func request(_ address: String, method: String = "GET", bearer: String? = nil, form: String? = nil) throws -> URLRequest {
         guard let url = URL(string: address) else { throw DebridError(message: "That address isn't valid.") }
-        var request = URLRequest(url: url)
+        // Always asked afresh: a saved answer would show a torrent list or progress from earlier.
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 30)
         request.httpMethod = form == nil ? method : "POST"
         if let bearer { request.setValue("Bearer \(bearer)", forHTTPHeaderField: "Authorization") }
         if let form {

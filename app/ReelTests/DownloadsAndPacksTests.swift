@@ -277,4 +277,9 @@ struct DownloadsAndPacksTests {
         #expect(DebridFetch.failureText("dead").contains("nobody is sharing"))
         #expect(DebridFetch.failureText("something_new").contains("status: something_new"))
     }
+
+    /// A debrid service is always asked afresh: a saved answer would show an old torrent list.
+    @Test func debridRequestsSkipTheCache() throws {
+        #expect(try Fetchers.request("https://api.torbox.app/v1/api/torrents/mylist").cachePolicy == .reloadIgnoringLocalCacheData)
+    }
 }

@@ -4,6 +4,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
+import okhttp3.CacheControl
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 
@@ -44,13 +45,13 @@ object DebridCache {
         val found = mutableSetOf<String>()
         when (account.service) {
             DebridService.TORBOX -> for (batch in hashes.chunked(100)) {
-                val request = Request.Builder().url("$torboxBase/torrents/checkcached?hash=${batch.joinToString(",")}&format=list&list_files=false")
+                val request = Request.Builder().cacheControl(CacheControl.FORCE_NETWORK).url("$torboxBase/torrents/checkcached?hash=${batch.joinToString(",")}&format=list&list_files=false")
                     .header("Authorization", "Bearer $key").build()
                 found += torboxHashes(Fetchers.json(request, account.service) { if (it["success"].bool() == false) it["detail"].string() ?: "error" else null }["data"])
             }
             DebridService.PREMIUMIZE -> for (batch in hashes.chunked(100)) {
                 val items = batch.joinToString("&") { "items%5B%5D=$it" }
-                val request = Request.Builder().url("$premiumizeBase/cache/check?apikey=${HTTP.queryValue(key)}&$items").build()
+                val request = Request.Builder().cacheControl(CacheControl.FORCE_NETWORK).url("$premiumizeBase/cache/check?apikey=${HTTP.queryValue(key)}&$items").build()
                 val json = Fetchers.json(request, account.service) { if (it["status"].string() == "error") it["message"].string() ?: "error" else null }
                 val answers = (json["response"] as? kotlinx.serialization.json.JsonArray)?.map { it.bool() == true } ?: emptyList()
                 batch.zip(answers).filter { it.second }.forEach { found += it.first }
@@ -96,7 +97,7 @@ class TorBoxFetcher(private val key: String) : TorrentFetcher {
     }
 
     override val service = DebridService.TORBOX
-    private fun request(path: String) = Request.Builder().url("$base$path").header("Authorization", "Bearer $key")
+    private fun request(path: String) = Request.Builder().cacheControl(CacheControl.FORCE_NETWORK).url("$base$path").header("Authorization", "Bearer $key")
     private suspend fun json(request: Request) =
         Fetchers.json(request, service) { if (it["success"].bool() == false) it["detail"].string() ?: it["error"].string() ?: "error" else null }
 
@@ -187,7 +188,7 @@ class AllDebridFetcher(private val key: String) : TorrentFetcher {
 
     override val service = DebridService.ALLDEBRID
     private fun url(path: String, query: String = "") = "$base$path?agent=${AppConfig.NAME}&apikey=${HTTP.queryValue(key)}" + (if (query.isEmpty()) "" else "&$query")
-    private fun post(path: String, form: String) = Request.Builder().url(url(path)).post(formBody(form)).build()
+    private fun post(path: String, form: String) = Request.Builder().cacheControl(CacheControl.FORCE_NETWORK).url(url(path)).post(formBody(form)).build()
     private suspend fun json(request: Request) =
         Fetchers.json(request, service) { if (it["status"].string() == "error") it["error", "message"].string() ?: "error" else null }
 
@@ -210,7 +211,7 @@ class AllDebridFetcher(private val key: String) : TorrentFetcher {
         if (step !is FetchStep.Waiting || step.status != "downloaded") return step
         val files = files(json(post("/v4/magnet/files", "id%5B%5D=" + HTTP.queryValue(id))))
         val file = DebridFetch.pickFile(files, source, episode) ?: return FetchStep.Failed("Couldn't find the episode's file in this release.")
-        val link = json(Request.Builder().url(url("/v4/link/unlock", "link=" + HTTP.queryValue(file.handle ?: ""))).build())["data", "link"].string()
+        val link = json(Request.Builder().cacheControl(CacheControl.FORCE_NETWORK).url(url("/v4/link/unlock", "link=" + HTTP.queryValue(file.handle ?: ""))).build())["data", "link"].string()
             ?: return FetchStep.Failed("AllDebrid finished but gave no link for the file.")
         return FetchStep.Ready(link)
     }
@@ -261,8 +262,8 @@ class PremiumizeFetcher(private val key: String) : TorrentFetcher {
     private suspend fun json(request: Request) =
         Fetchers.json(request, service) { if (it["status"].string() == "error") it["message"].string() ?: "error" else null }
     private suspend fun direct(hash: String): List<DebridFile> =
-        files(json(Request.Builder().url(url("/transfer/directdl")).post(formBody("src=" + HTTP.queryValue(Fetchers.magnet(hash)))).build()))
-    private suspend fun rawTransfers() = json(Request.Builder().url(url("/transfer/list")).build())["transfers"].objects()
+        files(json(Request.Builder().cacheControl(CacheControl.FORCE_NETWORK).url(url("/transfer/directdl")).post(formBody("src=" + HTTP.queryValue(Fetchers.magnet(hash)))).build()))
+    private suspend fun rawTransfers() = json(Request.Builder().cacheControl(CacheControl.FORCE_NETWORK).url(url("/transfer/list")).build())["transfers"].objects()
 
     override suspend fun existing(hash: String, source: StreamSource, episode: Int?): String? {
         // Already cached: its files come straight away, and nothing is added to the account.
@@ -272,7 +273,7 @@ class PremiumizeFetcher(private val key: String) : TorrentFetcher {
     }
 
     override suspend fun add(hash: String): String =
-        json(Request.Builder().url(url("/transfer/create")).post(formBody("src=" + HTTP.queryValue(Fetchers.magnet(hash)))).build())["id"].string()
+        json(Request.Builder().cacheControl(CacheControl.FORCE_NETWORK).url(url("/transfer/create")).post(formBody("src=" + HTTP.queryValue(Fetchers.magnet(hash)))).build())["id"].string()
             ?: throw DebridError("Premiumize didn't add the release.")
 
     override suspend fun poll(id: String, source: StreamSource, episode: Int?): FetchStep {
@@ -294,6 +295,6 @@ class PremiumizeFetcher(private val key: String) : TorrentFetcher {
 
     override suspend fun delete(id: String) {
         if (id.startsWith(DIRECT)) return
-        json(Request.Builder().url(url("/transfer/delete")).post(formBody("id=" + HTTP.queryValue(id))).build())
+        json(Request.Builder().cacheControl(CacheControl.FORCE_NETWORK).url(url("/transfer/delete")).post(formBody("id=" + HTTP.queryValue(id))).build())
     }
 }

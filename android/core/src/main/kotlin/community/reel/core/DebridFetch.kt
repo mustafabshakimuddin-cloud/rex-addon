@@ -1,6 +1,7 @@
 package community.reel.core
 
 import kotlinx.coroutines.delay
+import okhttp3.CacheControl
 import okhttp3.Request
 import java.io.IOException
 import java.time.Duration
@@ -82,7 +83,7 @@ class RealDebridTorrents(private val key: String) : DebridTorrents {
         }
     }
 
-    private fun request(path: String) = Request.Builder().url(HTTP.parse("$base$path")).header("Authorization", "Bearer $key")
+    private fun request(path: String) = Request.Builder().cacheControl(CacheControl.FORCE_NETWORK).url(HTTP.parse("$base$path")).header("Authorization", "Bearer $key")
 
     private suspend fun send(request: Request): HttpAnswer {
         val answer = HTTP.send(request)

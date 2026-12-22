@@ -83,7 +83,8 @@ struct RealDebridTorrents: DebridTorrents {
 
     private func send(_ path: String, method: String = "GET", form: String? = nil) async throws -> Any? {
         guard let url = URL(string: Self.base + path) else { throw DebridError(message: "Real-Debrid's address isn't valid.") }
-        var request = URLRequest(url: url)
+        // Always asked afresh: a saved answer would show a torrent list or progress from earlier.
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 30)
         request.httpMethod = method
         request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
         if let form {
