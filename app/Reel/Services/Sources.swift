@@ -221,6 +221,29 @@ enum ChosenReleases {
     }
 }
 
+/// Season packs you've played from, by torrent: the next episode of that show comes from the same
+/// pack first, whichever way you start it, since the service already has it. Kept two months.
+enum PlayedPacks {
+    private static let key = "debrid.playedPacks"
+    private static let limit = 300
+    private static let lifetime: TimeInterval = 60 * 86_400
+    nonisolated(unsafe) static var defaults = UserDefaults.standard
+    private static let lock = NSLock()
+
+    static func note(_ hash: String, at: Date = Date()) {
+        lock.lock(); defer { lock.unlock() }
+        var map = defaults.dictionary(forKey: key) as? [String: Double] ?? [:]
+        map[hash.lowercased()] = at.timeIntervalSince1970
+        defaults.set(Dictionary(uniqueKeysWithValues: map.sorted { $0.value > $1.value }.prefix(limit).map { ($0.key, $0.value) }), forKey: key)
+    }
+
+    static func snapshot(now: Date = Date()) -> Set<String> {
+        lock.lock(); defer { lock.unlock() }
+        let oldest = now.timeIntervalSince1970 - lifetime
+        return Set((defaults.dictionary(forKey: key) as? [String: Double] ?? [:]).filter { $0.value >= oldest }.keys)
+    }
+}
+
 /// Torrents a debrid account is still downloading for Reel, as seen on this device. An addon can
 /// list such a torrent as ready (Torrentio's "RD+") the moment it's in the account, though nothing
 /// plays until it's finished; while it downloads it shows as downloading, and playing it watches

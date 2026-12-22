@@ -45,7 +45,13 @@ object PlaybackErrors {
  */
 class PlaybackCenter(val memory: SourceMemory, val downloads: DownloadStore) : Observed() {
     var session: PlayerSession? = null
-        set(value) { field = value; changed() }
+        set(value) {
+            field = value
+            // An episode playing from a pack: the next one comes from the same pack first.
+            val source = value?.source
+            if (source != null && source.isPack && value.target.episode != null) source.infoHash?.let { PlayedPacks.note(it) }
+            changed()
+        }
     var preparing: PlaybackTarget? = null; private set
     var errorMessage: String? = null
         set(value) { field = value; changed() }

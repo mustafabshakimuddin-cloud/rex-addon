@@ -207,14 +207,16 @@ enum SourceRanker {
     @MainActor
     static func rank(_ sources: [StreamSource], memory: SourceMemory, preferGroup bingeGroup: String? = nil,
                      preferences: SourcePreferences = .none, preferPack: String? = nil,
-                     chosen: Set<String> = ChosenReleases.snapshot()) -> [StreamSource] {
+                     chosen: Set<String> = ChosenReleases.snapshot(), playedPacks: Set<String> = PlayedPacks.snapshot()) -> [StreamSource] {
         let keys = sources.enumerated().compactMap { offset, source -> Key? in
             // A bare torrent plays through a debrid account, so it stays; anything else needs a link.
             guard source.isPlayable || source.isBareTorrent else { return nil }
             return Key(source: source, offset: offset, failed: memory.failedBefore(source), cached: source.isCached,
                        sameGroup: bingeGroup != nil && source.bingeGroup == bingeGroup, quality: source.qualityRank,
                        preference: preferences.score(source), score: memory.score(source),
-                       samePack: preferPack != nil && source.isCached && source.infoHash?.lowercased() == preferPack?.lowercased(),
+                       samePack: source.isCached && source.infoHash.map { hash in
+                           hash.lowercased() == preferPack?.lowercased() || playedPacks.contains(hash.lowercased())
+                       } == true,
                        chosen: source.isCached && source.infoHash.map { chosen.contains($0.lowercased()) } == true,
                        best: source.isIndexBest, episodeBytes: source.episodeBytes ?? 0)
         }

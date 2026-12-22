@@ -33,6 +33,15 @@ class PackRankingTests {
         assertEquals(listOf("mine", "4k"), SourceRanker.rank(sources, memory()).map { it.id })
     }
 
+    /** The pack an earlier episode played from comes first for the next, however it's started. */
+    @Test fun thePackYouPlayedComesFirstForTheNextEpisode() {
+        PlayedPacks.note("PACK")
+        val sources = listOf(source("4k", quality = "4K"), source("mine", tags = listOf("Best")), source("pack", tags = listOf("Batch")))
+        assertEquals(listOf("pack", "mine", "4k"), SourceRanker.rank(sources, memory()).map { it.id })
+        val waiting = listOf(source("4k", quality = "4K"), source("pack", tags = listOf("Batch"), cached = false))
+        assertEquals(listOf("4k", "pack"), SourceRanker.rank(waiting, memory()).map { it.id })
+    }
+
     @Test fun aChoiceStillDownloadingDoesntJumpTheReadyOnes() {
         ChosenReleases.note("mine")
         val sources = listOf(source("mine", cached = false), source("ready", quality = "720p"))

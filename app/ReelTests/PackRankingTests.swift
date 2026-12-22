@@ -9,6 +9,7 @@ import Testing
 struct PackRankingTests {
     init() {
         ChosenReleases.defaults = UserDefaults(suiteName: "chosen-\(UUID().uuidString)")!
+        PlayedPacks.defaults = UserDefaults(suiteName: "packs-\(UUID().uuidString)")!
     }
 
     private func source(_ id: String, quality: String = "1080p", tags: [String] = [], cached: Bool = true,
@@ -30,6 +31,16 @@ struct PackRankingTests {
         let sources = [source("4k", quality: "4K"), source("mine", quality: "720p")]
         // Case doesn't matter: hashes come both ways.
         #expect(SourceRanker.rank(sources, memory: memory()).map(\.id) == ["mine", "4k"])
+    }
+
+    /// The pack an earlier episode played from comes first for the next, however it's started.
+    @Test func thePackYouPlayedComesFirstForTheNextEpisode() {
+        PlayedPacks.note("PACK")
+        let sources = [source("4k", quality: "4K"), source("mine", tags: ["Best"]), source("pack", tags: ["Batch"])]
+        #expect(SourceRanker.rank(sources, memory: memory()).map(\.id) == ["pack", "mine", "4k"])
+        // Only once it's ready there.
+        let waiting = [source("4k", quality: "4K"), source("pack", tags: ["Batch"], cached: false)]
+        #expect(SourceRanker.rank(waiting, memory: memory()).map(\.id) == ["4k", "pack"])
     }
 
     @Test func aChoiceStillDownloadingDoesntJumpTheReadyOnes() {

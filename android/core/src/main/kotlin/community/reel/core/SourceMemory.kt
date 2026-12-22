@@ -178,6 +178,8 @@ object SourceRanker {
          * episode, so a big pack of small files doesn't pass for a better file.
          */
         chosen: Set<String> = ChosenReleases.snapshot(),
+        /** Packs you've played from: the next episode comes from the same one first. */
+        playedPacks: Set<String> = PlayedPacks.snapshot(),
     ): List<StreamSource> {
         val keys = sources.mapIndexedNotNull { offset, source ->
             // A bare torrent plays through a debrid account, so it stays; anything else needs a link.
@@ -185,7 +187,7 @@ object SourceRanker {
             Key(source, offset, memory.failedBefore(source), source.isCached,
                 preferGroup != null && source.bingeGroup == preferGroup, source.qualityRank,
                 preferences.score(source), memory.score(source),
-                preferPack != null && source.isCached && source.infoHash.equals(preferPack, ignoreCase = true),
+                source.isCached && source.infoHash?.lowercase()?.let { it == preferPack?.lowercase() || it in playedPacks } == true,
                 chosen = source.isCached && source.infoHash?.lowercase()?.let { it in chosen } == true,
                 best = source.isIndexBest, episodeBytes = source.episodeBytes ?: 0.0)
         }

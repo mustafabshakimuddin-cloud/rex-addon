@@ -30,7 +30,14 @@ struct PlayerSession: Identifiable, Equatable {
 @MainActor
 @Observable
 final class PlaybackCenter {
-    var session: PlayerSession?
+    var session: PlayerSession? {
+        didSet {
+            // An episode playing from a pack: the next one comes from the same pack first.
+            if let source = session?.source, source.isPack, session?.target.episode != nil, let hash = source.infoHash {
+                PlayedPacks.note(hash)
+            }
+        }
+    }
     /// How long each addon and extension took in the latest search for a title (by video ID).
     private(set) var sourceTimings: [String: [SourceTiming]] = [:]
     private(set) var preparing: PlaybackTarget?
