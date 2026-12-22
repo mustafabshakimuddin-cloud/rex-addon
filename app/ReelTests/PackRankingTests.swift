@@ -79,9 +79,9 @@ struct PackRankingTests {
         let pack = source("pack", tags: ["Batch"], release: "[Group] Show (01-28)", sizeBytes: 40 * gb)
         let big = source("big", sizeBytes: 5 * gb)
         let counted = source("counted", tags: ["Batch"], sizeBytes: 40 * gb, episodeCount: 10)
-        #expect(StremioStreams.passes(pack, rules, hasDebrid: true))
-        #expect(!StremioStreams.passes(big, rules, hasDebrid: true))
-        #expect(!StremioStreams.passes(counted, rules, hasDebrid: true))
+        #expect(SourceFinder.passes(pack, rules, hasDebrid: true))
+        #expect(!SourceFinder.passes(big, rules, hasDebrid: true))
+        #expect(!SourceFinder.passes(counted, rules, hasDebrid: true))
     }
 
     @Test func episodeSpansFromNames() {
