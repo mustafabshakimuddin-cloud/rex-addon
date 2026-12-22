@@ -9,6 +9,8 @@ struct DownloadsAndPacksTests {
     init() {
         AddedTorrents.defaults = UserDefaults(suiteName: "packs-\(UUID().uuidString)")!
         FetchOrigins.defaults = UserDefaults(suiteName: "origins-\(UUID().uuidString)")!
+        DownloadingMemory.defaults = UserDefaults(suiteName: "downloading-\(UUID().uuidString)")!
+        ReadyMemory.defaults = UserDefaults(suiteName: "ready-\(UUID().uuidString)")!
     }
 
     private func source(release: String = "[Group] Show S01-S02 [Batch]", file: String? = nil, index: Int? = nil,
@@ -219,5 +221,60 @@ struct DownloadsAndPacksTests {
         #expect(fetch.stallAfter == 30 * 60)
         fetch.allowLonger(60)
         #expect(fetch.stallAfter == 30 * 60)
+    }
+
+    // MARK: Still downloading
+
+    @Test func aReleaseStillDownloadingIsntShownAsInstant() {
+        // Torrentio lists a torrent as "RD+" as soon as it's in the account.
+        var addon = source(release: "Show.S01E05.1080p")
+        addon.debridTag = "RD+"
+        addon.cached = true
+        addon.url = URL(string: "https://torrentio.example/resolve/realdebrid/KEY/abc/null/0/file.mkv")
+        var bare = source()
+        bare.cached = true
+        bare.readyOn = [.realdebrid, .torbox]
+        let downloading: [String: Set<DebridService>] = ["abc": [.realdebrid]]
+        let marked = DownloadingMemory.mark([addon, bare], downloading: downloading)
+        #expect(!marked[0].isCached && marked[0].downloadingOn == [.realdebrid])
+        // Still ready on TorBox: it stays instant there.
+        #expect(marked[1].isCached && marked[1].cachedOn == [.torbox])
+        // Another service's "ready" isn't touched.
+        var torbox = addon
+        torbox.debridTag = "TB+"
+        #expect(DownloadingMemory.mark([torbox], downloading: downloading)[0].isCached)
+        #expect(DownloadingMemory.mark([addon], downloading: [:])[0].isCached)
+    }
+
+    @Test func theDownloadMemoryFollowsTheFetch() async throws {
+        final class Script: TorrentFetcher, @unchecked Sendable {
+            var service: DebridService { .realdebrid }
+            var steps: [FetchStep]
+            var seenWhileDownloading: Set<String>?
+            init(_ steps: [FetchStep]) { self.steps = steps }
+            func existing(_ hash: String, source: StreamSource, episode: Int?) async -> String? { nil }
+            func add(_ hash: String) async throws -> String { "T" }
+            func poll(_ id: String, source: StreamSource, episode: Int?) async throws -> FetchStep {
+                if seenWhileDownloading == nil { seenWhileDownloading = Set(DownloadingMemory.snapshot().keys) }
+                return steps.count > 1 ? steps.removeFirst() : steps[0]
+            }
+            func delete(_ id: String) async throws {}
+        }
+        let ready = Script([.downloading(percent: 10, speed: nil, seeders: nil), .ready(URL(string: "https://x.example/f.mkv")!)])
+        _ = try await DebridFetch(fetcher: ready, source: source(), sleep: { _ in }).run()
+        #expect(ready.seenWhileDownloading == ["abc"])
+        #expect(DownloadingMemory.snapshot().isEmpty)
+        let failing = Script([.failed(DebridFetch.failureText("error"))])
+        _ = try? await DebridFetch(fetcher: failing, source: source(), sleep: { _ in }).run()
+        #expect(DownloadingMemory.snapshot().isEmpty)
+        // A day on, a download nobody cleared is forgotten.
+        DownloadingMemory.note("old", service: .realdebrid, at: Date(timeIntervalSinceNow: -2 * 86_400))
+        #expect(DownloadingMemory.snapshot()["old"] == nil)
+    }
+
+    @Test func realDebridsFailuresSayWhatHappened() {
+        #expect(DebridFetch.failureText("error").contains("status: error"))
+        #expect(DebridFetch.failureText("dead").contains("nobody is sharing"))
+        #expect(DebridFetch.failureText("something_new").contains("status: something_new"))
     }
 }

@@ -190,4 +190,49 @@ class DownloadsAndPacksTests {
         fetch.allowLonger(Duration.ofMinutes(1))
         assertEquals(Duration.ofMinutes(30), fetch.stallAfter)
     }
+
+    // Still downloading
+
+    @Test fun aReleaseStillDownloadingIsntShownAsInstant() {
+        val addon = source(release = "Show.S01E05.1080p").copy(debridTag = "RD+", cached = true, url = "https://torrentio.example/resolve/realdebrid/KEY/abc/null/0/file.mkv")
+        val bare = source().copy(cached = true, cachedOn = listOf(DebridService.REALDEBRID, DebridService.TORBOX))
+        val downloading = mapOf("abc" to setOf(DebridService.REALDEBRID))
+        val marked = DownloadingMemory.mark(listOf(addon, bare), downloading)
+        assertFalse(marked[0].isCached)
+        assertEquals(listOf(DebridService.REALDEBRID), marked[0].downloadingOn)
+        assertTrue(marked[1].isCached)
+        assertEquals(listOf(DebridService.TORBOX), marked[1].cachedOn)
+        assertTrue(DownloadingMemory.mark(listOf(addon.copy(debridTag = "TB+")), downloading)[0].isCached)
+        assertTrue(DownloadingMemory.mark(listOf(addon), emptyMap())[0].isCached)
+    }
+
+    private class Script(private val steps: MutableList<FetchStep>) : TorrentFetcher {
+        override val service = DebridService.REALDEBRID
+        var seenWhileDownloading: Set<String>? = null
+        override suspend fun existing(hash: String, source: StreamSource, episode: Int?): String? = null
+        override suspend fun add(hash: String) = "T"
+        override suspend fun poll(id: String, source: StreamSource, episode: Int?): FetchStep {
+            if (seenWhileDownloading == null) seenWhileDownloading = DownloadingMemory.snapshot().keys
+            return if (steps.size > 1) steps.removeAt(0) else steps[0]
+        }
+        override suspend fun delete(id: String) {}
+    }
+
+    @Test fun theDownloadMemoryFollowsTheFetch() = runBlocking {
+        val ready = Script(mutableListOf(FetchStep.Downloading(10.0, null, null), FetchStep.Ready("https://x.example/f.mkv")))
+        DebridFetch(ready, source(), sleep = {}).run()
+        assertEquals(setOf("abc"), ready.seenWhileDownloading)
+        assertTrue(DownloadingMemory.snapshot().isEmpty())
+        val failing = Script(mutableListOf(FetchStep.Failed(DebridFetch.failureText("error"))))
+        runCatching { DebridFetch(failing, source(), sleep = {}).run() }
+        assertTrue(DownloadingMemory.snapshot().isEmpty())
+        DownloadingMemory.note("old", DebridService.REALDEBRID, Instant.now().minus(Duration.ofDays(2)))
+        assertNull(DownloadingMemory.snapshot()["old"])
+    }
+
+    @Test fun realDebridsFailuresSayWhatHappened() {
+        assertTrue(DebridFetch.failureText("error").contains("status: error"))
+        assertTrue(DebridFetch.failureText("dead").contains("nobody is sharing"))
+        assertTrue(DebridFetch.failureText("something_new").contains("status: something_new"))
+    }
 }

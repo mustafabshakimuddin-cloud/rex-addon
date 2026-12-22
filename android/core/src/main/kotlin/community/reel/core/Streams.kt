@@ -53,6 +53,8 @@ data class StreamSource(
      * names no file it picks the file, and keeps two episodes of one pack two separate items.
      */
     val wantedEpisode: WantedEpisode? = null,
+    /** Services still downloading this torrent for Reel (see [DownloadingMemory]). */
+    val downloadingOn: List<DebridService> = emptyList(),
 ) {
     val isCached: Boolean get() = cached
     val isPlayable: Boolean get() = url != null

@@ -445,6 +445,9 @@ struct SourceRow: View {
 
     /// Where it's ready, when Reel asked the service itself; "Not checked" when no service can be asked.
     private var cacheLabel: String {
+        if let on = source.downloadingOn, let service = on.first, !source.isCached {
+            return String(format: "Downloading · %@".localized, service.name)
+        }
         if source.isCached { return source.cachedOn.first.map { String(format: "Instant · %@".localized, $0.name) } ?? "Instant".localized }
         return (source.unchecked ? "Not checked" : "Download").localized
     }

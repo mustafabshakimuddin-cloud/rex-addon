@@ -30,6 +30,8 @@ struct StreamSource: Identifiable, Hashable, Codable {
     /// The episode wanted from this release, set on the sources found for an episode. In a pack
     /// that names no file it picks the file, and keeps two episodes of one pack two separate items.
     var wantedEpisode: WantedEpisode? = nil
+    /// Services still downloading this torrent for Reel (see `DownloadingMemory`).
+    var downloadingOn: [DebridService]? = nil
 
     var isCached: Bool { cached }
     var isPlayable: Bool { url != nil }

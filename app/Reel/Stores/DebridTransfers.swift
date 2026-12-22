@@ -83,6 +83,10 @@ final class DebridTransfers {
             case nil: break
             }
         }
+        // What the services say is done or failed is no longer downloading, whoever was watching it.
+        for transfer in found where !transfer.isActive && !transfer.hash.isEmpty {
+            DownloadingMemory.clear(transfer.hash, service: transfer.service)
+        }
         transfers = found
         self.problems = problems
         loaded = true

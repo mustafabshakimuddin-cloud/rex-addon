@@ -204,7 +204,7 @@ final class PlaybackCenter {
         if let report = onUpdate {
             partial = { @Sendable (found: [StreamSource]) async -> Void in
                 await MainActor.run {
-                    let kept = RefusedReleases.filter(found, fetchServices: services).map { $0.forEpisode(episode) }
+                    let kept = DownloadingMemory.mark(RefusedReleases.filter(found, fetchServices: services).map { $0.forEpisode(episode) })
                     report(kept)
                 }
             }
@@ -222,7 +222,7 @@ final class PlaybackCenter {
                 sourceCache[oldest] = nil
             }
         }
-        return RefusedReleases.filter(found, fetchServices: services)
+        return DownloadingMemory.mark(RefusedReleases.filter(found, fetchServices: services))
     }
 
     private func noteTiming(_ timing: SourceTiming, for key: String, search: Int) {
@@ -233,7 +233,7 @@ final class PlaybackCenter {
     func cachedSources(for target: PlaybackTarget, query: SourceQuery) -> [StreamSource]? {
         guard let cached = sourceCache[target.videoID], cached.query == query,
               Date().timeIntervalSince(cached.at) < Self.sourceLifetime else { return nil }
-        return RefusedReleases.filter(cached.sources, fetchServices: fetchAccounts().map(\.service))
+        return DownloadingMemory.mark(RefusedReleases.filter(cached.sources, fetchServices: fetchAccounts().map(\.service)))
     }
 
     /// A debrid service refused this release outright (Real-Debrid's "infringing file"). It's

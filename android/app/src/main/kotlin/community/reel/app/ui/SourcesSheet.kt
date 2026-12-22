@@ -398,6 +398,7 @@ fun SourceRow(source: StreamSource, playedWell: Boolean?, verification: SourceVe
             if (source.debridTag != null || source.isCached || source.isBareTorrent) {
                 // Where it's ready, when Reel asked the service itself; "Unknown" when no service can be asked.
                 val label = when {
+                    source.downloadingOn.isNotEmpty() && !source.isCached -> "Downloading · %s".tr(source.downloadingOn.first().title)
                     source.isCached -> source.cachedOn.firstOrNull()?.let { "Instant · %s".tr(it.title) } ?: "Instant".tr()
                     source.unchecked -> "Not checked".tr()
                     else -> "Download".tr()

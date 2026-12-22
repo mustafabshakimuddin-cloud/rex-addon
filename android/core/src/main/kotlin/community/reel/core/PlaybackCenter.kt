@@ -223,7 +223,7 @@ class PlaybackCenter(val memory: SourceMemory, val downloads: DownloadStore) : O
         // Each release carries the episode it was found for, so a pack's file is that episode's.
         val episode = target.episode
         val partial: (suspend (List<StreamSource>) -> Unit)? = onUpdate?.let { report ->
-            { list -> report(withoutRefused(list).map { it.forEpisode(episode) }) }
+            { list -> report(DownloadingMemory.mark(withoutRefused(list).map { it.forEpisode(episode) })) }
         }
         val key = target.videoID
         val search = sourceSearches.merge(key, 1) { a, b -> a + b } ?: 1
@@ -241,7 +241,7 @@ class PlaybackCenter(val memory: SourceMemory, val downloads: DownloadStore) : O
             sourceCache[target.videoID] = CachedSources(query, found, now())
             if (sourceCache.size > 40) sourceCache.minByOrNull { it.value.at }?.key?.let { sourceCache.remove(it) }
         }
-        return found
+        return DownloadingMemory.mark(found)
     }
 
     /** How long each addon and extension took in the latest search for a title (by video ID). */
@@ -252,7 +252,7 @@ class PlaybackCenter(val memory: SourceMemory, val downloads: DownloadStore) : O
     fun cachedSources(target: PlaybackTarget, query: SourceQuery): List<StreamSource>? {
         val cached = sourceCache[target.videoID] ?: return null
         if (cached.query != query || Duration.between(cached.at, now()) >= SOURCE_LIFETIME) return null
-        return withoutRefused(cached.sources)
+        return DownloadingMemory.mark(withoutRefused(cached.sources))
     }
 
     private fun withoutRefused(list: List<StreamSource>) = RefusedReleases.filter(list, fetchAccounts().map { it.service })

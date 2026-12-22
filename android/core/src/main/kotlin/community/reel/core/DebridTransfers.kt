@@ -87,6 +87,8 @@ class DebridTransfers(
                     found += transfers.filter { it.service == service }
                 }
             }
+            // What the services say is done or failed is no longer downloading, whoever was watching it.
+            found.filter { !it.isActive && it.hash.isNotEmpty() }.forEach { DownloadingMemory.clear(it.hash, it.service) }
             transfers = found
             problems = failed
             loaded = true

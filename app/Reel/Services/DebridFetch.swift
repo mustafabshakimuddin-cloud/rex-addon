@@ -421,6 +421,8 @@ final class DebridFetch: @unchecked Sendable {
             await forget()
             throw CancellationError()
         }
+        // On its way on the account: an addon may call it ready, but until it's done it's downloading.
+        DownloadingMemory.note(hash, service: fetcher.service)
         do {
             return try await watch(id, onUpdate)
         } catch is CancellationError {
@@ -438,6 +440,7 @@ final class DebridFetch: @unchecked Sendable {
             discarded = true
             return knownTorrent
         }
+        if let hash = source.infoHash { DownloadingMemory.clear(hash, service: fetcher.service) }
         guard let id = known, AddedTorrents.contains(mark(id)) else { return }
         try? await fetcher.delete(id)
         AddedTorrents.remove(mark(id))
@@ -457,6 +460,7 @@ final class DebridFetch: @unchecked Sendable {
             let progress: Double
             switch try await fetcher.poll(id, source: source, episode: episode) {
             case let .ready(url):
+                if let hash = source.infoHash { DownloadingMemory.clear(hash, service: fetcher.service) }
                 // Ready within moments: the service had it. Remembered for the next search.
                 if clock().timeIntervalSince(started) <= Self.instantWait, let hash = source.infoHash {
                     ReadyMemory.note(hash, service: fetcher.service)
@@ -486,12 +490,19 @@ final class DebridFetch: @unchecked Sendable {
         }
     }
 
+    /// What Real-Debrid's own status for a failed torrent means, with the status itself.
     static func failureText(_ status: String) -> String {
         switch status {
-        case "magnet_error": return "Real-Debrid couldn't read this release."
-        case "virus": return "Real-Debrid flagged this release."
-        case "dead": return "This release has no one sharing it any more."
-        default: return "Real-Debrid couldn't fetch this release."
+        case "magnet_error":
+            return "Real-Debrid couldn't read this torrent's magnet link (status: magnet_error). Try another release."
+        case "virus":
+            return "Real-Debrid flagged a file in this release as a virus (status: virus). Try another release."
+        case "dead":
+            return "Real-Debrid gave up on this release: nobody is sharing it any more (status: dead). Try another release."
+        case "error":
+            return "Real-Debrid stopped downloading this release with an error on its side (status: error). The torrent is usually broken or can't be fetched; try another release."
+        default:
+            return "Real-Debrid couldn't fetch this release (status: \(status)). Try another release."
         }
     }
 

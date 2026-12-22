@@ -348,6 +348,8 @@ class DebridFetch(
             forget()
             throw kotlinx.coroutines.CancellationException("The fetch was cancelled.")
         }
+        // On its way on the account: an addon may call it ready, but until it's done it's downloading.
+        DownloadingMemory.note(hash, fetcher.service)
         try {
             return watch(id, onUpdate)
         } catch (e: Exception) {
@@ -361,6 +363,7 @@ class DebridFetch(
      * torrent is known (still being added), it is removed as soon as it is.
      */
     suspend fun forget() {
+        source.infoHash?.let { DownloadingMemory.clear(it, fetcher.service) }
         val id = synchronized(lock) { discarded = true; knownTorrent } ?: return
         if (!AddedTorrents.contains(mark(id))) return
         runCatching { fetcher.delete(id) }
@@ -374,6 +377,7 @@ class DebridFetch(
         while (true) {
             val progress = when (val step = fetcher.poll(id, source, episode)) {
                 is FetchStep.Ready -> {
+                    source.infoHash?.let { DownloadingMemory.clear(it, fetcher.service) }
                     // Ready within moments: the service had it. Remembered for the next search.
                     if (Duration.between(started, clock()) <= INSTANT_WAIT) source.infoHash?.let { ReadyMemory.note(it, fetcher.service) }
                     onUpdate(State.Ready(step.url))
@@ -405,11 +409,13 @@ class DebridFetch(
         val failed = setOf("magnet_error", "error", "virus", "dead")
         private val videoExtensions = setOf("mkv", "mp4", "avi", "m4v", "ts", "webm", "mov")
 
+        /** What Real-Debrid's own status for a failed torrent means, with the status itself. */
         fun failureText(status: String): String = when (status) {
-            "magnet_error" -> "Real-Debrid couldn't read this release."
-            "virus" -> "Real-Debrid flagged this release."
-            "dead" -> "This release has no one sharing it any more."
-            else -> "Real-Debrid couldn't fetch this release."
+            "magnet_error" -> "Real-Debrid couldn't read this torrent's magnet link (status: magnet_error). Try another release."
+            "virus" -> "Real-Debrid flagged a file in this release as a virus (status: virus). Try another release."
+            "dead" -> "Real-Debrid gave up on this release: nobody is sharing it any more (status: dead). Try another release."
+            "error" -> "Real-Debrid stopped downloading this release with an error on its side (status: error). The torrent is usually broken or can't be fetched; try another release."
+            else -> "Real-Debrid couldn't fetch this release (status: $status). Try another release."
         }
 
         /**

@@ -210,6 +210,63 @@ object ReadyMemory {
 }
 
 /**
+ * Torrents a debrid account is still downloading for Reel, as seen on this device. An addon can list
+ * such a torrent as ready (Torrentio's "RD+") the moment it's in the account, though nothing plays
+ * until it's finished; while it downloads it shows as downloading, and playing it watches that
+ * download. Kept a day at most, and cleared once it's ready, fails or is removed.
+ */
+object DownloadingMemory {
+    private const val KEY = "debrid.downloading"
+    private const val LIMIT = 200
+    private val lifetime: java.time.Duration = java.time.Duration.ofDays(1)
+
+    @Synchronized private fun load(): MutableMap<String, Long> = Platform.defaults.string(KEY)?.let { text ->
+        runCatching { ReelJson.decodeFromString<Map<String, Long>>(text).toMutableMap() }.getOrNull()
+    } ?: mutableMapOf()
+
+    @Synchronized private fun save(map: Map<String, Long>) {
+        val kept = map.entries.sortedByDescending { it.value }.take(LIMIT).associate { it.key to it.value }
+        Platform.defaults.putString(KEY, ReelJson.encodeToString(kept))
+    }
+
+    private fun key(hash: String, service: DebridService) = "${hash.lowercase()}|${service.raw}"
+
+    @Synchronized fun note(hash: String, service: DebridService, at: java.time.Instant = now()) {
+        val map = load()
+        map[key(hash, service)] = at.epochSecond
+        save(map)
+    }
+
+    @Synchronized fun clear(hash: String, service: DebridService) {
+        val map = load()
+        if (map.remove(key(hash, service)) != null) save(map)
+    }
+
+    /** Every torrent still downloading and the services downloading it. */
+    @Synchronized fun snapshot(at: java.time.Instant = now()): Map<String, Set<DebridService>> {
+        val oldest = at.minus(lifetime).epochSecond
+        return load().filterValues { it >= oldest }.keys.mapNotNull { entry ->
+            val (hash, raw) = entry.split('|').takeIf { it.size == 2 } ?: return@mapNotNull null
+            DebridService.entries.firstOrNull { it.raw == raw }?.let { hash to it }
+        }.groupBy({ it.first }, { it.second }).mapValues { it.value.toSet() }
+    }
+
+    /** Releases still downloading on a service lose its "ready" mark there and say they're downloading. */
+    fun mark(sources: List<StreamSource>, downloading: Map<String, Set<DebridService>> = snapshot()): List<StreamSource> {
+        if (downloading.isEmpty()) return sources
+        return sources.map { source ->
+            val services = source.infoHash?.lowercase()?.let { downloading[it] }
+            if (services.isNullOrEmpty()) return@map source
+            val readyOn = source.cachedOn.filter { it !in services }
+            // The addon's own "ready" for that service, or a bare torrent ready nowhere else now.
+            val tagged = DebridService.fromTag(source.debridTag)
+            val notReady = source.cached && (if (tagged != null) tagged in services else readyOn.isEmpty())
+            source.copy(downloadingOn = services.sortedBy { it.raw }, cachedOn = readyOn, cached = source.cached && !notReady)
+        }
+    }
+}
+
+/**
  * Releases a debrid service refused to serve, as seen on this device: Real-Debrid answers
  * "infringing file" for a torrent taken down after a copyright claim. Reel doesn't try to get
  * around that; it leaves the release out of lists for that service and moves on. Kept for a month.

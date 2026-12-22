@@ -196,6 +196,65 @@ enum ReadyMemory {
     }
 }
 
+/// Torrents a debrid account is still downloading for Reel, as seen on this device. An addon can
+/// list such a torrent as ready (Torrentio's "RD+") the moment it's in the account, though nothing
+/// plays until it's finished; while it downloads it shows as downloading, and playing it watches
+/// that download. Kept a day at most, and cleared once it's ready, fails or is removed.
+enum DownloadingMemory {
+    private static let key = "debrid.downloading"
+    private static let limit = 200
+    private static let lifetime: TimeInterval = 86_400
+    nonisolated(unsafe) static var defaults = UserDefaults.standard
+    private static let lock = NSLock()
+
+    private static func load() -> [String: Double] { defaults.dictionary(forKey: key) as? [String: Double] ?? [:] }
+    private static func save(_ map: [String: Double]) {
+        defaults.set(Dictionary(uniqueKeysWithValues: map.sorted { $0.value > $1.value }.prefix(limit).map { ($0.key, $0.value) }), forKey: key)
+    }
+    private static func entry(_ hash: String, _ service: DebridService) -> String { "\(hash.lowercased())|\(service.rawValue)" }
+
+    static func note(_ hash: String, service: DebridService, at: Date = Date()) {
+        lock.lock(); defer { lock.unlock() }
+        var map = load()
+        map[entry(hash, service)] = at.timeIntervalSince1970
+        save(map)
+    }
+
+    static func clear(_ hash: String, service: DebridService) {
+        lock.lock(); defer { lock.unlock() }
+        var map = load()
+        if map.removeValue(forKey: entry(hash, service)) != nil { save(map) }
+    }
+
+    /// Every torrent still downloading and the services downloading it.
+    static func snapshot(now: Date = Date()) -> [String: Set<DebridService>] {
+        lock.lock(); defer { lock.unlock() }
+        let oldest = now.timeIntervalSince1970 - lifetime
+        var out: [String: Set<DebridService>] = [:]
+        for (entry, at) in load() where at >= oldest {
+            let parts = entry.split(separator: "|").map(String.init)
+            guard parts.count == 2, let service = DebridService(rawValue: parts[1]) else { continue }
+            out[parts[0], default: []].insert(service)
+        }
+        return out
+    }
+
+    /// Releases still downloading on a service lose its "ready" mark there and say they're downloading.
+    static func mark(_ sources: [StreamSource], downloading: [String: Set<DebridService>] = snapshot()) -> [StreamSource] {
+        guard !downloading.isEmpty else { return sources }
+        return sources.map { source in
+            guard let hash = source.infoHash?.lowercased(), let services = downloading[hash], !services.isEmpty else { return source }
+            var marked = source
+            marked.downloadingOn = services.sorted { $0.rawValue < $1.rawValue }
+            if let ready = marked.readyOn { marked.readyOn = ready.filter { !services.contains($0) } }
+            // The addon's own "ready" for that service, or a bare torrent ready nowhere else now.
+            let tagged = DebridService(tag: source.debridTag)
+            if marked.cached && (tagged.map { services.contains($0) } ?? marked.cachedOn.isEmpty) { marked.cached = false }
+            return marked
+        }
+    }
+}
+
 /// Releases a debrid service refused to serve, as seen on this device: Real-Debrid answers
 /// "infringing file" for a torrent taken down after a copyright claim. Reel doesn't try to get
 /// around that; it leaves the release out of lists for that service and moves on to the next one.
