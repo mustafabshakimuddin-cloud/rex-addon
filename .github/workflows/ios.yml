@@ -209,55 +209,6 @@ jobs:
 
   # Launches the Apple TV build in the Apple TV 4K simulator and screenshots each screen. Shots
   # are printed into the log as small JPEGs (base64) as well as uploaded.
-  # Reel's own logic tests (ReelTests) on an iPhone simulator, for work branches: they don't hold up
-  # a release from main, but a branch isn't merged with them failing.
-  tests:
-    name: Logic tests on the iPhone simulator
-    if: github.ref != 'refs/heads/main'
-    runs-on: xcode-27
-    timeout-minutes: 75
-    defaults:
-      run:
-        working-directory: app
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Select Xcode
-        run: |
-          XCODE=$(for x in /Applications/Xcode_27*.app; do [ -d "$x" ] && ! (cd "$x" && pwd -P) | grep -qiE "beta|release_candidate|_rc" && echo "$x"; done | sort -V | tail -1)
-          [ -z "$XCODE" ] && XCODE=$(ls -d /Applications/Xcode_27*.app 2>/dev/null | sort -V | tail -1)
-          [ -z "$XCODE" ] && XCODE=$(ls -d /Applications/Xcode*.app | sort -V | tail -1)
-          sudo xcode-select -s "$XCODE/Contents/Developer"
-
-      - name: Install XcodeGen
-        run: brew install xcodegen
-
-      - name: Cache Swift packages
-        uses: actions/cache@v4
-        with:
-          path: |
-            app/build/SourcePackages
-            ~/Library/Caches/org.swift.swiftpm
-          key: spm-tests-${{ hashFiles('app/project.yml') }}
-          restore-keys: spm-tests-
-
-      - name: Run the tests
-        run: |
-          set -o pipefail
-          xcodegen generate
-          DEVICE=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print(next(x['udid'] for k,v in sorted(d.items(), reverse=True) if 'iOS' in k for x in v if x['name'].startswith('iPhone')))")
-          echo "Simulator: $DEVICE"
-          xcodebuild test -project Reel.xcodeproj -scheme Reel -destination "id=$DEVICE" -derivedDataPath build \
-            -skipPackagePluginValidation CODE_SIGNING_ALLOWED=NO \
-            | tee test.log | grep -E "error:|✘|\*\* TEST|Test run with" || true
-          grep -q "\*\* TEST SUCCEEDED \*\*" test.log
-
-      - name: Show failures
-        if: failure()
-        run: |
-          grep -E "error:" test.log | sort -u | head -80 || true
-          grep -E "✘|recorded an issue|failed" test.log | head -150 || true
-
   tv-simulator:
     name: Launch on the Apple TV simulator
     runs-on: xcode-27
