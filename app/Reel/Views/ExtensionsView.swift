@@ -1,5 +1,8 @@
 import SwiftUI
 import UniformTypeIdentifiers
+#if os(iOS)
+import UIKit
+#endif
 
 /// Source extensions: lists you add by address, the extensions they hold, and each one's settings.
 /// An extension only finds torrents; your debrid service fetches the file and Reel plays it.
@@ -80,16 +83,16 @@ struct ExtensionsView: View {
                 if importing { ProgressView() }
             }
             #if !os(tvOS)
-            Button("Import from File…") { error = nil; note = nil; choosingFile = true }
+            Button("Import from File…", action: chooseFile)
                 .disabled(importing)
-                // On the button itself: beside the page's own sheets, iOS opened the picker but
-                // ignored the file you tapped.
+            #if os(macOS)
                 .fileImporter(isPresented: $choosingFile, allowedContentTypes: Self.scriptTypes, allowsMultipleSelection: false) { result in
                     switch result {
                     case let .success(urls): if let url = urls.first { importFile(url) }
                     case let .failure(failure): error = failure.localizedDescription
                     }
                 }
+            #endif
             #endif
             if let error {
                 Label(error, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange).font(.footnote)
@@ -233,6 +236,23 @@ struct ExtensionsView: View {
         }
         await ExtensionHost.shared.forget(fresh.id)
     }
+
+    #if !os(tvOS)
+    private func chooseFile() {
+        error = nil
+        note = nil
+        #if os(iOS)
+        // UIKit's own picker, opened from the screen in front: SwiftUI's file importer inside this
+        // form opened but wouldn't take the file you tapped. A copy is handed back, so a file in
+        // iCloud Drive or another app's folder reads without asking that app.
+        ScriptFilePicker.pick(types: Self.scriptTypes) { url in
+            if let url { importFile(url) }
+        }
+        #else
+        choosingFile = true
+        #endif
+    }
+    #endif
 
     private func importFile(_ url: URL) {
         importing = true
@@ -491,3 +511,46 @@ struct ExtensionSettingsView: View {
         }
     }
 }
+
+#if os(iOS)
+/// The system file picker, presented straight from the frontmost screen rather than through a
+/// SwiftUI presentation, so the page's sheets and form rows can't swallow the file you pick.
+@MainActor
+enum ScriptFilePicker {
+    private static var current: Delegate?
+
+    static func pick(types: [UTType], completion: @escaping @MainActor (URL?) -> Void) {
+        guard let top = frontmost() else { completion(nil); return }
+        let picker = UIDocumentPickerViewController(forOpeningContentTypes: types, asCopy: true)
+        picker.allowsMultipleSelection = false
+        let delegate = Delegate(completion: completion)
+        picker.delegate = delegate
+        current = delegate
+        top.present(picker, animated: true)
+    }
+
+    private static func frontmost() -> UIViewController? {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        let windows = scenes.filter { $0.activationState == .foregroundActive }.flatMap(\.windows) + scenes.flatMap(\.windows)
+        var top = (windows.first { $0.isKeyWindow } ?? windows.first)?.rootViewController
+        while let next = top?.presentedViewController, !next.isBeingDismissed { top = next }
+        return top
+    }
+
+    @MainActor
+    final class Delegate: NSObject, UIDocumentPickerDelegate {
+        private let completion: @MainActor (URL?) -> Void
+        init(completion: @escaping @MainActor (URL?) -> Void) { self.completion = completion }
+
+        func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+            completion(urls.first)
+            ScriptFilePicker.current = nil
+        }
+
+        func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+            completion(nil)
+            ScriptFilePicker.current = nil
+        }
+    }
+}
+#endif
