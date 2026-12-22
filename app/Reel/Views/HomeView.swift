@@ -245,6 +245,8 @@ struct TitleContextMenu: View {
     @Environment(AppSettings.self) private var settings
 
     var body: some View {
+        // The full name first: a long one is cut short under its poster.
+        Text(item.name)
         Button {
             library.toggleWatchlist(item)
         } label: {

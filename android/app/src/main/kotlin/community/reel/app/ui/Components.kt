@@ -136,7 +136,9 @@ fun PosterCard(item: MediaItem, width: Dp, modifier: Modifier = Modifier, showTi
         }
         if (showTitle) {
             Spacer(Modifier.height(6.dp))
-            Text(item.name, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            // A long name gets a third line on a phone held upright, where posters are narrowest.
+            val lines = if (androidx.compose.ui.platform.LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_PORTRAIT) 3 else 2
+            Text(item.name, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, minLines = lines, maxLines = lines, overflow = TextOverflow.Ellipsis)
             Text(item.year ?: " ", fontSize = 11.sp, color = Theme.secondaryText, maxLines = 1)
         }
     }

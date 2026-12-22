@@ -43,6 +43,18 @@ struct PosterCard: View {
     /// A small mark in the corner for a title that is in your library: watched, downloaded, listed.
     var mark: PosterMark?
     @Environment(\.showsRatings) private var showsRatings
+    #if os(iOS)
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    #endif
+
+    /// A long name gets a third line on a phone held upright, where posters are narrowest.
+    private var titleLines: Int {
+        #if os(iOS)
+        return sizeClass == .compact ? 3 : 2
+        #else
+        return 2
+        #endif
+    }
 
     enum PosterMark {
         case watched, downloaded, listed, progress(Double)
@@ -79,7 +91,7 @@ struct PosterCard: View {
                 .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(.white.opacity(0.08)))
                 .shadow(color: .black.opacity(0.35), radius: 8, y: 4)
             if showTitle {
-                Text(item.name).font(.footnote.weight(.semibold)).lineLimit(2, reservesSpace: true)
+                Text(item.name).font(.footnote.weight(.semibold)).lineLimit(titleLines, reservesSpace: true)
                 Text(item.year ?? " ").font(.caption2).foregroundStyle(Theme.secondaryText).lineLimit(1)
             }
         }
