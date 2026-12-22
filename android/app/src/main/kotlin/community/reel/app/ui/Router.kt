@@ -35,7 +35,7 @@ sealed interface Route {
     data object Downloads : Route
     data object History : Route
     data object Cloud : Route
-    data class CloudFiles(val entry: community.reel.core.DebridCloud.Entry) : Route
+    data class CloudFiles(val entry: community.reel.core.DebridCloud.Entry, val service: community.reel.core.DebridService) : Route
     /** "See All" on a shelf: a grid of the whole catalogue. */
     data class Grid(val title: String, val kind: MediaKind, val catalog: community.reel.core.Cinemeta.Catalog, val genre: String?) : Route
     data object Seasons : Route

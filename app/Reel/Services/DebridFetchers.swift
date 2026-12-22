@@ -114,7 +114,7 @@ struct TorBoxFetcher: TorrentFetcher {
         let present = Fetchers.bool(json["download_present"]) == true
         let finished = Fetchers.bool(json["download_finished"]) == true && ["completed", "cached", "uploading", "seeding"].contains(state)
         if present || finished { return .waiting("downloaded", progress: 100) }
-        if state.contains("error") || state.contains("failed") { return .failed("TorBox couldn't fetch this release.") }
+        if state.contains("error") || state.contains("failed") { return .failed("TorBox couldn't fetch this release (state: \(state)). Try another release.") }
         if state == "downloading" {
             return .downloading(percent: progress, speed: Fetchers.double(json["download_speed"]).map { Int64($0) }, seeders: JSONValue.int(json["seeds"]))
         }

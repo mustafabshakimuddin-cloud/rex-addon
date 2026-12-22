@@ -88,7 +88,7 @@ class TorBoxFetcher(private val key: String) : TorrentFetcher {
             return when {
                 json["download_present"].bool() == true || json["download_finished"].bool() == true && state in setOf("completed", "cached", "uploading", "seeding") ->
                     FetchStep.Waiting("downloaded", 100.0)
-                state.contains("error") || state.contains("failed") -> FetchStep.Failed("TorBox couldn't fetch this release.")
+                state.contains("error") || state.contains("failed") -> FetchStep.Failed("TorBox couldn't fetch this release (state: $state). Try another release.")
                 state == "downloading" -> FetchStep.Downloading(progress, json["download_speed"].long(), json["seeds"].int())
                 else -> FetchStep.Waiting(if (state == "metadl") "magnet_conversion" else state.ifEmpty { "queued" }, progress)
             }

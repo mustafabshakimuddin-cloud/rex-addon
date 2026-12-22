@@ -284,9 +284,17 @@ fun DebridCloudScreen() {
     var error by remember { mutableStateOf<String?>(null) }
     var query by remember { mutableStateOf("") }
     var attempt by remember { mutableStateOf(0) }
-    LaunchedEffect(attempt) {
+    // Every service of yours that can list its files, not only the first; one shown at a time.
+    val accounts = settings.usableAccounts.filter { DebridCloud.supports(it.service) }
+    var picked by remember { mutableStateOf<community.reel.core.DebridService?>(null) }
+    val account = accounts.firstOrNull { it.service == picked } ?: accounts.firstOrNull()
+    val service = account?.service ?: settings.debridService
+    LaunchedEffect(attempt, account?.service) {
+        entries = emptyList()
+        error = null
+        val shownAccount = account ?: run { loading = false; return@LaunchedEffect }
         loading = true
-        runCatching { DebridCloud.list(settings.debridService, settings.debridKey) }.onSuccess { entries = it; error = null }
+        runCatching { DebridCloud.list(shownAccount.service, shownAccount.key) }.onSuccess { entries = it; error = null }
             .onFailure { if (it !is kotlinx.coroutines.CancellationException) error = PlaybackErrors.describe(it) }
         loading = false
     }
@@ -298,8 +306,17 @@ fun DebridCloudScreen() {
     }
     val words = query.lowercase().split(" ").filter { it.isNotEmpty() }
     val shown = entries.filter { entry -> words.all { entry.name.lowercase().contains(it) } }.sortedByDescending { it.added ?: Instant.MIN }
-    PushedPage("%s Files".tr(settings.debridService.title)) {
+    PushedPage("%s Files".tr(service.title)) {
         LazyColumn(contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (accounts.size > 1) item {
+                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                    accounts.forEachIndexed { index, option ->
+                        SegmentedButton(option.service == service, { picked = option.service }, SegmentedButtonDefaults.itemShape(index, accounts.size)) {
+                            Text(option.service.title, fontSize = 12.sp, maxLines = 1)
+                        }
+                    }
+                }
+            }
             item {
                 OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(14.dp),
                     placeholder = { Text("Search your files".tr()) }, leadingIcon = { Icon(Icons.Rounded.Search, null) })
@@ -307,13 +324,13 @@ fun DebridCloudScreen() {
             when {
                 loading && entries.isEmpty() -> item { Box(Modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Theme.accent) } }
                 error != null && entries.isEmpty() -> item { StateMessage("Couldn't load your files", error ?: "", actionTitle = "Retry") { attempt++ } }
-                entries.isEmpty() -> item { StateMessage("Nothing here yet", "Releases you play or download through %s appear here.".tr(settings.debridService.title), icon = Icons.Rounded.Inbox) }
+                entries.isEmpty() -> item { StateMessage("Nothing here yet", "Releases you play or download through %s appear here.".tr(service.title), icon = Icons.Rounded.Inbox) }
             }
             items(shown, key = { it.id }) { entry ->
-                val live = transfers.transfers.firstOrNull { it.service == settings.debridService && it.torrentID == entry.id }
+                val live = transfers.transfers.firstOrNull { it.service == service && it.torrentID == entry.id }
                 val ready = entry.ready || live?.isReady == true
                 Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Theme.surface)
-                    .let { if (ready) it.focusCard(RoundedCornerShape(14.dp), { router.push(Route.CloudFiles(entry)) }) else it }.padding(12.dp),
+                    .let { if (ready) it.focusCard(RoundedCornerShape(14.dp), { router.push(Route.CloudFiles(entry, service)) }) else it }.padding(12.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(entry.name, fontWeight = FontWeight.SemiBold, maxLines = 2)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -336,16 +353,18 @@ fun DebridCloudScreen() {
 
 /** The video files of one release in the account. */
 @Composable
-fun CloudFilesScreen(entry: DebridCloud.Entry) {
+fun CloudFilesScreen(entry: DebridCloud.Entry, service: community.reel.core.DebridService) {
     val stores = Env.stores
     val settings = stores.settings
+    // The account the release is in, whichever of yours that is.
+    val key = settings.usableAccounts.firstOrNull { it.service == service }?.key ?: ""
     val scope = rememberCoroutineScope()
     var files by remember { mutableStateOf<List<DebridCloud.File>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
     var opening by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(entry.id) {
-        runCatching { DebridCloud.files(entry, settings.debridService, settings.debridKey) }.onSuccess { files = it }
+        runCatching { DebridCloud.files(entry, service, key) }.onSuccess { files = it }
             .onFailure { if (it !is kotlinx.coroutines.CancellationException) error = PlaybackErrors.describe(it) }
         loading = false
     }
@@ -362,7 +381,7 @@ fun CloudFilesScreen(entry: DebridCloud.Entry) {
                     opening = file.id
                     scope.launch {
                         try {
-                            stores.playback.playCloudFile(file.name, file.bytes, DebridCloud.link(file, settings.debridService, settings.debridKey))
+                            stores.playback.playCloudFile(file.name, file.bytes, DebridCloud.link(file, service, key))
                         } catch (e: kotlinx.coroutines.CancellationException) {
                             // The screen closed while the link was fetched: nothing went wrong.
                             throw e

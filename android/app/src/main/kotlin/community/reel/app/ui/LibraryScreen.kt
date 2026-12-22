@@ -247,8 +247,10 @@ private fun QuickLinks() {
         LinkTile("Calendar", stores.upcoming.upcoming.firstOrNull()?.let { "Next: %s".tr(it.item.name) } ?: "Upcoming episodes".tr(), Icons.Rounded.CalendarMonth, Modifier.weight(1f)) {
             router.select(AppTab.CALENDAR)
         }
-        if (settings.isDebridConfigured && DebridCloud.supports(settings.debridService)) {
-            LinkTile("%s Files".tr(settings.debridService.title), "What's in your account".tr(), Icons.Rounded.Cloud, Modifier.weight(1f)) { router.push(Route.Cloud) }
+        // Every service of yours that can list its files, not only the first.
+        val cloud = settings.usableAccounts.filter { DebridCloud.supports(it.service) }
+        if (cloud.isNotEmpty()) {
+            LinkTile(if (cloud.size == 1) "%s Files".tr(cloud.first().service.title) else "Debrid Files".tr(), "What's in your account".tr(), Icons.Rounded.Cloud, Modifier.weight(1f)) { router.push(Route.Cloud) }
         }
         // Downloads shows once a debrid service can fetch, or something has been saved for offline.
         val queue = stores.debridQueue.observe()
