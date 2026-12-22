@@ -180,3 +180,40 @@ private struct DebridCloudFilesView: View {
         }
     }
 }
+
+/// A ready release in Downloads that Reel didn't fetch for a known episode: its video files, found
+/// in the account it's on, any of them to play.
+struct DebridTransferFilesView: View {
+    let transfer: DebridTransfer
+    let account: DebridLink
+    @State private var entry: DebridCloud.Entry?
+    @State private var error: String?
+
+    var body: some View {
+        Group {
+            if let entry {
+                DebridCloudFilesView(entry: entry, account: account)
+            } else if let error {
+                StateMessage(title: "Couldn't list the files", message: error)
+            } else {
+                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        .background(Theme.Backdrop())
+        .navigationTitle(transfer.name)
+        .task { await load() }
+    }
+
+    private func load() async {
+        do {
+            let entries = try await DebridCloud.list(service: account.service, key: account.key)
+            if let match = DebridCloud.entry(for: transfer, in: entries) {
+                entry = match
+            } else {
+                error = String(format: "%@ no longer lists this release.".localized, account.service.name)
+            }
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+}

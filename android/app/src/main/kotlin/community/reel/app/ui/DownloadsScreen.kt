@@ -363,11 +363,12 @@ fun DebridCloudScreen() {
 
 /** The video files of one release in the account. */
 @Composable
-fun CloudFilesScreen(entry: DebridCloud.Entry, service: community.reel.core.DebridService) {
+fun CloudFilesScreen(entry: DebridCloud.Entry, service: community.reel.core.DebridService, account: String? = null) {
     val stores = Env.stores
     val settings = stores.settings
-    // The account the release is in, whichever of yours that is.
-    val key = settings.usableAccounts.firstOrNull { it.service == service }?.key ?: ""
+    // The account the release is in: the one named, else the first of yours for that service.
+    val key = account?.let { fingerprint -> stores.debridTransfers.readable.firstOrNull { it.fingerprint == fingerprint }?.key }
+        ?: settings.usableAccounts.firstOrNull { it.service == service }?.key ?: ""
     val scope = rememberCoroutineScope()
     var files by remember { mutableStateOf<List<DebridCloud.File>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
@@ -468,10 +469,21 @@ private fun DebridTransferRow(transfer: DebridTransfer) {
     var confirmRemove by remember { mutableStateOf(false) }
     val origin = remember(transfer.hash) { FetchOrigins.origin(transfer.hash) }
     val underWay = transfer.hash.isNotEmpty() && playback.fetching?.source?.infoHash?.lowercase() == transfer.hash
-    val canOpen = underWay || (origin != null && transfer.state !is DebridTransfer.State.Failed)
+    // Ready, but not fetched by Reel for a known episode: its files open, and one plays from there.
+    val account = stores.debridTransfers.readable.let { all -> all.firstOrNull { it.fingerprint == transfer.account } ?: all.firstOrNull { it.service == transfer.service } }
+    val opensFiles = transfer.isReady && origin == null && !underWay && account != null && DebridCloud.supports(transfer.service)
+    val canOpen = underWay || opensFiles || (origin != null && transfer.state !is DebridTransfer.State.Failed)
+    val router = Env.router
     fun open() {
         if (underWay) playback.showFetch()
         else if (origin != null) playback.play(origin.target, stores.settings, stores.library, source = origin.source)
+        else if (opensFiles && account != null) scope.launch {
+            runCatching { DebridCloud.list(account.service, account.key) }.onSuccess { entries ->
+                val entry = DebridCloud.entry(transfer, entries)
+                if (entry != null) router.push(Route.CloudFiles(entry, account.service, account.fingerprint))
+                else playback.errorMessage = "%s no longer lists this release.".tr(account.service.title)
+            }.onFailure { if (it !is kotlinx.coroutines.CancellationException) playback.errorMessage = PlaybackErrors.describe(it) }
+        }
     }
     Box {
         Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Theme.surface)
@@ -486,7 +498,7 @@ private fun DebridTransferRow(transfer: DebridTransfer) {
                         Text(transferDetail(transfer), style = MaterialTheme.typography.bodySmall, color = Theme.secondaryText)
                     }
                     is DebridTransfer.State.Queued -> Text(transferWaiting(state.step, transfer.percent), style = MaterialTheme.typography.bodySmall, color = Theme.secondaryText)
-                    DebridTransfer.State.Ready -> Text((if (origin == null) "Ready on the service" else "Ready to play").tr(), style = MaterialTheme.typography.bodySmall, color = Theme.cached)
+                    DebridTransfer.State.Ready -> Text((if (origin == null && !opensFiles) "Ready on the service" else "Ready to play").tr(), style = MaterialTheme.typography.bodySmall, color = Theme.cached)
                     is DebridTransfer.State.Failed -> Text(state.message, style = MaterialTheme.typography.bodySmall, color = Theme.warning, maxLines = 2)
                 }
                 Text(listOfNotNull(transfer.service.title, transfer.bytes.takeIf { it > 0 }?.let(::formatBytes)).joinToString(" · "),

@@ -222,7 +222,7 @@ fun RouteScreen(route: Route) {
             Route.Downloads -> DownloadsScreen()
             Route.History -> HistoryScreen()
             Route.Cloud -> DebridCloudScreen()
-            is Route.CloudFiles -> CloudFilesScreen(route.entry, route.service)
+            is Route.CloudFiles -> CloudFilesScreen(route.entry, route.service, route.account)
             is Route.Grid -> CatalogGridScreen(route)
             is Route.AddonGrid -> AddonCatalogGridScreen(route)
             is Route.AnimeGrid -> AnimeGridScreen(route)

@@ -123,6 +123,13 @@ object DebridCloud {
 
     fun supports(service: DebridService) = service in setOf(DebridService.REALDEBRID, DebridService.ALLDEBRID, DebridService.PREMIUMIZE, DebridService.TORBOX)
 
+    /**
+     * The account's entry for a torrent Downloads lists: the same torrent by its id, or, where the
+     * service lists folders rather than torrents (Premiumize), by name.
+     */
+    fun entry(transfer: DebridTransfer, entries: List<Entry>): Entry? =
+        entries.firstOrNull { it.id == transfer.torrentID } ?: entries.firstOrNull { it.name == transfer.name }
+
     val videoExtensions = setOf("mkv", "mp4", "m4v", "avi", "ts", "m2ts", "webm", "mov", "wmv")
     fun isVideo(name: String) = name.substringAfterLast('.', "").lowercase() in videoExtensions
 

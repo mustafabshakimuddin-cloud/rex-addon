@@ -168,6 +168,15 @@ class DownloadsAndPacksTests {
             Addons.linkedAccounts(addons))
     }
 
+    /** A ready release Reel didn't fetch opens its files: found by its id, or by name where the service lists folders. */
+    @Test fun aTransferFindsItsEntryInTheAccount() {
+        val entries = listOf(DebridCloud.Entry("A1", "Show S01", 0, null, emptyList()), DebridCloud.Entry("folder/Film", "Film 2024", 0, null, emptyList()))
+        fun transfer(id: String, name: String) = DebridTransfer.of(DebridService.REALDEBRID, id, "h", name, step = FetchStep.Ready("https://x"))
+        assertEquals("A1", DebridCloud.entry(transfer("A1", "Other"), entries)?.id)
+        assertEquals("folder/Film", DebridCloud.entry(transfer("T9", "Film 2024"), entries)?.id)
+        assertNull(DebridCloud.entry(transfer("Z", "Gone"), entries))
+    }
+
     @Test fun originsRememberWhatEachTorrentWasFor() {
         val target = PlaybackTarget(MediaItem("tt1", MediaKind.SERIES, "Show"), episode(1, 5))
         FetchOrigins.note("ABC", target, source())

@@ -102,6 +102,12 @@ enum DebridCloud {
         }
     }
 
+    /// The account's entry for a torrent Downloads lists: the same torrent by its id, or, where the
+    /// service lists folders rather than torrents (Premiumize), by name.
+    static func entry(for transfer: DebridTransfer, in entries: [Entry]) -> Entry? {
+        entries.first { $0.id == transfer.torrentID } ?? entries.first { $0.name == transfer.name }
+    }
+
     /// The video files of one entry, fetched when it isn't in the listing already.
     static func files(of entry: Entry, service: DebridService, key: String) async throws -> [File] {
         if !entry.files.isEmpty { return entry.files.filter { isVideo($0.name) } }

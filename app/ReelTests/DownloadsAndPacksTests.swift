@@ -188,6 +188,19 @@ struct DownloadsAndPacksTests {
                           DebridLink(service: .alldebrid, key: "AD1")])
     }
 
+    /// A ready release Reel didn't fetch opens its files: found by its id, or by name where the
+    /// service lists folders.
+    @Test func aTransferFindsItsEntryInTheAccount() {
+        let entries = [DebridCloud.Entry(id: "A1", name: "Show S01", bytes: 0, added: nil, files: []),
+                       DebridCloud.Entry(id: "folder/Film", name: "Film 2024", bytes: 0, added: nil, files: [])]
+        let byID = DebridTransfer(service: .realdebrid, torrentID: "A1", hash: "h", name: "Other", step: .ready(URL(string: "https://x")!))
+        let byName = DebridTransfer(service: .premiumize, torrentID: "T9", hash: "h", name: "Film 2024", step: .ready(URL(string: "https://x")!))
+        let gone = DebridTransfer(service: .torbox, torrentID: "Z", hash: "h", name: "Gone", step: .ready(URL(string: "https://x")!))
+        #expect(DebridCloud.entry(for: byID, in: entries)?.id == "A1")
+        #expect(DebridCloud.entry(for: byName, in: entries)?.id == "folder/Film")
+        #expect(DebridCloud.entry(for: gone, in: entries) == nil)
+    }
+
     @Test func originsRememberWhatEachTorrentWasFor() {
         let target = PlaybackTarget(item: MediaItem(id: "tt1", kind: .series, name: "Show"), episode: episode(1, 5))
         FetchOrigins.note("ABC", target: target, source: source())

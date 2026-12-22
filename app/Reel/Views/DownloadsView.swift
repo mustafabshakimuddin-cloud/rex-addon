@@ -383,25 +383,23 @@ private struct DebridTransferRow: View {
         return true
     }
 
+    /// The account that lists it, for opening its files.
+    private var account: DebridLink? {
+        transfers.readable.first { $0.fingerprint == transfer.account } ?? transfers.readable.first { $0.service == transfer.service }
+    }
+
+    /// Ready, but not fetched by Reel for a known episode: its files open, and one plays from there.
+    private var opensFiles: Bool {
+        transfer.isReady && origin == nil && !isTheFetchUnderWay && account != nil && DebridCloud.supports(transfer.service)
+    }
+
     var body: some View {
-        Button(action: open) {
-            HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(origin?.target.displayTitle ?? transfer.name).font(.subheadline.weight(.semibold)).lineLimit(2)
-                    if origin != nil {
-                        Text(transfer.name).font(.caption).foregroundStyle(Theme.secondaryText).lineLimit(1)
-                    }
-                    status
-                    Text(footer).font(.caption2).foregroundStyle(Theme.secondaryText)
-                }
-                Spacer(minLength: 0)
-                if canOpen {
-                    Image(systemName: transfer.isReady ? "play.fill" : "chevron.right").foregroundStyle(Theme.accent)
-                }
+        Group {
+            if opensFiles, let account {
+                NavigationLink { DebridTransferFilesView(transfer: transfer, account: account) } label: { row }
+            } else {
+                Button(action: open) { row }
             }
-            .padding(12)
-            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .contentShape(Rectangle())
         }
         .cardButton()
         .contextMenu {
@@ -422,6 +420,26 @@ private struct DebridTransferRow: View {
         }
     }
 
+    private var row: some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(origin?.target.displayTitle ?? transfer.name).font(.subheadline.weight(.semibold)).lineLimit(2)
+                if origin != nil {
+                    Text(transfer.name).font(.caption).foregroundStyle(Theme.secondaryText).lineLimit(1)
+                }
+                status
+                Text(footer).font(.caption2).foregroundStyle(Theme.secondaryText)
+            }
+            Spacer(minLength: 0)
+            if canOpen || opensFiles {
+                Image(systemName: transfer.isReady ? "play.fill" : "chevron.right").foregroundStyle(Theme.accent)
+            }
+        }
+        .padding(12)
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .contentShape(Rectangle())
+    }
+
     @ViewBuilder private var status: some View {
         switch transfer.state {
         case .downloading:
@@ -430,7 +448,7 @@ private struct DebridTransferRow: View {
         case let .queued(step):
             Text(Self.waiting(step, percent: transfer.percent)).font(.caption).foregroundStyle(Theme.secondaryText)
         case .ready:
-            Text(origin == nil ? LocalizedStringKey("Ready on the service") : LocalizedStringKey("Ready to play")).font(.caption).foregroundStyle(Theme.cached)
+            Text(origin == nil && !opensFiles ? LocalizedStringKey("Ready on the service") : LocalizedStringKey("Ready to play")).font(.caption).foregroundStyle(Theme.cached)
         case let .failed(message):
             Text(message).font(.caption).foregroundStyle(Theme.warning).lineLimit(2)
         }

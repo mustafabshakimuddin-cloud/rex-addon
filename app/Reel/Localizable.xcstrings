@@ -204,6 +204,35 @@
         }
       }
     },
+    "%@ no longer lists this release.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ führt dieses Release nicht mehr."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ ya no muestra esta versión."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ ne liste plus cette version."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 已不再列出此资源。"
+          }
+        }
+      }
+    },
     "%@ pack · about %@ each": {
       "extractionState": "manual",
       "localizations": {
