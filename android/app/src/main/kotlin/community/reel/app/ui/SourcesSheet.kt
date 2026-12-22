@@ -413,8 +413,9 @@ fun SourceRow(source: StreamSource, playedWell: Boolean?, verification: SourceVe
                     color = if (source.isCached) Theme.cached else Theme.secondaryText)
             }
         }
-        Text(source.release, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        source.file?.takeIf { it != source.release }?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Theme.secondaryText, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        // Release names in full: they carry the group, quality and episodes, and a cut one hides them.
+        Text(source.release, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+        source.file?.takeIf { it != source.release }?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Theme.secondaryText) }
         when {
             verifying -> Row(verticalAlignment = Alignment.CenterVertically) {
                 CircularProgressIndicator(Modifier.size(12.dp), strokeWidth = 1.5.dp, color = Theme.secondaryText); Spacer(Modifier.width(6.dp))

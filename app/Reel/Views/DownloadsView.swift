@@ -323,7 +323,7 @@ private struct DebridQueueRow: View {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(item.target.displayTitle).font(.subheadline.weight(.semibold)).lineLimit(2)
-                    Text(item.source.release).font(.caption).foregroundStyle(Theme.secondaryText).lineLimit(1)
+                    Text(item.source.release).font(.caption).foregroundStyle(Theme.secondaryText).fixedSize(horizontal: false, vertical: true)
                     switch item.status {
                     case .waiting:
                         Text("Waiting").font(.caption).foregroundStyle(Theme.secondaryText)
@@ -423,9 +423,10 @@ private struct DebridTransferRow: View {
     private var row: some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(origin?.target.displayTitle ?? transfer.name).font(.subheadline.weight(.semibold)).lineLimit(2)
+                Text(origin?.target.displayTitle ?? transfer.name).font(.subheadline.weight(.semibold))
+                    .lineLimit(origin == nil ? nil : 2).fixedSize(horizontal: false, vertical: origin == nil)
                 if origin != nil {
-                    Text(transfer.name).font(.caption).foregroundStyle(Theme.secondaryText).lineLimit(1)
+                    Text(transfer.name).font(.caption).foregroundStyle(Theme.secondaryText).fixedSize(horizontal: false, vertical: true)
                 }
                 status
                 Text(footer).font(.caption2).foregroundStyle(Theme.secondaryText)

@@ -44,7 +44,7 @@ struct DebridCloudView: View {
                     if let account { DebridCloudFilesView(entry: entry, account: account) }
                 } label: {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(entry.name).font(.subheadline.weight(.semibold)).lineLimit(2)
+                        Text(entry.name).font(.subheadline.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
                         HStack(spacing: 8) {
                             if entry.bytes > 0 { Text(ByteCountFormatter.string(fromByteCount: entry.bytes, countStyle: .file)) }
                             if let added = entry.added { Text(added.formatted(date: .abbreviated, time: .omitted)) }
@@ -138,7 +138,7 @@ private struct DebridCloudFilesView: View {
                 Button { open(file) } label: {
                     HStack {
                         VStack(alignment: .leading, spacing: 3) {
-                            Text(file.name).font(.subheadline.weight(.medium)).lineLimit(2)
+                            Text(file.name).font(.subheadline.weight(.medium)).fixedSize(horizontal: false, vertical: true)
                             if file.bytes > 0 {
                                 Text(ByteCountFormatter.string(fromByteCount: file.bytes, countStyle: .file))
                                     .font(.caption).foregroundStyle(Theme.secondaryText)

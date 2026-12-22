@@ -342,7 +342,7 @@ fun DebridCloudScreen() {
                 Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Theme.surface)
                     .let { if (ready) it.focusCard(RoundedCornerShape(14.dp), { router.push(Route.CloudFiles(entry, service)) }) else it }.padding(12.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(entry.name, fontWeight = FontWeight.SemiBold, maxLines = 2)
+                    Text(entry.name, fontWeight = FontWeight.SemiBold)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         if (entry.bytes > 0) Text(formatBytes(entry.bytes), fontSize = 12.sp, color = Theme.secondaryText)
                         entry.added?.let { Text(mediumDate(it), fontSize = 12.sp, color = Theme.secondaryText) }
@@ -404,7 +404,7 @@ fun CloudFilesScreen(entry: DebridCloud.Entry, service: community.reel.core.Debr
                     }
                 }).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text(file.name, fontWeight = FontWeight.Medium, maxLines = 2)
+                        Text(file.name, fontWeight = FontWeight.Medium)
                         if (file.bytes > 0) Text(formatBytes(file.bytes), fontSize = 12.sp, color = Theme.secondaryText)
                     }
                     if (opening == file.id) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = Theme.accent)
@@ -431,7 +431,7 @@ private fun DebridQueueRow(item: community.reel.core.DebridQueue.Item) {
             }, { menu = true }).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(item.target.displayTitle, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(item.source.release, style = MaterialTheme.typography.bodySmall, color = Theme.secondaryText, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(item.source.release, style = MaterialTheme.typography.bodySmall, color = Theme.secondaryText)
                 when (status) {
                     community.reel.core.DebridQueue.Status.WAITING -> Text("Waiting".tr(), style = MaterialTheme.typography.bodySmall, color = Theme.secondaryText)
                     community.reel.core.DebridQueue.Status.FETCHING -> {
@@ -490,8 +490,9 @@ private fun DebridTransferRow(transfer: DebridTransfer) {
             .focusCard(RoundedCornerShape(16.dp), { if (canOpen) open() else menu = true }, { menu = true }).padding(12.dp),
             verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(origin?.target?.displayTitle ?: transfer.name, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                if (origin != null) Text(transfer.name, style = MaterialTheme.typography.bodySmall, color = Theme.secondaryText, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (origin != null) Text(origin.target.displayTitle, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                else Text(transfer.name, fontWeight = FontWeight.SemiBold)
+                if (origin != null) Text(transfer.name, style = MaterialTheme.typography.bodySmall, color = Theme.secondaryText)
                 when (val state = transfer.state) {
                     DebridTransfer.State.Downloading -> {
                         ProgressBar(minOf(transfer.percent, 100.0) / 100, Modifier.fillMaxWidth())

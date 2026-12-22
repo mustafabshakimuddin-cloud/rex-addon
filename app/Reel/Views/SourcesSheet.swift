@@ -484,9 +484,10 @@ struct SourceRow: View {
                         .accessibilityLabel(source.debridTag ?? "Instant")
                 }
             }
-            Text(source.release).font(.subheadline.weight(.medium)).lineLimit(2)
+            // Release names in full: they carry the group, quality and episodes, and a cut one hides them.
+            Text(source.release).font(.subheadline.weight(.medium)).fixedSize(horizontal: false, vertical: true)
             if let file = source.file, file != source.release {
-                Text(file).font(.caption).foregroundStyle(Theme.secondaryText).lineLimit(1)
+                Text(file).font(.caption).foregroundStyle(Theme.secondaryText).fixedSize(horizontal: false, vertical: true)
             }
             verificationLine
             HStack(spacing: 14) {
