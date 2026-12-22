@@ -47,6 +47,8 @@ struct LibraryView: View {
     @Environment(PlaybackCenter.self) private var playback
     @Environment(AppRouter.self) private var router
     @Environment(DownloadStore.self) private var downloads
+    @Environment(DebridQueue.self) private var debridQueue
+    @Environment(DebridTransfers.self) private var transfers
     @Environment(UpcomingStore.self) private var upcoming
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.cardScale) private var cardScale
@@ -114,14 +116,21 @@ struct LibraryView: View {
 
     // MARK: Quick links
 
-    /// History and Calendar; Downloads joins them only once something has been saved for
-    /// offline, since streaming is what the app is for.
+    /// History and Calendar; Downloads joins them once a debrid service can fetch, or something
+    /// has been saved for offline.
     private var quickLinks: some View {
         let failed = !downloads.problems.isEmpty
+        // What Reel knows is on its way on the debrid service: the live list when Downloads has
+        // read it, else the queue and a Play When Ready fetch.
+        let onService = max(transfers.transfers.filter(\.isActive).count,
+                            debridQueue.active.count + (playback.fetching == nil ? 0 : 1))
+        let showsDownloads = !downloads.items.isEmpty || !settings.fetchAccounts.isEmpty || !debridQueue.items.isEmpty
         let downloadDetail: String = {
             if !downloads.active.isEmpty { return "\(downloads.active.count) downloading" }
+            if onService > 0 { return String(format: "%lld on your debrid service".localized, onService) }
             if failed { return "\(downloads.problems.count) failed" }
-            return "\(downloads.finished.count) saved offline"
+            if !downloads.finished.isEmpty { return "\(downloads.finished.count) saved offline" }
+            return "Live debrid progress".localized
         }()
         return LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 12)], spacing: 12) {
             NavigationLink(value: LibraryPage.history) {
@@ -138,9 +147,9 @@ struct LibraryView: View {
                     linkTile(cloud.count == 1 ? "\(first.service.name) Files" : "Debrid Files", detail: "What's in your account", systemImage: "icloud.and.arrow.down")
                 }
             }
-            if !downloads.items.isEmpty {
+            if showsDownloads {
                 NavigationLink(value: LibraryPage.downloads) {
-                    linkTile("Offline", detail: downloadDetail, systemImage: "arrow.down.circle.fill", dot: failed)
+                    linkTile("Downloads", detail: downloadDetail, systemImage: "arrow.down.circle.fill", dot: failed)
                 }
             }
         }

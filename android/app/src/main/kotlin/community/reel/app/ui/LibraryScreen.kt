@@ -233,7 +233,7 @@ private fun RowStatus(item: MediaItem) {
     }
 }
 
-/** History and Calendar; Downloads joins them only once something has been saved for offline. */
+/** History and Calendar; Downloads joins them once a debrid service can fetch, or something has been saved for offline. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun QuickLinks() {
@@ -250,14 +250,23 @@ private fun QuickLinks() {
         if (settings.isDebridConfigured && DebridCloud.supports(settings.debridService)) {
             LinkTile("%s Files".tr(settings.debridService.title), "What's in your account".tr(), Icons.Rounded.Cloud, Modifier.weight(1f)) { router.push(Route.Cloud) }
         }
-        if (downloads.items.isNotEmpty()) {
+        // Downloads shows once a debrid service can fetch, or something has been saved for offline.
+        val queue = stores.debridQueue.observe()
+        val transfers = stores.debridTransfers.observe()
+        val playback = stores.playback.observe()
+        if (downloads.items.isNotEmpty() || settings.fetchAccounts.isNotEmpty() || queue.items.isNotEmpty()) {
             val failed = downloads.problems.isNotEmpty()
+            // What Reel knows is on its way on the debrid service: the live list when Downloads has
+            // read it, else the queue and a Play When Ready fetch.
+            val onService = maxOf(transfers.transfers.count { it.isActive }, queue.active.size + (if (playback.fetching == null) 0 else 1))
             val detail = when {
                 downloads.active.isNotEmpty() -> "%d downloading".tr(downloads.active.size)
+                onService > 0 -> "%d on your debrid service".tr(onService)
                 failed -> "%d failed".tr(downloads.problems.size)
-                else -> "%d saved offline".tr(downloads.finished.size)
+                downloads.finished.isNotEmpty() -> "%d saved offline".tr(downloads.finished.size)
+                else -> "Live debrid progress".tr()
             }
-            LinkTile("Offline", detail, Icons.Rounded.Download, Modifier.weight(1f), dot = failed) { router.push(Route.Downloads) }
+            LinkTile("Downloads", detail, Icons.Rounded.Download, Modifier.weight(1f), dot = failed) { router.push(Route.Downloads) }
         }
     }
 }

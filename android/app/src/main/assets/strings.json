@@ -1,5 +1,6 @@
 {
 "de": {
+"%d on your debrid service": "%d auf deinem Debrid-Dienst",
 "%d services": "%d Dienste",
 "%d sharing": "%d teilen",
 "%d titles": "%d Titel",
@@ -287,6 +288,7 @@
 "List": "Liste",
 "List order": "Listenreihenfolge",
 "Lists": "Listen",
+"Live debrid progress": "Debrid-Fortschritt live",
 "Log": "Protokoll",
 "Long-press a title anywhere and choose Add to List.": "Halte einen Titel gedrückt und wähle „Zu Liste hinzufügen“.",
 "Looking at your debrid service…": "Dein Debrid-Dienst wird abgefragt …",
@@ -690,6 +692,7 @@
 "“Instant” sources are already cached by your debrid service and start straight away. A size limit keeps 4K remuxes off a slow connection.": "„Sofortige“ Quellen liegen schon im Cache deines Debrid-Dienstes und starten sofort. Eine Größengrenze hält 4K-Remuxe von einer langsamen Verbindung fern."
 },
 "es": {
+"%d on your debrid service": "%d en tu servicio debrid",
 "%d services": "%d servicios",
 "%d sharing": "%d compartiendo",
 "%d titles": "%d títulos",
@@ -977,6 +980,7 @@
 "List": "Lista",
 "List order": "Orden de la lista",
 "Lists": "Listas",
+"Live debrid progress": "Progreso debrid en directo",
 "Log": "Registro",
 "Long-press a title anywhere and choose Add to List.": "Mantén pulsado un título en cualquier parte y elige Añadir a una lista.",
 "Looking at your debrid service…": "Consultando tu servicio debrid…",
@@ -1380,6 +1384,7 @@
 "“Instant” sources are already cached by your debrid service and start straight away. A size limit keeps 4K remuxes off a slow connection.": "Las fuentes “instantáneas” ya están en caché en tu servicio debrid y empiezan al momento. Un límite de tamaño evita los remux 4K en una conexión lenta."
 },
 "fr": {
+"%d on your debrid service": "%d sur ton service debrid",
 "%d services": "%d services",
 "%d sharing": "%d partagent",
 "%d titles": "%d titres",
@@ -1667,6 +1672,7 @@
 "List": "Liste",
 "List order": "Ordre de la liste",
 "Lists": "Listes",
+"Live debrid progress": "Progression debrid en direct",
 "Log": "Journal",
 "Long-press a title anywhere and choose Add to List.": "Appuyez longuement sur un titre et choisissez Ajouter à une liste.",
 "Looking at your debrid service…": "Consultation de ton service debrid…",
@@ -2070,6 +2076,7 @@
 "“Instant” sources are already cached by your debrid service and start straight away. A size limit keeps 4K remuxes off a slow connection.": "Les sources « instantanées » sont déjà en cache chez votre service debrid et démarrent aussitôt. Une limite de taille écarte les remux 4K d’une connexion lente."
 },
 "zh": {
+"%d on your debrid service": "Debrid 服务上有 %d 个",
 "%d services": "%d 个服务",
 "%d sharing": "%d 人分享中",
 "%d titles": "%d 部作品",
@@ -2357,6 +2364,7 @@
 "List": "列表",
 "List order": "列表顺序",
 "Lists": "列表",
+"Live debrid progress": "Debrid 实时进度",
 "Log": "日志",
 "Long-press a title anywhere and choose Add to List.": "在任何地方长按一个作品，选择“添加到列表”。",
 "Looking at your debrid service…": "正在查看你的 Debrid 服务…",
