@@ -167,8 +167,9 @@ struct SourcesSheet: View {
             let playable = { (source: StreamSource) in PlaybackCenter.canPlay(source, settings: settings) }
             return sources.filter(playable).sorted { (rankIndex[$0.id] ?? .max) < (rankIndex[$1.id] ?? .max) }
                 + sources.filter { !playable($0) }
-        case .largest: return cachedFirst(sources.sorted { $0.sizeBytes > $1.sizeBytes })
-        case .smallest: return cachedFirst(sources.sorted { ($0.sizeBytes == 0 ? .infinity : $0.sizeBytes) < ($1.sizeBytes == 0 ? .infinity : $1.sizeBytes) })
+        // By the size of one episode: a pack doesn't count as large for its total.
+        case .largest: return cachedFirst(sources.sorted { ($0.episodeBytes ?? 0) > ($1.episodeBytes ?? 0) })
+        case .smallest: return cachedFirst(sources.sorted { ($0.episodeBytes ?? .infinity) < ($1.episodeBytes ?? .infinity) })
         case .seeders: return cachedFirst(sources.sorted { ($0.seeders ?? 0) > ($1.seeders ?? 0) })
         }
     }
@@ -382,6 +383,7 @@ struct SourcesSheet: View {
 
     private func sourceButton(_ source: StreamSource) -> some View {
         Button {
+            if !source.isCached, let hash = source.infoHash { ChosenReleases.note(hash) }
             playback.play(target, settings: settings, library: library, source: source, fromStart: playback.chooseFromStart)
             dismiss()
         } label: {
@@ -405,7 +407,11 @@ struct SourcesSheet: View {
         }
         #endif
         .contextMenu {
-            Button { playback.play(target, settings: settings, library: library, source: source, fromStart: playback.chooseFromStart); dismiss() } label: {
+            Button {
+                if !source.isCached, let hash = source.infoHash { ChosenReleases.note(hash) }
+                playback.play(target, settings: settings, library: library, source: source, fromStart: playback.chooseFromStart)
+                dismiss()
+            } label: {
                 Label("Play", systemImage: "play.fill")
             }
             if source.isCached {
@@ -421,6 +427,7 @@ struct SourcesSheet: View {
                let service = PlaybackCenter.accounts(for: source, settings: settings).first?.service {
                 Button {
                     debridQueue.resume(accounts: settings.fetchAccounts)
+                    if let hash = source.infoHash { ChosenReleases.note(hash) }
                     debridQueue.add(target, source: source)
                     alerts.post(String(format: "Added to %@".localized, service.name), message: String(format: "You'll be told when %@ is ready.".localized, target.displayTitle))
                 } label: {
@@ -465,7 +472,7 @@ struct SourceRow: View {
             HStack(spacing: 6) {
                 QualityBadge(quality: source.quality)
                 ForEach(shownTags, id: \.self) { tag in
-                    Text(tag).font(.caption2.weight(.bold))
+                    Text(tag.localized).font(.caption2.weight(.bold))
                         .padding(.horizontal, 6).padding(.vertical, 3)
                         .background(.white.opacity(0.1), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
                 }
@@ -484,7 +491,7 @@ struct SourceRow: View {
             verificationLine
             HStack(spacing: 14) {
                 if let size = source.size {
-                    Label(source.sizeIsWholePack ? String(format: "%@ whole pack".localized, size) : size, systemImage: "internaldrive")
+                    Label(sizeText(size), systemImage: "internaldrive")
                 }
                 if let seeders = source.seeders { Label("\(seeders)", systemImage: "person.2.fill") }
                 Label(source.addon, systemImage: "puzzlepiece.extension")
@@ -505,11 +512,20 @@ struct SourceRow: View {
         .opacity((playable ?? source.isPlayable) ? 1 : 0.5)
     }
 
+    /// A single file's size as it is; a pack's with what one episode comes to, when it says how
+    /// many it holds ("40 GB pack · about 1.4 GB each").
+    private func sizeText(_ size: String) -> String {
+        guard source.sizeIsWholePack else { return size }
+        guard let each = source.episodeBytes else { return String(format: "%@ whole pack".localized, size) }
+        return String(format: "%@ pack · about %@ each".localized, size, ByteCountFormatter.string(fromByteCount: Int64(each), countStyle: .file))
+    }
+
     /// Once the file has been checked, its real format replaces the release name's claims.
     private var shownTags: [String] {
         // A pack says so first, whatever its source called it ("Batch" from the extensions).
-        let named = source.tags.filter { $0 != "Batch" }
-        let claimed = Array(((source.isPack ? ["Pack"] : []) + named).prefix(4))
+        // The index's own pick ("best" on SeaDex) leads.
+        let named = source.tags.filter { $0 != "Batch" && $0 != "Best" }
+        let claimed = Array(((source.isIndexBest ? ["Best Release"] : []) + (source.isPack ? ["Pack"] : []) + named).prefix(4))
         guard verification != nil else { return claimed }
         return claimed.filter { !["DV", "HDR", "HDR10", "HDR10+", "HLG", "Atmos"].contains($0) }
     }

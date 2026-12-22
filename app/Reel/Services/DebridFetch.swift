@@ -460,9 +460,10 @@ final class DebridFetch: @unchecked Sendable {
             let progress: Double
             switch try await fetcher.poll(id, source: source, episode: episode) {
             case let .ready(url):
-                if let hash = source.infoHash { DownloadingMemory.clear(hash, service: fetcher.service) }
-                // Ready within moments: the service had it. Remembered for the next search.
-                if clock().timeIntervalSince(started) <= Self.instantWait, let hash = source.infoHash {
+                // Ready now on the account, whether it was there already or has just finished
+                // downloading: remembered for the next search, so it shows as ready there.
+                if let hash = source.infoHash {
+                    DownloadingMemory.clear(hash, service: fetcher.service)
                     ReadyMemory.note(hash, service: fetcher.service)
                 }
                 await onUpdate(.ready(url))
@@ -522,8 +523,26 @@ final class DebridFetch: @unchecked Sendable {
             let season = source.wantedEpisode?.season
             let sameSeason = numbered.filter { season != nil && Self.season(of: $0.path) == season }
             if let match = (sameSeason.isEmpty ? numbered : sameSeason).max(by: { $0.bytes < $1.bytes }) { return match }
+            if let match = byPosition(pool, number: number, season: season) { return match }
         }
         return pool.max { $0.bytes < $1.bytes }
+    }
+
+    /// A pack numbered across the whole show ("29" to "56" for season 2) has no file numbered 1:
+    /// its episodes are taken in order, so episode 1 is the lowest-numbered file. Only when the
+    /// numbering doesn't start at 1, where a missing number would otherwise pick the wrong file.
+    static func byPosition(_ files: [DebridFile], number: Int, season: Int?) -> DebridFile? {
+        var numbered = files.compactMap { file in AnimeRelease.episode(of: file.path).episode.map { (file: file, episode: $0) } }
+        if let season {
+            let sameSeason = numbered.filter { Self.season(of: $0.file.path) == season }
+            if !sameSeason.isEmpty { numbered = sameSeason }
+        }
+        // One file for each number (the largest, where a number repeats), in episode order.
+        let byNumber = Dictionary(grouping: numbered, by: \.episode).compactMapValues { $0.max { $0.file.bytes < $1.file.bytes } }
+        let ordered = byNumber.values.sorted { $0.episode < $1.episode }
+        // Numbering that clearly runs on from earlier seasons: it starts past the pack's own count.
+        guard let first = ordered.first, first.episode > ordered.count, number >= 1, number <= ordered.count else { return nil }
+        return ordered[number - 1].file
     }
 
     /// A file's season: from its name ("S02E05"), else from its folder ("Season 2/05.mkv").

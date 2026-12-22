@@ -377,9 +377,12 @@ class DebridFetch(
         while (true) {
             val progress = when (val step = fetcher.poll(id, source, episode)) {
                 is FetchStep.Ready -> {
-                    source.infoHash?.let { DownloadingMemory.clear(it, fetcher.service) }
-                    // Ready within moments: the service had it. Remembered for the next search.
-                    if (Duration.between(started, clock()) <= INSTANT_WAIT) source.infoHash?.let { ReadyMemory.note(it, fetcher.service) }
+                    // Ready now on the account, whether it was there already or has just finished
+                    // downloading: remembered for the next search, so it shows as ready there.
+                    source.infoHash?.let {
+                        DownloadingMemory.clear(it, fetcher.service)
+                        ReadyMemory.note(it, fetcher.service)
+                    }
                     onUpdate(State.Ready(step.url))
                     return step.url
                 }
@@ -436,8 +439,26 @@ class DebridFetch(
                 val season = source.wantedEpisode?.season
                 val sameSeason = if (season == null) emptyList() else numbered.filter { seasonOf(it.path) == season }
                 sameSeason.ifEmpty { numbered }.maxByOrNull { it.bytes }?.let { return it }
+                byPosition(videos, number, season)?.let { return it }
             }
             return videos.maxByOrNull { it.bytes }
+        }
+
+        /**
+         * A pack numbered across the whole show ("29" to "56" for season 2) has no file numbered 1:
+         * its episodes are taken in order, so episode 1 is the lowest-numbered file. Only when the
+         * numbering doesn't start at 1, where a missing number would otherwise pick the wrong file.
+         */
+        fun byPosition(files: List<DebridFile>, number: Int, season: Int?): DebridFile? {
+            var numbered = files.mapNotNull { file -> AnimeRelease.episodeOf(file.path).second?.let { file to it } }
+            if (season != null) numbered.filter { seasonOf(it.first.path) == season }.takeIf { it.isNotEmpty() }?.let { numbered = it }
+            // One file for each number (the largest, where a number repeats), in episode order.
+            val ordered = numbered.groupBy { it.second }.mapValues { (_, group) -> group.maxBy { it.first.bytes } }
+                .values.sortedBy { it.second }
+            val first = ordered.firstOrNull() ?: return null
+            // Numbering that clearly runs on from earlier seasons: it starts past the pack's own count.
+            if (first.second <= ordered.size || number < 1 || number > ordered.size) return null
+            return ordered[number - 1].first
         }
 
         /** A file's season: from its name ("S02E05"), else from its folder ("Season 2/05.mkv"). */

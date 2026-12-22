@@ -159,6 +159,12 @@ object SourceRanker {
     private data class Key(
         val source: StreamSource, val offset: Int, val failed: Boolean, val cached: Boolean,
         val sameGroup: Boolean, val quality: Int, val preference: Double, val score: Double, val samePack: Boolean,
+        /** One you chose to have downloaded, now ready. */
+        val chosen: Boolean,
+        /** The index's own pick (SeaDex's best). */
+        val best: Boolean,
+        /** The size of one episode, not of a whole pack: what says how good a file is. */
+        val episodeBytes: Double,
     )
 
     fun rank(
@@ -166,6 +172,12 @@ object SourceRanker {
         preferences: SourcePreferences = SourcePreferences.none,
         /** The torrent the last episode came from: a batch has the next one in it, ready at once. */
         preferPack: String? = null,
+        /**
+         * Releases you chose to have downloaded: once ready, ahead of the other ready ones. Then the
+         * index's best (SeaDex's pick, packs included); then what's ready; and so on. Size counts per
+         * episode, so a big pack of small files doesn't pass for a better file.
+         */
+        chosen: Set<String> = ChosenReleases.snapshot(),
     ): List<StreamSource> {
         val keys = sources.mapIndexedNotNull { offset, source ->
             // A bare torrent plays through a debrid account, so it stays; anything else needs a link.
@@ -173,18 +185,26 @@ object SourceRanker {
             Key(source, offset, memory.failedBefore(source), source.isCached,
                 preferGroup != null && source.bingeGroup == preferGroup, source.qualityRank,
                 preferences.score(source), memory.score(source),
-                preferPack != null && source.isCached && source.infoHash.equals(preferPack, ignoreCase = true))
+                preferPack != null && source.isCached && source.infoHash.equals(preferPack, ignoreCase = true),
+                chosen = source.isCached && source.infoHash?.lowercase()?.let { it in chosen } == true,
+                best = source.isIndexBest, episodeBytes = source.episodeBytes ?: 0.0)
         }
         return keys.sortedWith(
             compareBy<Key> { it.failed }
                 .thenByDescending { it.samePack }
+                .thenByDescending { it.chosen }
+                // SeaDex's best goes first among what's ready, and first among what isn't: it never
+                // jumps a ready release, which would make you wait for a download.
+                .thenByDescending { it.cached && it.best }
                 .thenByDescending { it.cached }
+                .thenByDescending { !it.cached && it.best }
                 // A release the debrid service would fetch first finishes sooner with more people sharing it.
                 .thenByDescending { if (it.cached) 0 else (it.source.seeders ?: 0) }
                 .thenByDescending { it.sameGroup }
                 .thenBy { it.quality }
                 .thenByDescending { it.preference }
                 .thenByDescending { it.score }
+                .thenByDescending { it.episodeBytes }
                 .thenBy { it.offset },
         ).map { it.source }
     }

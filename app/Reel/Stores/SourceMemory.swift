@@ -192,30 +192,48 @@ enum SourceRanker {
         let preference: Double
         let score: Double
         let samePack: Bool
+        /// One you chose to have downloaded, now ready.
+        let chosen: Bool
+        /// The index's own pick (SeaDex's best).
+        let best: Bool
+        /// The size of one episode, not of a whole pack: what says how good a file is.
+        let episodeBytes: Double
     }
 
     /// `preferPack`: the torrent the last episode came from. A batch has the next one in it, ready at once.
+    /// After that: a release you chose to have downloaded, once it's ready; then the index's best
+    /// (SeaDex's pick, packs included); then what's ready; and so on. Size counts per episode, so a
+    /// big pack of small files doesn't pass for a better file.
     @MainActor
     static func rank(_ sources: [StreamSource], memory: SourceMemory, preferGroup bingeGroup: String? = nil,
-                     preferences: SourcePreferences = .none, preferPack: String? = nil) -> [StreamSource] {
+                     preferences: SourcePreferences = .none, preferPack: String? = nil,
+                     chosen: Set<String> = ChosenReleases.snapshot()) -> [StreamSource] {
         let keys = sources.enumerated().compactMap { offset, source -> Key? in
             // A bare torrent plays through a debrid account, so it stays; anything else needs a link.
             guard source.isPlayable || source.isBareTorrent else { return nil }
             return Key(source: source, offset: offset, failed: memory.failedBefore(source), cached: source.isCached,
                        sameGroup: bingeGroup != nil && source.bingeGroup == bingeGroup, quality: source.qualityRank,
                        preference: preferences.score(source), score: memory.score(source),
-                       samePack: preferPack != nil && source.isCached && source.infoHash?.lowercased() == preferPack?.lowercased())
+                       samePack: preferPack != nil && source.isCached && source.infoHash?.lowercased() == preferPack?.lowercased(),
+                       chosen: source.isCached && source.infoHash.map { chosen.contains($0.lowercased()) } == true,
+                       best: source.isIndexBest, episodeBytes: source.episodeBytes ?? 0)
         }
         let sorted = keys.sorted { a, b in
             if a.failed != b.failed { return !a.failed }
             if a.samePack != b.samePack { return a.samePack }
+            if a.chosen != b.chosen { return a.chosen }
+            // SeaDex's best goes first among what's ready, and first among what isn't: it never
+            // jumps a ready release, which would make you wait for a download.
+            if a.cached && b.cached, a.best != b.best { return a.best }
             if a.cached != b.cached { return a.cached }
+            if !a.cached, a.best != b.best { return a.best }
             // A release the debrid service would fetch first finishes sooner with more people sharing it.
             if !a.cached, (a.source.seeders ?? 0) != (b.source.seeders ?? 0) { return (a.source.seeders ?? 0) > (b.source.seeders ?? 0) }
             if a.sameGroup != b.sameGroup { return a.sameGroup }
             if a.quality != b.quality { return a.quality < b.quality }
             if a.preference != b.preference { return a.preference > b.preference }
             if a.score != b.score { return a.score > b.score }
+            if a.episodeBytes != b.episodeBytes { return a.episodeBytes > b.episodeBytes }
             return a.offset < b.offset
         }
         return sorted.map(\.source)

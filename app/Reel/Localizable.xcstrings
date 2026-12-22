@@ -204,6 +204,35 @@
         }
       }
     },
+    "%@ pack · about %@ each": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ Paket · je etwa %2$@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paquete de %1$@ · unos %2$@ cada uno"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pack de %1$@ · environ %2$@ chacun"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 合集 · 每集约 %2$@"
+          }
+        }
+      }
+    },
     "%@ whole pack": {
       "extractionState": "manual",
       "localizations": {
@@ -2491,6 +2520,35 @@
           "stringUnit": {
             "state": "translated",
             "value": "备份与恢复"
+          }
+        }
+      }
+    },
+    "Best Release": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beste Version"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mejor versión"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Meilleure version"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最佳版本"
           }
         }
       }

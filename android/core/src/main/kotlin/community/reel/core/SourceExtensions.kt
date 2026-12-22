@@ -520,7 +520,12 @@ object ExtensionResults {
             val release = title.ifEmpty { hash }
             val bytes = result["size"].double() ?: 0.0
             val tags = StremioStreams.tags(release).toMutableList()
-            if (result["type"].string()?.lowercase() == "batch") tags += "Batch"
+            // "best": the index's own pick (SeaDex's best release); "batch", or more than one
+            // episode counted, a pack.
+            val type = result["type"].string()?.lowercase()
+            val episodes = result["episodes"].int()
+            if (type == "best") tags += "Best"
+            if (type == "batch" || (episodes ?: 0) > 1) tags += "Batch"
             StreamSource(
                 id = "ext:${item.id}:$hash",
                 addon = item.name,
@@ -534,6 +539,7 @@ object ExtensionResults {
                 cached = false,
                 url = null,
                 infoHash = hash,
+                episodeCount = episodes?.takeIf { it > 1 },
             )
         }
     }

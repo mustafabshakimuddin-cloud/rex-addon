@@ -121,9 +121,11 @@ class DownloadStore(private val folder: File = File(Platform.folder, "Downloads"
 
     /** Refuses a release that wouldn't fit, leaving a little room for the system. */
     fun checkSpace(source: StreamSource?) {
-        if (source == null || source.sizeBytes <= 0) return
+        // One file is saved, never a whole pack: its own size, or what one episode comes to.
+        val bytes = source?.episodeBytes ?: return
+        if (bytes <= 0) return
         val free = freeBytes ?: return
-        val needed = source.sizeBytes.toLong()
+        val needed = bytes.toLong()
         if (needed + (1L shl 30) > free) throw NoSpaceException(needed, free)
     }
 
@@ -321,7 +323,7 @@ class DownloadStore(private val folder: File = File(Platform.folder, "Downloads"
         if (languages.isEmpty()) return
         Platform.scope.launch {
             val results = runCatching {
-                OnlineSubtitles.search(item.target.item.kind, item.target.videoID, item.source.file ?: item.source.release, item.source.sizeBytes)
+                OnlineSubtitles.search(item.target.item.kind, item.target.videoID, item.source.file ?: item.source.release, item.source.fileBytes)
             }.getOrNull() ?: return@launch
             val pick = results.firstOrNull { it.language in languages } ?: return@launch
             val text = runCatching { HTTP.getText(pick.url) }.getOrNull()?.takeIf { it.isNotEmpty() } ?: return@launch

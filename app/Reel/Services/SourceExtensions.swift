@@ -484,7 +484,12 @@ enum ExtensionResults {
             let release = title.isEmpty ? hash : title
             let bytes = (result["size"] as? NSNumber)?.doubleValue ?? Double(JSONValue.string(result["size"]) ?? "") ?? 0
             var tags = StremioStreams.RawStream.tags(nameLines: [], haystack: release)
-            if (result["type"] as? String)?.lowercased() == "batch" { tags.append("Batch") }
+            // "best": the index's own pick (SeaDex's best release); "batch", or more than one
+            // episode counted, a pack.
+            let type = (result["type"] as? String)?.lowercased()
+            let episodes = JSONValue.int(result["episodes"])
+            if type == "best" { tags.append("Best") }
+            if type == "batch" || (episodes ?? 0) > 1 { tags.append("Batch") }
             return StreamSource(
                 id: "ext:\(item.id):\(hash)",
                 addon: item.name,
@@ -503,7 +508,8 @@ enum ExtensionResults {
                 url: nil,
                 infoHash: hash,
                 fileIndex: nil,
-                bingeGroup: nil
+                bingeGroup: nil,
+                episodeCount: (episodes ?? 0) > 1 ? episodes : nil
             )
         }
     }

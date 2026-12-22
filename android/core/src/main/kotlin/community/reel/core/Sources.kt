@@ -215,6 +215,34 @@ object ReadyMemory {
  * until it's finished; while it downloads it shows as downloading, and playing it watches that
  * download. Kept a day at most, and cleared once it's ready, fails or is removed.
  */
+/**
+ * Releases you chose to have downloaded, as seen on this device: one you sent to a debrid service
+ * with its button, or picked from the list when it wasn't ready yet. Once one is ready, it goes
+ * ahead of the other ready releases. Kept two months.
+ */
+object ChosenReleases {
+    private const val KEY = "debrid.chosen"
+    private const val LIMIT = 500
+    private val lifetime: java.time.Duration = java.time.Duration.ofDays(60)
+
+    @Synchronized private fun load(): MutableMap<String, Long> = Platform.defaults.string(KEY)?.let { text ->
+        runCatching { ReelJson.decodeFromString<Map<String, Long>>(text).toMutableMap() }.getOrNull()
+    } ?: mutableMapOf()
+
+    @Synchronized fun note(hash: String, at: java.time.Instant = now()) {
+        val map = load()
+        map[hash.lowercase()] = at.epochSecond
+        val kept = map.entries.sortedByDescending { it.value }.take(LIMIT).associate { it.key to it.value }
+        Platform.defaults.putString(KEY, ReelJson.encodeToString(kept))
+    }
+
+    /** Every chosen torrent still remembered, read once for a whole ranking. */
+    @Synchronized fun snapshot(at: java.time.Instant = now()): Set<String> {
+        val oldest = at.minus(lifetime).epochSecond
+        return load().filterValues { it >= oldest }.keys
+    }
+}
+
 object DownloadingMemory {
     private const val KEY = "debrid.downloading"
     private const val LIMIT = 200

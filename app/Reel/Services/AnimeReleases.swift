@@ -75,6 +75,16 @@ struct AnimeRelease: Hashable, Sendable {
         return P.seasonOnly.matches(release)
     }
 
+    /// How many episodes a batch's name says it holds: 28 for "(01-28)". Nil when it gives no range.
+    static func episodeSpan(_ release: String) -> Int? {
+        let withoutYears = P.yearRange.replacing(in: release, with: " ")
+        let spans = P.episodeRange.allGroups(in: withoutYears).compactMap { groups -> Int? in
+            guard groups.count > 1, let first = Int(groups[0]), let last = Int(groups[1]), last > first else { return nil }
+            return last - first + 1
+        }
+        return spans.max()
+    }
+
     /// Season, episode and version from a file name; nils where it doesn't say.
     static func episode(of name: String) -> (season: Int?, episode: Int?, version: Int?) {
         let clean = name.components(separatedBy: "/").last ?? name

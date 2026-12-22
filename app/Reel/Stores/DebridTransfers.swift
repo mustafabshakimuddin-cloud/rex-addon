@@ -86,6 +86,8 @@ final class DebridTransfers {
         // What the services say is done or failed is no longer downloading, whoever was watching it.
         for transfer in found where !transfer.isActive && !transfer.hash.isEmpty {
             DownloadingMemory.clear(transfer.hash, service: transfer.service)
+            // Finished on the account, whoever was watching: it shows as ready from now on.
+            if transfer.isReady { ReadyMemory.note(transfer.hash, service: transfer.service) }
         }
         transfers = found
         self.problems = problems

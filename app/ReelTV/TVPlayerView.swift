@@ -503,7 +503,7 @@ struct PlayerView: View {
                 try? await Task.sleep(nanoseconds: 1_500_000_000)
                 model.searchOnlineSubtitles(kind: session.target.item.kind, videoID: session.target.videoID,
                                             filename: session.source.file ?? session.source.release,
-                                            size: session.source.sizeBytes,
+                                            size: session.source.fileBytes,
                                             autoAdd: Languages.codes(for: settings.preferredSubtitleLanguage))
             }
         }
@@ -595,7 +595,7 @@ struct PlayerView: View {
 
     private func searchSubtitles() {
         model.searchOnlineSubtitles(kind: session.target.item.kind, videoID: session.target.videoID,
-                                    filename: session.source.file ?? session.source.release, size: session.source.sizeBytes)
+                                    filename: session.source.file ?? session.source.release, size: session.source.fileBytes)
     }
 
     private func loadNextEpisode() async {

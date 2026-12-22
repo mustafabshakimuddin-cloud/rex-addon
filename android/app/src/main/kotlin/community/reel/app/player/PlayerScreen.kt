@@ -306,7 +306,7 @@ fun PlayerScreen(session: PlayerSession) {
         if (settings.autoplaySubtitles && settings.searchOnlineSubtitles && settings.preferredSubtitleLanguage.isNotEmpty()) {
             delay(1500)
             model.searchOnlineSubtitles(session.target.item.kind, session.target.videoID, session.source.file ?: session.source.release,
-                session.source.sizeBytes, Languages.codes(settings.preferredSubtitleLanguage))
+                session.source.fileBytes, Languages.codes(settings.preferredSubtitleLanguage))
         }
     }
     LaunchedEffect(model.errorMessage) {
@@ -507,7 +507,7 @@ fun PlayerScreen(session: PlayerSession) {
             }
 
             panel?.let { tab -> OptionsPanel(model, tab, wide = width >= 640.dp, searchOnline = {
-                model.searchOnlineSubtitles(session.target.item.kind, session.target.videoID, session.source.file ?: session.source.release, session.source.sizeBytes)
+                model.searchOnlineSubtitles(session.target.item.kind, session.target.videoID, session.source.file ?: session.source.release, session.source.fileBytes)
             }) { panel = null; scheduleHide() } }
 
             playback.fallbackNotice?.let { notice ->

@@ -32,6 +32,8 @@ struct StreamSource: Identifiable, Hashable, Codable {
     var wantedEpisode: WantedEpisode? = nil
     /// Services still downloading this torrent for Reel (see `DownloadingMemory`).
     var downloadingOn: [DebridService]? = nil
+    /// How many episodes a pack holds, when its source says (an extension that counts its files).
+    var episodeCount: Int? = nil
 
     var isCached: Bool { cached }
     var isPlayable: Bool { url != nil }
@@ -56,6 +58,26 @@ struct StreamSource: Identifiable, Hashable, Codable {
     var isPack: Bool { tags.contains("Batch") || AnimeRelease.isBatch(release) }
     /// The size given is the whole pack's: nothing names the episode's file.
     var sizeIsWholePack: Bool { isPack && file == nil && fileIndex == nil }
+    /// SeaDex's (or another index's) pick for the best release of a show.
+    var isIndexBest: Bool { tags.contains("Best") }
+
+    /// How many episodes a pack holds: as its source counted them, or the range its name gives ("(01-28)").
+    var packEpisodes: Int? {
+        if let episodeCount, episodeCount > 0 { return episodeCount }
+        return isPack ? AnimeRelease.episodeSpan(release) : nil
+    }
+
+    /// The size of one episode, which is what says how good a file is: the file's own size, or a
+    /// pack's size shared out over its episodes. Nil when a pack doesn't say how many it holds.
+    var episodeBytes: Double? {
+        guard sizeBytes > 0 else { return nil }
+        guard sizeIsWholePack else { return sizeBytes }
+        guard let count = packEpisodes, count > 0 else { return nil }
+        return sizeBytes / Double(count)
+    }
+
+    /// The exact size of the file that plays, when known: never a whole pack's.
+    var fileBytes: Double { sizeIsWholePack ? 0 : sizeBytes }
 
     /// This release, as found for an episode (nothing changes for a film).
     func forEpisode(_ episode: Episode?) -> StreamSource {
@@ -687,7 +709,9 @@ enum SourceFinder {
         if excluded.contains("dolbyvision") && source.hasDolbyVision { return false }
         if excluded.contains("hdrall") && source.hasHDR { return false }
         if excluded.contains("threed") && source.tags.contains("3D") { return false }
-        if rules.maxSizeGB > 0, source.sizeBytes > Double(rules.maxSizeGB) * 1_073_741_824 { return false }
+        // Per episode: a season pack isn't too big because its episodes add up. A pack that doesn't
+        // say how many it holds can't be judged, so it stays.
+        if rules.maxSizeGB > 0, let bytes = source.episodeBytes, bytes > Double(rules.maxSizeGB) * 1_073_741_824 { return false }
         // Unchecked torrents stay: whether they're ready is found out when one is played.
         if rules.cachedOnly && hasDebrid && !source.isCached && !source.unchecked { return false }
         if rules.minSeeders > 0, !source.isCached, let seeders = source.seeders, seeders < rules.minSeeders { return false }

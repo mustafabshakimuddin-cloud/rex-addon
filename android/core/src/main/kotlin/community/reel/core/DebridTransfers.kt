@@ -88,7 +88,11 @@ class DebridTransfers(
                 }
             }
             // What the services say is done or failed is no longer downloading, whoever was watching it.
-            found.filter { !it.isActive && it.hash.isNotEmpty() }.forEach { DownloadingMemory.clear(it.hash, it.service) }
+            found.filter { !it.isActive && it.hash.isNotEmpty() }.forEach {
+                DownloadingMemory.clear(it.hash, it.service)
+                // Finished on the account: it shows as ready from now on.
+                if (it.isReady) ReadyMemory.note(it.hash, it.service)
+            }
             transfers = found
             problems = failed
             loaded = true

@@ -152,8 +152,9 @@ final class DownloadStore {
 
     /// Refuses a release that wouldn't fit, leaving a little room for the system.
     func checkSpace(for source: StreamSource?) throws {
-        guard let source, source.sizeBytes > 0, let free = freeBytes else { return }
-        let needed = Int64(source.sizeBytes)
+        // One file is saved, never a whole pack: its own size, or what one episode comes to.
+        guard let source, let bytes = source.episodeBytes, bytes > 0, let free = freeBytes else { return }
+        let needed = Int64(bytes)
         if needed + (1 << 30) > free { throw DownloadError.noSpace(needed: needed, free: free) }
     }
 
@@ -328,7 +329,7 @@ final class DownloadStore {
         Task { [weak self] in
             let results = (try? await OnlineSubtitles.search(kind: item.target.item.kind, videoID: item.target.videoID,
                                                              filename: item.source.file ?? item.source.release,
-                                                             size: item.source.sizeBytes)) ?? []
+                                                             size: item.source.fileBytes)) ?? []
             guard let pick = results.first(where: { languages.contains($0.language) }),
                   let response = try? await HTTP.session.data(from: pick.url), !response.0.isEmpty else { return }
             let data = response.0
@@ -351,7 +352,7 @@ final class DownloadStore {
     private func begin(_ task: URLSessionDownloadTask, id: String) {
         epochs.began(task.taskIdentifier, for: id)
         task.taskDescription = id
-        if let item = items[id], item.source.sizeBytes > 0 { task.countOfBytesClientExpectsToReceive = Int64(item.source.sizeBytes) }
+        if let item = items[id], item.source.fileBytes > 0 { task.countOfBytesClientExpectsToReceive = Int64(item.source.fileBytes) }
         task.resume()
     }
 

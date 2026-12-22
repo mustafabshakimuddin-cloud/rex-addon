@@ -79,6 +79,16 @@ data class AnimeRelease(
             return seasonOnly.containsMatchIn(release)
         }
 
+        /** How many episodes a batch's name says it holds: 28 for "(01-28)". Null when it gives no range. */
+        fun episodeSpan(release: String): Int? {
+            val withoutYears = release.replace(Regex("""\b(19|20)\d{2}\s*-\s*(19|20)\d{2}\b"""), " ")
+            return episodeRange.findAll(withoutYears).mapNotNull { match ->
+                val first = match.groupValues[1].toIntOrNull() ?: return@mapNotNull null
+                val last = match.groupValues[2].toIntOrNull() ?: return@mapNotNull null
+                if (last > first) last - first + 1 else null
+            }.maxOrNull()
+        }
+
         /** Season, episode and version from a file name; nulls where it doesn't say. */
         fun episodeOf(name: String): Triple<Int?, Int?, Int?> {
             val clean = name.substringAfterLast('/')

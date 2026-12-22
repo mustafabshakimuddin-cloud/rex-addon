@@ -195,8 +195,9 @@ fun SourcesSheet(target: PlaybackTarget) {
     fun cachedFirst(list: List<StreamSource>) = list.filter { it.isCached } + list.filter { !it.isCached }
     fun sorted(list: List<StreamSource>) = when (order) {
         SourceOrder.BEST -> list.filter { playable(it) }.sortedBy { rankIndex[it.id] ?: Int.MAX_VALUE } + list.filter { !playable(it) }
-        SourceOrder.LARGEST -> cachedFirst(list.sortedByDescending { it.sizeBytes })
-        SourceOrder.SMALLEST -> cachedFirst(list.sortedBy { if (it.sizeBytes == 0.0) Double.MAX_VALUE else it.sizeBytes })
+        // By the size of one episode: a pack doesn't count as large for its total.
+        SourceOrder.LARGEST -> cachedFirst(list.sortedByDescending { it.episodeBytes ?: 0.0 })
+        SourceOrder.SMALLEST -> cachedFirst(list.sortedBy { it.episodeBytes ?: Double.MAX_VALUE })
         SourceOrder.SEEDERS -> cachedFirst(list.sortedByDescending { it.seeders ?: 0 })
     }
     val groups = filtered.groupBy { it.quality }.toList().sortedWith(compareBy({ StreamSource.QUALITY_ORDER.indexOf(it.first).let { i -> if (i < 0) 99 else i } }, { it.first }))
@@ -204,6 +205,7 @@ fun SourcesSheet(target: PlaybackTarget) {
 
     fun pick(source: StreamSource) {
         playback.choosingSource = null
+        if (!source.isCached) source.infoHash?.let { community.reel.core.ChosenReleases.note(it) }
         playback.play(target, settings, stores.library, source = source, fromStart = playback.chooseFromStart)
     }
 
@@ -369,6 +371,7 @@ private fun SourceButton(source: StreamSource, target: PlaybackTarget, model: So
             if (fetcher != null && community.reel.core.PlaybackCenter.canFetch(source, settings)) MenuItem("Add to %s".tr(fetcher.service.title), Icons.Rounded.Download) {
                 menu = false
                 stores.resumeDebridQueue()
+                source.infoHash?.let { community.reel.core.ChosenReleases.note(it) }
                 stores.debridQueue.add(target, source)
                 stores.alerts.post("Added to %s".tr(fetcher.service.title), "You'll be told when %s is ready.".tr(target.displayTitle))
             }
@@ -391,9 +394,11 @@ fun SourceRow(source: StreamSource, playedWell: Boolean?, verification: SourceVe
             QualityBadge(source.quality)
             // Once the file has been checked, its real format replaces the release name's claims.
             // A pack says so first, whatever its source called it ("Batch" from the extensions).
-            val claimed = ((if (source.isPack) listOf("Pack") else emptyList()) + source.tags.filter { it != "Batch" }).take(4)
+            // The index's own pick ("best" on SeaDex) leads.
+            val claimed = ((if (source.isIndexBest) listOf("Best Release") else emptyList()) +
+                (if (source.isPack) listOf("Pack") else emptyList()) + source.tags.filter { it != "Batch" && it != "Best" }).take(4)
             val shownTags = if (verification == null) claimed else claimed.filter { it !in listOf("DV", "HDR", "HDR10", "HDR10+", "HLG", "Atmos") }
-            for (tag in shownTags) SmallTag(tag)
+            for (tag in shownTags) SmallTag(tag.tr())
             Spacer(Modifier.weight(1f))
             if (source.debridTag != null || source.isCached || source.isBareTorrent) {
                 // Where it's ready, when Reel asked the service itself; "Unknown" when no service can be asked.
@@ -432,7 +437,17 @@ fun SourceRow(source: StreamSource, playedWell: Boolean?, verification: SourceVe
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-            source.size?.let { Fact(Icons.Rounded.SdStorage, if (source.sizeIsWholePack) "%s whole pack".tr(it) else it) }
+            source.size?.let { size ->
+                // A single file's size as it is; a pack's with what one episode comes to, when it says
+                // how many it holds ("40 GB pack · about 1.4 GB each").
+                val each = source.episodeBytes
+                val text = when {
+                    !source.sizeIsWholePack -> size
+                    each == null -> "%s whole pack".tr(size)
+                    else -> "%s pack · about %s each".tr(size, community.reel.core.formatBytes(each.toLong()))
+                }
+                Fact(Icons.Rounded.SdStorage, text)
+            }
             source.seeders?.let { Fact(Icons.Rounded.Groups, "$it") }
             Fact(Icons.Rounded.Extension, source.addon)
             source.provider?.let { Fact(Icons.Rounded.Language, it) }

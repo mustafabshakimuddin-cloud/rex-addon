@@ -55,6 +55,8 @@ data class StreamSource(
     val wantedEpisode: WantedEpisode? = null,
     /** Services still downloading this torrent for Reel (see [DownloadingMemory]). */
     val downloadingOn: List<DebridService> = emptyList(),
+    /** How many episodes a pack holds, when its source says (an extension that counts its files). */
+    val episodeCount: Int? = null,
 ) {
     val isCached: Boolean get() = cached
     val isPlayable: Boolean get() = url != null
@@ -73,6 +75,27 @@ data class StreamSource(
     val isPack: Boolean get() = "Batch" in tags || AnimeRelease.isBatch(release)
     /** The size given is the whole pack's: nothing names the episode's file. */
     val sizeIsWholePack: Boolean get() = isPack && file == null && fileIndex == null
+    /** SeaDex's (or another index's) pick for the best release of a show. */
+    val isIndexBest: Boolean get() = "Best" in tags
+
+    /** How many episodes a pack holds: as its source counted them, or the range its name gives ("(01-28)"). */
+    val packEpisodes: Int?
+        get() = episodeCount?.takeIf { it > 0 } ?: if (isPack) AnimeRelease.episodeSpan(release) else null
+
+    /**
+     * The size of one episode, which is what says how good a file is: the file's own size, or a
+     * pack's size shared out over its episodes. Null when a pack doesn't say how many it holds.
+     */
+    val episodeBytes: Double?
+        get() {
+            if (sizeBytes <= 0) return null
+            if (!sizeIsWholePack) return sizeBytes
+            val count = packEpisodes?.takeIf { it > 0 } ?: return null
+            return sizeBytes / count
+        }
+
+    /** The exact size of the file that plays, when known: never a whole pack's. */
+    val fileBytes: Double get() = if (sizeIsWholePack) 0.0 else sizeBytes
 
     /** This release, as found for an episode (nothing changes for a film). */
     fun forEpisode(episode: Episode?): StreamSource =
@@ -649,7 +672,10 @@ object SourceFinder {
         if ("dolbyvision" in excluded && source.hasDolbyVision) return false
         if ("hdrall" in excluded && source.hasHDR) return false
         if ("threed" in excluded && "3D" in source.tags) return false
-        if (rules.maxSizeGB > 0 && source.sizeBytes > rules.maxSizeGB * 1_073_741_824.0) return false
+        // Per episode: a season pack isn't too big because its episodes add up. A pack that doesn't
+        // say how many it holds can't be judged, so it stays.
+        val episodeBytes = source.episodeBytes
+        if (rules.maxSizeGB > 0 && episodeBytes != null && episodeBytes > rules.maxSizeGB * 1_073_741_824.0) return false
         // Unchecked torrents stay: whether they're ready is found out when one is played.
         if (rules.cachedOnly && hasDebrid && !source.isCached && !source.unchecked) return false
         val seeders = source.seeders
