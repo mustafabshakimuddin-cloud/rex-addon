@@ -290,6 +290,12 @@ fun DebridCloudScreen() {
             .onFailure { if (it !is kotlinx.coroutines.CancellationException) error = PlaybackErrors.describe(it) }
         loading = false
     }
+    // A release still on its way shows the service's own progress, refreshed live.
+    val transfers = stores.debridTransfers.observe()
+    DisposableEffect(Unit) {
+        transfers.watch()
+        onDispose { transfers.unwatch() }
+    }
     val words = query.lowercase().split(" ").filter { it.isNotEmpty() }
     val shown = entries.filter { entry -> words.all { entry.name.lowercase().contains(it) } }.sortedByDescending { it.added ?: Instant.MIN }
     PushedPage("%s Files".tr(settings.debridService.title)) {
@@ -304,14 +310,23 @@ fun DebridCloudScreen() {
                 entries.isEmpty() -> item { StateMessage("Nothing here yet", "Releases you play or download through %s appear here.".tr(settings.debridService.title), icon = Icons.Rounded.Inbox) }
             }
             items(shown, key = { it.id }) { entry ->
+                val live = transfers.transfers.firstOrNull { it.service == settings.debridService && it.torrentID == entry.id }
+                val ready = entry.ready || live?.isReady == true
                 Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Theme.surface)
-                    .let { if (entry.ready) it.focusCard(RoundedCornerShape(14.dp), { router.push(Route.CloudFiles(entry)) }) else it }.padding(12.dp),
+                    .let { if (ready) it.focusCard(RoundedCornerShape(14.dp), { router.push(Route.CloudFiles(entry)) }) else it }.padding(12.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(entry.name, fontWeight = FontWeight.SemiBold, maxLines = 2)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         if (entry.bytes > 0) Text(formatBytes(entry.bytes), fontSize = 12.sp, color = Theme.secondaryText)
                         entry.added?.let { Text(mediumDate(it), fontSize = 12.sp, color = Theme.secondaryText) }
-                        if (!entry.ready) { Icon(Icons.Rounded.HourglassTop, null, Modifier.size(13.dp), tint = Theme.warning); Text("Not ready".tr(), fontSize = 12.sp, color = Theme.warning) }
+                        if (!ready && live == null) { Icon(Icons.Rounded.HourglassTop, null, Modifier.size(13.dp), tint = Theme.warning); Text("Not ready".tr(), fontSize = 12.sp, color = Theme.warning) }
+                    }
+                    if (live != null && !ready) {
+                        if (live.state == DebridTransfer.State.Downloading) ProgressBar(minOf(live.percent, 100.0) / 100, Modifier.fillMaxWidth())
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Rounded.HourglassTop, null, Modifier.size(13.dp), tint = Theme.secondaryText)
+                            Text(transferProgress(live), fontSize = 12.sp, color = if (live.state is DebridTransfer.State.Failed) Theme.warning else Theme.secondaryText)
+                        }
                     }
                 }
             }
@@ -497,4 +512,12 @@ private fun transferWaiting(step: String, percent: Double): String {
         else -> "Getting ready"
     }.tr()
     return if (percent > 0 && percent < 100) "$text · ${percent.toInt()}%" else text
+}
+
+/** How far along a transfer is, in one line: "42% · 3.1 MB/s · 12 sharing", or the step it's at. */
+internal fun transferProgress(transfer: DebridTransfer): String = when (val state = transfer.state) {
+    DebridTransfer.State.Downloading -> transferDetail(transfer)
+    is DebridTransfer.State.Queued -> transferWaiting(state.step, transfer.percent)
+    DebridTransfer.State.Ready -> "Ready to play".tr()
+    is DebridTransfer.State.Failed -> state.message
 }

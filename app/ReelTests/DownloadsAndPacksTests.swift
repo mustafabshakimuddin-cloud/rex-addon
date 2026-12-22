@@ -111,6 +111,20 @@ struct DownloadsAndPacksTests {
         #expect(PremiumizeFetcher.hash(in: "magnet:?xt=urn:btih:ABCDEF0123456789ABCDEF0123456789ABCDEF01&dn=x") == "abcdef0123456789abcdef0123456789abcdef01")
     }
 
+    @Test func aRealDebridListingReadsAsLiveProgress() throws {
+        // As Real-Debrid's /torrents lists a torrent mid-download.
+        let json = try #require(try JSONSerialization.jsonObject(with: Data("""
+            {"id":"ABC123","filename":"Show.S01.1080p","hash":"DEF","bytes":4096,"progress":42.5,"status":"downloading",
+             "speed":3100000,"seeders":12,"added":"2026-12-22T08:00:00.000Z","links":[]}
+            """.utf8)) as? [String: Any])
+        let torrent = try #require(RealDebridTorrents.torrent(json))
+        let transfer = DebridTransfer(service: .realdebrid, torrentID: torrent.id, hash: torrent.hash, name: torrent.name,
+                                      bytes: torrent.bytes, added: torrent.added, step: RealDebridFetcher.step(torrent))
+        #expect(transfer.torrentID == "ABC123" && transfer.name == "Show.S01.1080p" && transfer.bytes == 4096)
+        #expect(transfer.state == .downloading && transfer.percent == 42.5 && transfer.speed == 3_100_000 && transfer.seeders == 12)
+        #expect(transfer.added != nil)
+    }
+
     @Test func downloadsListsWhatsMovingThenWhatFinishedToday() {
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         func transfer(_ id: String, _ step: FetchStep, hoursAgo: Double?) -> DebridTransfer {

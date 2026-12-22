@@ -4,6 +4,7 @@ import SwiftUI
 /// file to play it. Nothing here adds to the account.
 struct DebridCloudView: View {
     @Environment(AppSettings.self) private var settings
+    @Environment(DebridTransfers.self) private var transfers
     @State private var entries: [DebridCloud.Entry] = []
     @State private var loading = true
     @State private var error: String?
@@ -36,6 +37,9 @@ struct DebridCloudView: View {
                     .listRowBackground(Color.clear)
             }
             ForEach(shown) { entry in
+                // A release still on its way shows the service's own progress, refreshed live.
+                let live = liveTransfer(for: entry)
+                let ready = entry.ready || live?.isReady == true
                 NavigationLink {
                     if let account { DebridCloudFilesView(entry: entry, account: account) }
                 } label: {
@@ -44,12 +48,20 @@ struct DebridCloudView: View {
                         HStack(spacing: 8) {
                             if entry.bytes > 0 { Text(ByteCountFormatter.string(fromByteCount: entry.bytes, countStyle: .file)) }
                             if let added = entry.added { Text(added.formatted(date: .abbreviated, time: .omitted)) }
-                            if !entry.ready { Label("Not ready", systemImage: "hourglass").foregroundStyle(Theme.warning) }
+                            if !ready && live == nil { Label("Not ready", systemImage: "hourglass").foregroundStyle(Theme.warning) }
                         }
                         .font(.caption).foregroundStyle(Theme.secondaryText)
+                        if let live, !ready {
+                            if live.state == .downloading {
+                                ProgressView(value: min(live.percent, 100), total: 100).tint(Theme.accent)
+                            }
+                            Label(live.progressText, systemImage: "hourglass")
+                                .font(.caption).monospacedDigit()
+                                .foregroundStyle(Self.isFailed(live) ? Theme.warning : Theme.secondaryText)
+                        }
                     }
                 }
-                .disabled(!entry.ready)
+                .disabled(!ready)
             }
         }
         .groupedList()
@@ -65,12 +77,25 @@ struct DebridCloudView: View {
                 .pickerStyle(.menu)
             }
         }
+        .onAppear { transfers.watch() }
+        .onDisappear { transfers.unwatch() }
         .refreshable { await load() }
         .task(id: account?.service) {
             entries = []
             error = nil
             await load()
         }
+    }
+
+    /// The service's live entry for a release in this account, while Downloads' refreshes run.
+    private func liveTransfer(for entry: DebridCloud.Entry) -> DebridTransfer? {
+        guard let service = account?.service else { return nil }
+        return transfers.transfers.first { $0.service == service && $0.torrentID == entry.id }
+    }
+
+    private static func isFailed(_ transfer: DebridTransfer) -> Bool {
+        if case .failed = transfer.state { return true }
+        return false
     }
 
     private func load() async {

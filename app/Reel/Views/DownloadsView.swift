@@ -473,3 +473,15 @@ private struct DebridTransferRow: View {
         }
     }
 }
+
+extension DebridTransfer {
+    /// How far along it is, in one line: "42% · 3.1 MB/s · 12 sharing", or the step it's at.
+    var progressText: String {
+        switch state {
+        case .downloading: return DebridTransferRow.detail(self)
+        case let .queued(step): return DebridTransferRow.waiting(step, percent: percent)
+        case .ready: return "Ready to play".localized
+        case let .failed(message): return message
+        }
+    }
+}
