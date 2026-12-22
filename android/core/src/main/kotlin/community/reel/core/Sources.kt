@@ -375,3 +375,22 @@ object HDRTest {
     const val URL = "https://devstreaming-cdn.apple.com/videos/streaming/examples/adv_dv_atmos/main.m3u8"
     const val TITLE = "HDR test video"
 }
+
+/**
+ * How far ahead the player loads. The player's own default is about 50 seconds, which a large,
+ * high-bitrate file drains in a brief slowdown of the debrid service or the network, so playback
+ * paused to refill in short, frequent bursts. Up to 10 minutes now, held in memory, so the size is
+ * capped too: a third of what the app may use, and never more than 400 MB.
+ */
+object BufferPlan {
+    const val MAX_AHEAD_MS = 10 * 60 * 1000
+    const val MIN_AHEAD_MS = 30_000
+    const val START_MS = 2_500
+    const val RESTART_MS = 5_000
+    private const val CAP_BYTES = 400L shl 20
+    private const val FLOOR_BYTES = 32L shl 20
+
+    /** The most it holds in memory, from the most memory the app may use. */
+    fun bytes(maxMemory: Long = Runtime.getRuntime().maxMemory()): Int =
+        (maxMemory / 3).coerceIn(FLOOR_BYTES, CAP_BYTES).toInt()
+}

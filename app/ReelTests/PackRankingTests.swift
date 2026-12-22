@@ -125,4 +125,9 @@ struct PackRankingTests {
         let missingFirst = (2...12).map { DebridFile(id: $0, path: "/Show - \($0).mkv", bytes: 500, selected: false) }
         #expect(DebridFetch.byPosition(missingFirst, number: 1, season: nil) == nil)
     }
+
+    /// The player loads about 10 minutes ahead: the engine's own default (~40 s) ran dry on large files.
+    @Test func thePlayerLoadsAboutTenMinutesAhead() {
+        #expect(PlayerModel.forwardBufferSegments * 4 >= 600)
+    }
 }

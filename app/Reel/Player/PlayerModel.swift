@@ -182,6 +182,12 @@ final class PlayerModel {
     private var lastSaved: Double = -100
     private var onProgress: ((Double, Double) -> Void)?
     private var loadOptions = LoadOptions()
+
+    /// How far ahead the engine loads, in its ~4 s segments: about 10 minutes, kept on the device's
+    /// storage. The engine's own default is 10 (~40 s), which a large, high-bitrate file drains in
+    /// a brief slowdown of the debrid service or the network, so playback paused to refill in short,
+    /// frequent bursts. The engine stops at its safe share of free storage whatever this asks.
+    nonisolated static let forwardBufferSegments = 150
     private var rateBeforeBoost: Float = 1
 
     init() {
@@ -250,6 +256,7 @@ final class PlayerModel {
         engine.videoGravity = fillsScreen ? .resizeAspectFill : .resizeAspect
 
         var options = LoadOptions()
+        options.forwardBufferSegments = Self.forwardBufferSegments
         options.preferredAudioLanguages = audioLanguages
         options.preferredSubtitleLanguages = subtitleLanguages
         options.audioShaping = audioShaping

@@ -31,6 +31,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DecoderReuseEvaluation
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.ForwardingRenderer
@@ -42,6 +43,7 @@ import io.github.peerless2012.ass.media.kt.withAssSupport
 import androidx.media3.exoplayer.text.TextOutput
 import androidx.media3.session.MediaSession
 import community.reel.app.ui.tr
+import community.reel.core.BufferPlan
 import community.reel.core.HTTP
 import community.reel.core.Languages
 import community.reel.core.OnlineSubtitles
@@ -180,6 +182,14 @@ class PlayerController(private val context: Context, styledSubtitles: Boolean = 
         }
         ExoPlayer.Builder(context, renderersFactory)
             .setMediaSourceFactory(sources)
+            // Up to 10 minutes ahead, within a memory cap, so a brief slowdown doesn't pause playback.
+            .setLoadControl(
+                DefaultLoadControl.Builder()
+                    .setBufferDurationsMs(BufferPlan.MIN_AHEAD_MS, BufferPlan.MAX_AHEAD_MS, BufferPlan.START_MS, BufferPlan.RESTART_MS)
+                    .setTargetBufferBytes(BufferPlan.bytes())
+                    .setPrioritizeTimeOverSizeThresholds(false)
+                    .build(),
+            )
             .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
             .setHandleAudioBecomingNoisy(true)
             .setSeekBackIncrementMs(10_000).setSeekForwardIncrementMs(10_000)
