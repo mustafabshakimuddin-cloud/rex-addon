@@ -12,11 +12,11 @@ packages:
   # Playback engine: FFmpeg demux, VideoToolbox decode, Apple's own renderers (Atmos and other
   # multichannel audio reach iOS's spatial renderer; HDR10 / Dolby Vision; PiP). LGPL-3 with an
   # App Store exception. Pinned to the minor, as its author advises: it ships a prebuilt decode stack.
-  # Reel's own copy (fork) of AetherEngine, kept as a separate repo: 7.85.0 plus the SDR to HDR stage
+  # Reel's own copy (fork) of AetherEngine, kept as a separate repo: 7.86.0 plus the SDR to HDR stage
   # behind Fake HDR. Pinned to a commit so every build gets the same engine.
   AetherEngine:
     url: https://github.com/mustafabshakimuddin-cloud/AetherEngine
-    revision: 3e0507b1e37c89f6f1fd17e74dea7ed1e9c8876b
+    revision: c7af2f51bbf1bcce77fd41de69fea29d78c195eb
   # Styled ASS/SSA subtitles (anime typesetting) through libass. MIT. Pinned to the 1.3.3 commit:
   # its test target follows a branch, which SwiftPM only allows under a revision requirement.
   SwiftAssRenderer:
