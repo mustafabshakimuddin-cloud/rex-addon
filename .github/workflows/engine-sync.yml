@@ -26,6 +26,10 @@ on:
         description: "Only run the engine's tests on this ref (upstream tag, fork branch or commit); nothing lands, releases or alerts"
         required: false
         default: ""
+      test_filter:
+        description: "With engine_ref: only the tests matching this filter (swift test --filter)"
+        required: false
+        default: ""
 
 permissions:
   contents: write
@@ -42,6 +46,7 @@ env:
   UPSTREAM: superuser404notfound/AetherEngine
   ALERT_LABEL: engine-sync-alert
   ENGINE_REF: ${{ inputs.engine_ref }}
+  TEST_FILTER: ${{ inputs.engine_ref != '' && inputs.test_filter || '' }}
 
 jobs:
   plan:
@@ -85,10 +90,12 @@ jobs:
         working-directory: engine
         run: |
           set -o pipefail
+          FILTER=()
+          if [ -n "$TEST_FILTER" ]; then FILTER=(--filter "$TEST_FILTER"); fi
           if [ -x Scripts/ci-hang-watchdog.sh ]; then
-            Scripts/ci-hang-watchdog.sh 15 swift test --skip-build 2>&1 | tee test.log
+            Scripts/ci-hang-watchdog.sh 15 swift test --skip-build "${FILTER[@]}" 2>&1 | tee test.log
           else
-            swift test --skip-build 2>&1 | tee test.log
+            swift test --skip-build "${FILTER[@]}" 2>&1 | tee test.log
           fi
       - name: Failed tests
         if: failure()
