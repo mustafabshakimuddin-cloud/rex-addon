@@ -22,6 +22,10 @@ on:
         description: "Fork branch to sync from (a branch holding a hand-made merge, for example)"
         required: false
         default: "reel/sdr-to-hdr"
+      engine_ref:
+        description: "Only run the engine's tests on this ref (upstream tag, fork branch or commit); nothing lands, releases or alerts"
+        required: false
+        default: ""
 
 permissions:
   contents: write
@@ -37,6 +41,7 @@ env:
   FORK_BRANCH: ${{ inputs.fork_branch || 'reel/sdr-to-hdr' }}
   UPSTREAM: superuser404notfound/AetherEngine
   ALERT_LABEL: engine-sync-alert
+  ENGINE_REF: ${{ inputs.engine_ref }}
 
 jobs:
   plan:
@@ -57,7 +62,7 @@ jobs:
   engine-tests:
     name: Engine tests on the synced engine
     needs: plan
-    if: needs.plan.outputs.action == 'adopt' || needs.plan.outputs.action == 'merge'
+    if: needs.plan.outputs.action == 'adopt' || needs.plan.outputs.action == 'merge' || needs.plan.outputs.action == 'test-only'
     # The image the engine's own CI tests on.
     runs-on: xcode-27
     timeout-minutes: 60
@@ -219,6 +224,11 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -euo pipefail
+          if [ "$ACTION" = test-only ]; then
+            echo "Engine tests on $TAG: $TESTS" | tee -a "$GITHUB_STEP_SUMMARY"
+            [ "$TESTS" = success ]
+            exit
+          fi
           PROBLEM=""
           if [ "$PLAN_RESULT" != success ]; then
             PROBLEM="The sync could not compare the fork with upstream."

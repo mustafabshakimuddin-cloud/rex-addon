@@ -41,8 +41,22 @@ fetch_all() {
 
 has() { git merge-base --is-ancestor "$1" "$2"; }
 
+# ENGINE_REF (a fork branch, an upstream tag or a commit) runs only the engine's tests on it: nothing is
+# merged, landed, released or alerted. Used to tell a flaky or upstream test from a break in the fork.
+test_only() {
+  rm -rf "$ROOT/engine"; git init -q "$ROOT/engine"; cd "$ROOT/engine"
+  git remote add fork "https://github.com/$FORK"
+  git remote add upstream "https://github.com/$UPSTREAM"
+  git fetch -q upstream "+refs/tags/$ENGINE_REF:refs/tags/$ENGINE_REF" 2>/dev/null \
+    || git fetch -q fork "+refs/heads/$ENGINE_REF:refs/remotes/fork/ref" 2>/dev/null \
+    || git fetch -q fork "$ENGINE_REF" || git fetch -q upstream "$ENGINE_REF"
+  git checkout -q --detach FETCH_HEAD
+  git log --oneline -1
+}
+
 case "${1:-}" in
   plan)
+    if [ -n "${ENGINE_REF:-}" ]; then out action test-only; out tag "$ENGINE_REF"; exit 0; fi
     fetch_all
     out tag "$TAG"; out pinned "$PINNED"; out tip "$TIP"
     if has "$TAG" "$PINNED"; then
@@ -66,6 +80,7 @@ case "${1:-}" in
     fi
     ;;
   prepare)
+    if [ -n "${ENGINE_REF:-}" ]; then test_only; exit 0; fi
     fetch_all
     git checkout -q --detach "$TIP"
     if ! has "$TAG" "$TIP"; then
