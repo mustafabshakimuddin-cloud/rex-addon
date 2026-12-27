@@ -106,9 +106,9 @@ jobs:
           # the step passes only if they all pass there. A real break fails alone too. More than 12
           # failing suites, or a failure the log does not tie to a suite, counts as a real failure.
           SUITES=$( { perl -pe 's/\e\[[0-9;]*m//g' test.log | grep -E '✘ Test .* recorded an issue' \
-                        | grep -oE 'at [A-Za-z0-9_]+\.swift:' | sed -E 's/^at //; s/\.swift:$//'
+                        | grep -oE 'at [A-Za-z0-9_]+\.swift:' | sed -E 's/^at //; s/\.swift:$//' || true
                       perl -pe 's/\e\[[0-9;]*m//g' test.log | grep -oE 'error: -\[[A-Za-z0-9_]+\.[A-Za-z0-9_]+ ' \
-                        | sed -E 's/^error: -\[[A-Za-z0-9_]+\.//; s/ $//'; } | sort -u)
+                        | sed -E 's/^error: -\[[A-Za-z0-9_]+\.//; s/ $//' || true; } | sort -u) || true
           COUNT=$(printf '%s\n' "$SUITES" | grep -c . || true)
           echo "Failing suites ($COUNT): $(echo $SUITES)"
           if [ "$COUNT" -eq 0 ] || [ "$COUNT" -gt 12 ]; then echo "::error::engine tests failed"; exit 1; fi
