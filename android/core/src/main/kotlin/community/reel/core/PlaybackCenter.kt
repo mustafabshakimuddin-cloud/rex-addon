@@ -24,6 +24,8 @@ data class PlayerSession(
     val localSubtitles: List<String> = emptyList(),
     /** A file from the debrid account's own list: no history, resume point or scrobble. */
     val isCloud: Boolean = false,
+    /** Sent to this TV by a phone, which keeps the history and everything it takes to get a link. */
+    val cast: community.reel.core.cast.CastPlay? = null,
     val id: String = UUID.randomUUID().toString(),
 )
 
@@ -46,12 +48,16 @@ object PlaybackErrors {
 class PlaybackCenter(val memory: SourceMemory, val downloads: DownloadStore) : Observed() {
     var session: PlayerSession? = null
         set(value) {
-            field = value
             // An episode playing from a pack: the next one comes from the same pack first.
             val source = value?.source
             if (source != null && source.isPack && value.target.episode != null) source.infoHash?.let { PlayedPacks.note(it) }
+            // Connected to a TV: it plays there instead of here.
+            if (value != null && playElsewhere?.invoke(value) == true) return
+            field = value
             changed()
         }
+    /** Takes a video that is ready to play and plays it on a TV. False when none is connected. */
+    var playElsewhere: ((PlayerSession) -> Boolean)? = null
     var preparing: PlaybackTarget? = null; private set
     var errorMessage: String? = null
         set(value) { field = value; changed() }
@@ -789,6 +795,53 @@ class PlaybackCenter(val memory: SourceMemory, val downloads: DownloadStore) : O
             }
         }
         return true
+    }
+
+    /**
+     * The next episode ready to play without opening it: the release [playNext] would pick, from
+     * those that are ready at once. [check] turns its address into the one to use, or throws to
+     * pass over the release.
+     */
+    suspend fun readyNext(target: PlaybackTarget, current: PlayerSession, settings: AppSettings, library: Library,
+                          check: suspend (String, StreamSource) -> String): PlayerSession? {
+        if (!settings.canFindSources) return null
+        val all = sources(target, sourceQuery(target, settings, library))
+        val ranked = SourceRanker.rank(all, memory, current.source.bingeGroup, settings.sourcePreferences(library.isAnimeTitle(target.item)), current.source.infoHash)
+        for (candidate in ranked.filter { it.isCached }.take(MAX_ATTEMPTS)) {
+            try {
+                return PlayerSession(target, check(resolve(candidate, settings.accountFingerprint), candidate), candidate, null)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (HTTP.isOffline(e)) throw e
+                AppLog.record("Next ${candidate.releaseGroup ?: candidate.addon}", e)
+            }
+        }
+        return null
+    }
+
+    /** A release that can't be sent to the TV: the next one Play would try, or the list with why. */
+    fun passOver(session: PlayerSession, reason: String, settings: AppSettings) {
+        if (session.alternates.isEmpty()) {
+            listNotice = reason
+            chooseSource(session.target)
+            return
+        }
+        releaseFetch()
+        work?.cancel()
+        setPreparing(session.target)
+        work = scope.launch {
+            try {
+                open(session.target, session.alternates, session.startAt, settings.accountFingerprint, MAX_ATTEMPTS, keepAlternates = true)
+            } catch (e: CancellationException) {
+                setPreparing(null)
+                throw e
+            } catch (e: Exception) {
+                setPreparing(null)
+                listNotice = reason
+                chooseSource(session.target)
+            }
+        }
     }
 
     /** The link of a source that was playing stopped working: resolve the same release again. */
