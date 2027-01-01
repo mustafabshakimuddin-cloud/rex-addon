@@ -361,7 +361,7 @@ enum SelfSigned {
         let validity = DER.sequence(time(from.addingTimeInterval(-86_400)), time(from.addingTimeInterval(20 * 365 * 86_400)))
         let serial = DER.tagged(0x02, Data([1]) + CastCrypto.random(8))
         let version = DER.tagged(0xa0, DER.tagged(0x02, Data([2])))
-        // The TV keeps it as an authority of its own, so it says it is one.
+        // Marked as its own authority and named, as the remotes TVs are known to work with do.
         let authority = DER.sequence(DER.tagged(0x06, Data([0x55, 0x1d, 0x13])), DER.tagged(0x04, DER.sequence(Data([1, 1, 0xff]), DER.tagged(0x02, Data([0])))))
         let names = DER.sequence(DER.tagged(0x06, Data([0x55, 0x1d, 0x11])), DER.tagged(0x04, DER.sequence(DER.tagged(0x82, Data(name.utf8)))))
         let extensions = DER.tagged(0xa3, DER.sequence(authority, names))

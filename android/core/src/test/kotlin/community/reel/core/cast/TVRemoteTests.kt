@@ -131,7 +131,7 @@ class TVRemoteTests {
         first.certificate.verify(first.certificate.publicKey)
         first.certificate.checkValidity()
         assertEquals(3, first.certificate.version)
-        // What TVs expect of an authority they keep.
+        // As the remotes TVs are known to work with.
         assertEquals(0, first.certificate.basicConstraints)
         assertEquals("CN=" + first.certificate.subjectAlternativeNames.single()[1], first.certificate.subjectX500Principal.name)
         assertNull(TVRemote.secret(first.certificate, tv.certificate, "12345"))

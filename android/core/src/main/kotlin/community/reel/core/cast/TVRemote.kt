@@ -202,8 +202,7 @@ class TVRemote(private val pairingPort: Int = 6467, private val remotePort: Int 
     }
 
     /**
-     * Shows this phone's certificate whatever the TV asks for. Java would hold it back when the TV
-     * names authorities it isn't signed by, and the TV then hangs up.
+     * Shows this phone's certificate whatever the TV asks for: it's all the TV knows this phone by.
      */
     private class Always(private val identity: Identity) : X509ExtendedKeyManager() {
         override fun chooseClientAlias(types: Array<out String>?, issuers: Array<out Principal>?, socket: Socket?) = ALIAS
@@ -342,7 +341,7 @@ object SelfSigned {
         // A day early, for a TV whose clock is behind.
         val validity = sequence(time(from.minusSeconds(86_400)) + time(from.plusSeconds(20L * 365 * 86_400)))
         val serial = tagged(0x02, byteArrayOf(1) + CastCrypto.random(8))
-        // The TV keeps it as an authority of its own, so it says it is one.
+        // Marked as its own authority and named, as the remotes TVs are known to work with do.
         val authority = sequence(oid(0x55, 0x1d, 0x13) + tagged(0x04, sequence(byteArrayOf(1, 1, -1) + tagged(0x02, byteArrayOf(0)))))
         val names = sequence(oid(0x55, 0x1d, 0x11) + tagged(0x04, sequence(tagged(0x82, name.toByteArray(Charsets.US_ASCII)))))
         val body = sequence(tagged(0xa0, tagged(0x02, byteArrayOf(2))) + serial + algorithm + subject + validity + subject + publicKey +
