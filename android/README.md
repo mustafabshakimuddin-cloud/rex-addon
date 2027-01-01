@@ -44,7 +44,7 @@ Where a platform can't do the same thing, Reel does the nearest one:
 | Keychain | Credentials encrypted with a key held in the Android Keystore. |
 | WidgetKit widgets | Glance home-screen widgets: Continue Watching and Next Episodes. |
 | Shortcuts, Spotlight, Handoff | App shortcuts on the icon (Continue Watching, Search, Downloads), `reel://` and IMDb links, and IMDb links shared from other apps. |
-| AirPlay | Not on Android (Google Cast needs a receiver app); picture-in-picture and the media notification are there. |
+| AirPlay | Playing on an Android TV from the phone (below); picture-in-picture and the media notification are there too. |
 | Night mode, dialogue lift | The platform's DynamicsProcessing and LoudnessEnhancer effects. |
 | Subtitle timing | A shifted clock on Media3's text renderer: earlier or later, in quarter seconds. |
 | Adding an online subtitle | Media3 reads side-loaded files when a stream opens, so the stream reopens at the same place for a moment. |
@@ -55,6 +55,30 @@ Where a platform can't do the same thing, Reel does the nearest one:
 reaches it, margins clear of the screen's overscan edge, a focus ring on every card and button,
 and a player that answers the remote's centre, arrows and media keys (left and right skip 10 s
 with the controls hidden; Back hides the controls, then closes).
+
+## Playing on a TV from a phone
+
+With Reel on an Android TV or Google TV, Reel on an iPhone, iPad or Android phone on the same Wi-Fi
+can play there: the TV button on Home, a title or the player lists the TVs, and the phone becomes the
+remote. The TV's own player plays the file, so nothing is converted and the phone can be put away.
+
+- **Pairing:** the TV shows a six-digit code once for each new phone. The two prove to each other that
+  both know it, one digit at a time, so someone listening or in between learns nothing and gets one
+  guess. After that only paired phones are answered, and everything is encrypted (P-256, HKDF,
+  AES-256-GCM) with fresh keys for each connection.
+- **Keys stay on the phone:** the phone follows every redirect itself and sends the TV one video's final
+  address at a time. An address that still has a debrid key or an addon's settings in it, for any
+  service or addon, is refused and the next release is tried. The TV keeps the address in memory only.
+- **The phone away:** the next episode's address is sent ahead, and the TV asks the phone for a new one
+  when an address expires. An Android phone stays connected with a notification; iOS pauses apps in the
+  background, so there Reel may have to be opened again. The TV keeps your place until the phone collects it.
+- **Turning the TV on:** optional, through the remote service Android TVs have built in, with a second
+  code. It isn't documented for other apps, and some TVs refuse it.
+
+The protocol is described and written in [`core/…/cast`](core/src/main/kotlin/community/reel/core/cast);
+`CastVectorTests` records one conversation that the iPhone app's tests replay byte for byte, and
+`tools/cast-check.sh` plays on a TV emulator from a phone's side. How a TV is turned on was learned from
+[androidtvremote2](https://github.com/tronikos/androidtvremote2) (Apache 2.0); the code here is Reel's.
 
 ## Building
 

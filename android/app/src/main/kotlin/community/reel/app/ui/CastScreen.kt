@@ -252,7 +252,7 @@ fun CastBar(modifier: Modifier = Modifier) {
                 Text(castStatus(cast), style = MaterialTheme.typography.bodySmall, color = Theme.secondaryText, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             if (cast.isPlaying && cast.state.status != "loading") RoundIconButton(if (cast.state.status == "paused") Icons.Rounded.PlayArrow else Icons.Rounded.Pause, "Play or Pause") { cast.togglePlay() }
-            else CircularProgressIndicator(Modifier.padding(10.dp).size(22.dp), strokeWidth = 2.dp, color = Color.White)
+            else if (cast.phase != CastCenter.Phase.LOST || cast.problem == null) CircularProgressIndicator(Modifier.padding(10.dp).size(22.dp), strokeWidth = 2.dp, color = Color.White)
         }
     }
 }
@@ -262,6 +262,8 @@ private fun castStatus(cast: CastCenter): String {
     return when {
         cast.isWaking -> "Turning on %s…".tr(name)
         cast.sending != null -> "Sending to %s…".tr(name)
+        // Given up for now: why, and what to do.
+        cast.phase == CastCenter.Phase.LOST && cast.problem != null -> cast.problem!!.tr()
         cast.phase == CastCenter.Phase.LOST || cast.phase == CastCenter.Phase.CONNECTING -> "Reconnecting to %s…".tr(name)
         cast.state.status == "failed" -> cast.state.error ?: "Couldn't play".tr()
         cast.state.status == "loading" -> "Opening on %s…".tr(name)
