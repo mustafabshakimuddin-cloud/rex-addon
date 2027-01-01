@@ -626,6 +626,8 @@ jobs:
                 if [ "$D" = "default" ]; then limit 30 xcrun simctl io "$UDID" screenshot "shots/$SHOT.png" || continue
                 else limit 30 xcrun simctl io "$UDID" screenshot "$D" "shots/$SHOT.png" || continue; fi
                 sips -Z 640 -s format jpeg -s formatOptions 55 "shots/$SHOT.png" --out "shots/$SHOT-small.jpg" >/dev/null
+                # Also in the log, as the Apple TV and Mac shots are, for where artifacts can't be fetched.
+                echo "=== SHOT $SHOT ==="; base64 -i "shots/$SHOT-small.jpg" | tr -d '\n'; echo; echo "=== END SHOT ==="
               done
             done
             limit 60 xcrun simctl shutdown "$UDID" || true
