@@ -160,9 +160,10 @@ extension PlaybackTarget {
         item.logo = picture(item.logo)
         item.overview = nil
         item.anime = item.anime.map { AnimeInfo(anilistID: $0.anilistID, malID: $0.malID, kitsuID: $0.kitsuID, imdbID: $0.imdbID, format: $0.format) }
+        let thumbnail = picture(episode?.thumbnail)
         var episode = episode
         episode?.overview = nil
-        episode?.thumbnail = picture(episode?.thumbnail)
+        episode?.thumbnail = thumbnail
         episode?.released = nil
         return PlaybackTarget(item: item, episode: episode)
     }
