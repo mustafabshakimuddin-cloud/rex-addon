@@ -1,6 +1,7 @@
 #if os(iOS)
 import CryptoKit
 import Foundation
+import Network
 import Security
 import Testing
 @testable import Reel
@@ -264,6 +265,173 @@ struct TVRemoteTests {
         #expect(fields.message(40)?.number(2) == .max)
         #expect(throws: CastError.self) { try Proto.Fields(Data([0x0a, 0x7f, 1])) }
         #expect(throws: CastError.self) { try Proto.Fields(Data(repeating: 0xff, count: 12)) }
+    }
+}
+
+/// Takes connections on this device, as a TV would.
+private final class StandIn: @unchecked Sendable {
+    private let listener: NWListener
+    init(_ parameters: NWParameters = .tcp, _ talk: @escaping @Sendable (CastSocket) async throws -> Void) throws {
+        listener = try NWListener(using: parameters)
+        listener.newConnectionHandler = { connection in
+            Task {
+                let socket = CastSocket(connection)
+                try? await socket.open(within: 5)
+                try? await talk(socket)
+                socket.close()
+            }
+        }
+    }
+    func start() async throws -> UInt16 {
+        listener.start(queue: .global())
+        for _ in 0..<100 {
+            if let port = listener.port?.rawValue, port != 0, listener.state == .ready { return port }
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        throw CastError.closed
+    }
+    func stop() { listener.cancel() }
+}
+
+private func here(_ port: UInt16) throws -> NWEndpoint {
+    .hostPort(host: "127.0.0.1", port: try #require(NWEndpoint.Port(rawValue: port)))
+}
+
+/// The connection itself, over the network stack.
+struct CastSocketTests {
+    @Test func bytesArriveInOrderAndAnEndIsNoticed() async throws {
+        let tv = try StandIn { socket in
+            let asked = try await socket.read(6, within: 5)
+            socket.write(Data(asked.reversed()))
+            socket.write(Data(repeating: 7, count: 100_000))
+            try await Task.sleep(nanoseconds: 500_000_000)
+        }
+        defer { tv.stop() }
+        let socket = CastSocket(to: try here(await tv.start()))
+        try await socket.open(within: 5)
+        #expect(socket.place?.host == "127.0.0.1")
+        socket.write(Data([1, 2, 3]))
+        socket.write(Data([4, 5, 6]))
+        #expect(try await socket.read(6, within: 5) == Data([6, 5, 4, 3, 2, 1]))
+        #expect(try await socket.read(100_000, within: 5).count == 100_000)
+        await #expect(throws: (any Error).self) { try await socket.read(1, within: 5) }
+    }
+
+    @Test func nobodyThereAndNoAnswerBothEnd() async throws {
+        let silent = try StandIn { _ in try await Task.sleep(nanoseconds: 5_000_000_000) }
+        let port = try await silent.start()
+        let waiting = CastSocket(to: try here(port))
+        try await waiting.open(within: 5)
+        let started = ContinuousClock.now
+        await #expect(throws: (any Error).self) { try await waiting.read(1, within: 0.5) }
+        #expect(ContinuousClock.now - started < .seconds(3))
+        silent.stop()
+        // Port 1 is never listened on.
+        await #expect(throws: (any Error).self) { try await CastSocket(to: here(1)).open(within: 3) }
+    }
+}
+
+/// Setting up and turning on, against a stand-in for the service an Android TV has built in.
+@Suite(.serialized)
+struct TVRemoteConversationTests {
+    private actor Heard {
+        var lines: [String] = []
+        var code: String?
+        var isOn = false
+        func add(_ line: String) { lines.append(line) }
+        func show(_ code: String) { self.code = code }
+        func turnOn() { isOn = true }
+        func clear() { lines = [] }
+    }
+    private final class Client: @unchecked Sendable {
+        private let lock = NSLock()
+        private var kept = Data()
+        var certificate: Data { get { lock.withLock { kept } } set { lock.withLock { kept = newValue } } }
+    }
+
+    private static func say(_ socket: CastSocket, _ build: (inout Proto) -> Void) {
+        let message = Proto.make(build)
+        var size = Proto()
+        size.varint(UInt64(message.count))
+        socket.write(size.data + message)
+    }
+    private static func step(_ socket: CastSocket, _ field: Int) { say(socket) { $0.number(1, 2); $0.number(2, 200); $0.message(field) { _ in } } }
+    private static func hear(_ socket: CastSocket) async throws -> Proto.Fields {
+        // Every message here is shorter than 128 bytes but the proof's and the hello's, which fit too.
+        let size = Int(try await socket.read(1, within: 5)[0])
+        return try await Proto.Fields(socket.read(size, within: 5))
+    }
+
+    private func secure(_ identity: TVRemote.Identity, _ client: Client) throws -> NWParameters {
+        let tls = NWProtocolTLS.Options()
+        sec_protocol_options_set_local_identity(tls.securityProtocolOptions, try #require(sec_identity_create(identity.reference)))
+        sec_protocol_options_set_peer_authentication_required(tls.securityProtocolOptions, true)
+        sec_protocol_options_set_verify_block(tls.securityProtocolOptions, { _, trust, complete in
+            let chain = SecTrustCopyCertificateChain(sec_trust_copy_ref(trust).takeRetainedValue()) as? [SecCertificate]
+            if let first = chain?.first { client.certificate = SecCertificateCopyData(first) as Data }
+            complete(chain?.first != nil)
+        }, .global())
+        return NWParameters(tls: tls)
+    }
+
+    @Test func itPairsThenTurnsTheTVOnAndOpensReel() async throws {
+        // A test run that isn't signed has no Keychain to keep the certificate in.
+        guard let identity = try? TVRemote.Identity.load() else { print("No Keychain in this run: turning a TV on wasn't tried"); return }
+        #expect(try TVRemote.Identity.load().certificate == identity.certificate)
+        let heard = Heard(), client = Client()
+        // The stand-in signs with the same certificate: both sides are only ever told apart by order.
+        let pairing = try StandIn(secure(identity, client)) { socket in
+            let hello = try await Self.hear(socket)
+            await heard.add("pair " + String(decoding: hello.message(10)?.bytes(2) ?? Data(), as: UTF8.self))
+            Self.step(socket, 11)
+            _ = try await Self.hear(socket)
+            Self.step(socket, 20)
+            _ = try await Self.hear(socket)
+            guard let phone = TVRemote.rsaNumbers(ofCertificate: client.certificate), let tv = TVRemote.rsaNumbers(ofCertificate: identity.certificate) else { return }
+            let code = (0...255).map { String(format: "%02XA7F0", $0) }.first { TVRemote.secret(client: phone, server: tv, code: $0) != nil } ?? ""
+            await heard.show(code)
+            Self.step(socket, 31)
+            let proof = try await Self.hear(socket).message(40)?.bytes(1)
+            if proof == TVRemote.secret(client: phone, server: tv, code: code) { Self.step(socket, 41) }
+            try await Task.sleep(nanoseconds: 300_000_000)
+        }
+        let service = try StandIn(secure(identity, client)) { socket in
+            Self.say(socket) { $0.message(1) { $0.number(1, 639) } }
+            let features = try await Self.hear(socket).message(1)?.number(1) ?? 0
+            await heard.add("features \(features)")
+            Self.say(socket) { $0.message(2) { _ in } }
+            _ = try await Self.hear(socket)
+            Self.say(socket) { $0.message(8) { $0.number(1, 7) } }
+            let pong = try await Self.hear(socket).message(9)?.number(1) ?? 0
+            await heard.add("pong \(pong)")
+            let on = await heard.isOn
+            Self.say(socket) { $0.message(40) { if on { $0.number(1, 1) } } }
+            while true {
+                let message = try await Self.hear(socket)
+                if let key = message.message(10)?.number(1) {
+                    await heard.add("key \(key)")
+                    await heard.turnOn()
+                    Self.say(socket) { $0.message(40) { $0.number(1, 1) } }
+                }
+                if let link = message.message(90)?.bytes(1) { await heard.add("open " + String(decoding: link, as: UTF8.self)) }
+            }
+        }
+        defer { pairing.stop(); service.stop() }
+        let remote = TVRemote(pairingPort: try await pairing.start(), remotePort: try await service.start())
+        let begun = try await remote.begin(host: "127.0.0.1", phoneName: "Test iPhone")
+        let code = try #require(await heard.code)
+        let pinned = try await remote.finish(begun, code: code.lowercased())
+        #expect(pinned == TVRemote.fingerprint(identity.certificate))
+        try await remote.open(host: "127.0.0.1", pinned: pinned)
+        #expect(await heard.lines == ["pair Test iPhone", "features 611", "pong 7", "key 26", "open reel://cast"])
+        // Already on: the power key would turn it off.
+        await heard.clear()
+        try await remote.open(host: "127.0.0.1", pinned: pinned)
+        #expect(await heard.lines == ["features 611", "pong 7", "open reel://cast"])
+        // Another device at the same address isn't told anything.
+        await heard.clear()
+        await #expect(throws: (any Error).self) { try await remote.open(host: "127.0.0.1", pinned: "someone else") }
+        #expect(await heard.lines.isEmpty)
     }
 }
 

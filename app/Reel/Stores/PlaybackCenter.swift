@@ -821,11 +821,14 @@ final class PlaybackCenter {
         let all = try await sources(for: target, query: Self.sourceQuery(for: target, settings: settings, library: library))
         let ranked = SourceRanker.rank(all, memory: memory, preferGroup: current.source.bingeGroup,
                                        preferences: settings.sourcePreferences(anime: library.isAnimeTitle(target.item)), preferPack: current.source.infoHash)
-        for candidate in ranked.filter(\.isCached).prefix(Self.maxAttempts) {
+        let cached = ranked.filter(\.isCached)
+        for (index, candidate) in cached.prefix(Self.maxAttempts).enumerated() {
             try Task.checkCancellation()
             do {
                 let url = try await check(resolve(candidate, account: settings.accountFingerprint), candidate)
-                return PlayerSession(target: target, url: url, source: candidate, startAt: nil)
+                // What comes after it, should the player not open it.
+                return PlayerSession(target: target, url: url, source: candidate, startAt: nil,
+                                     alternates: Array(cached.dropFirst(index + 1).prefix(Self.maxAttempts)))
             } catch is CancellationError {
                 throw CancellationError()
             } catch {

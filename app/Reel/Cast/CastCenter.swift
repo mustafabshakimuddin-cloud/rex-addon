@@ -575,7 +575,7 @@ final class CastCenter {
                     }
                     guard !Task.isCancelled, self.current?.id == casting.id else { return }
                     if let ready {
-                        let next = Casting(id: UUID().uuidString, target: target, source: ready.source, url: ready.url)
+                        let next = Casting(id: UUID().uuidString, target: target, source: ready.source, url: ready.url, alternates: ready.alternates)
                         self.saved.next = next
                         self.saved.owners[target.videoID] = ProfileStore.currentKeySuffix
                         self.channel?.send(CastMessage(t: "next", id: casting.id, play: self.play(next, at: 0)))

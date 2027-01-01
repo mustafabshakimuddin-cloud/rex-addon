@@ -12,8 +12,9 @@ import Security
 /// github.com/tronikos/androidtvremote2) and its sources worked out; the code here is Reel's.
 struct TVRemote: Sendable {
     static let link = "reel://cast"
-    private static let pairingPort: UInt16 = 6467
-    private static let remotePort: UInt16 = 6466
+    /// Where every Android TV has it; the tests put a stand-in elsewhere.
+    var pairingPort: UInt16 = 6467
+    var remotePort: UInt16 = 6466
 
     private enum Feature {
         static let ping: UInt64 = 1, key: UInt64 = 2, power: UInt64 = 32, volume: UInt64 = 64, appLink: UInt64 = 512
@@ -30,7 +31,7 @@ struct TVRemote: Sendable {
     /// Asks the TV to show its code: six characters, 0 to 9 and A to F.
     func begin(host: String, phoneName: String) async throws -> Pairing {
         let identity = try Identity.load()
-        let (line, server) = try await connect(host, Self.pairingPort, identity, pinned: nil)
+        let (line, server) = try await connect(host, pairingPort, identity, pinned: nil)
         do {
             line.write(Self.outer { $0.message(10) { $0.text(1, "atvremote"); $0.text(2, phoneName) } })
             try await line.expect(11)
@@ -58,7 +59,7 @@ struct TVRemote: Sendable {
 
     /// Turns the TV on if it's off, then opens Reel. Throws when the TV can't be reached or refuses.
     func open(host: String, pinned: String) async throws {
-        let (line, _) = try await connect(host, Self.remotePort, Identity.load(), pinned: pinned)
+        let (line, _) = try await connect(host, remotePort, Identity.load(), pinned: pinned)
         defer { line.socket.close() }
         var features = Feature.ping | Feature.key | Feature.power | Feature.volume | Feature.appLink
         var isOn: Bool?

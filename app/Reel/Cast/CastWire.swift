@@ -21,6 +21,9 @@ final class CastSocket: CastWire, @unchecked Sendable {
         connection = NWConnection(to: endpoint, using: parameters ?? Self.plain)
     }
 
+    /// The other end of one, for the tests' stand-in TV.
+    init(_ connection: NWConnection) { self.connection = connection }
+
     private static var plain: NWParameters {
         let tcp = NWProtocolTCP.Options()
         tcp.noDelay = true
