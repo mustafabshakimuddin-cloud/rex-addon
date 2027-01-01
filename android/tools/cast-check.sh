@@ -16,7 +16,9 @@ ls -lh "$WORK/video.mkv"
 for PORT in 47815 6466 6467; do adb forward tcp:$PORT tcp:$PORT; done
 adb shell am force-stop community.reel.app
 adb logcat -c
-adb shell am start -n community.reel.app/.MainActivity --ez ReelMock true --es ReelShot home >/dev/null
+# Not in mock mode, which would answer for the video's server too; ReelShot keeps first-run setup away.
+adb shell am start -n community.reel.app/.MainActivity --es ReelShot home >/dev/null
+echo "TV check: remote service on this image: $(adb shell pm list packages | grep -iE 'tv.remote|remote.service' | tr -d '\r' | tr '\n' ' ')"
 sleep 12
 REEL_TV_VIDEO="$WORK/video.mkv" REEL_TV_SHOTS="$OUT" timeout 900 ./gradlew :core:test --tests '*TVEndToEndTests*' -i 2>&1 | tee "$WORK/check.log" | grep -E "TV check|TVEndToEndTests|AssertionError|BUILD|^\s+at community"
 STATUS=${PIPESTATUS[0]}
