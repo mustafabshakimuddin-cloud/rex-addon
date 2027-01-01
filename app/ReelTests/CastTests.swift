@@ -224,7 +224,7 @@ struct TVRemoteTests {
         var error: Unmanaged<CFError>?
         let key = try #require(SecKeyCreateRandomKey([kSecAttrKeyType: kSecAttrKeyTypeRSA, kSecAttrKeySizeInBits: 2048] as CFDictionary, &error))
         let raw = try #require(SecKeyCopyPublicKey(key).flatMap { SecKeyCopyExternalRepresentation($0, nil) as Data? })
-        let der = try SelfSigned.certificate(name: "Reel test", rsaKey: raw, from: Date()) { body in
+        let der = try SelfSigned.certificate(name: "reel-test", rsaKey: raw, from: Date()) { body in
             try #require(SecKeyCreateSignature(key, .rsaSignatureMessagePKCS1v15SHA256, body as CFData, nil) as Data?)
         }
         // The key inside is the one that signed it.
@@ -237,7 +237,7 @@ struct TVRemoteTests {
     @Test func itsOwnCertificateIsOneIOSAccepts() throws {
         let der = try certificate()
         let made = try #require(SecCertificateCreateWithData(nil, der as CFData))
-        #expect(SecCertificateCopySubjectSummary(made) as String? == "Reel test")
+        #expect(SecCertificateCopySubjectSummary(made) as String? == "reel-test")
         // Trusted when it's its own authority: the signature and the dates are right.
         var trust: SecTrust?
         #expect(SecTrustCreateWithCertificates(made, SecPolicyCreateBasicX509(), &trust) == errSecSuccess)
@@ -374,7 +374,7 @@ struct TVRemoteConversationTests {
         return NWParameters(tls: tls)
     }
 
-    @Test func itPairsThenTurnsTheTVOnAndOpensReel() async throws {
+    @Test func runsTheWholeWayFromPairingToOpeningReel() async throws {
         // A test run that isn't signed has no Keychain to keep the certificate in.
         guard let identity = try? TVRemote.Identity.load() else { print("No Keychain in this run: turning a TV on wasn't tried"); return }
         #expect(try TVRemote.Identity.load().certificate == identity.certificate)

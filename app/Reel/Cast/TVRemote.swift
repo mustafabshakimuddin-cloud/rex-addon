@@ -233,7 +233,7 @@ struct TVRemote: Sendable {
             ]
             guard let key = SecKeyCreateRandomKey(attributes as CFDictionary, nil), let publicKey = SecKeyCopyPublicKey(key),
                   let raw = SecKeyCopyExternalRepresentation(publicKey, nil) as Data? else { throw failed(errSecParam) }
-            let name = "Reel " + CastCrypto.random(6).map { String(format: "%02x", $0) }.joined()
+            let name = "reel-" + CastCrypto.random(6).map { String(format: "%02x", $0) }.joined()
             let der = try SelfSigned.certificate(name: name, rsaKey: raw, from: Date()) { body in
                 guard let signature = SecKeyCreateSignature(key, .rsaSignatureMessagePKCS1v15SHA256, body as CFData, nil) as Data? else { throw failed(errSecParam) }
                 return signature
@@ -361,16 +361,21 @@ enum SelfSigned {
         let validity = DER.sequence(time(from.addingTimeInterval(-86_400)), time(from.addingTimeInterval(20 * 365 * 86_400)))
         let serial = DER.tagged(0x02, Data([1]) + CastCrypto.random(8))
         let version = DER.tagged(0xa0, DER.tagged(0x02, Data([2])))
-        let body = DER.sequence(version, serial, algorithm, subject, validity, subject, publicKey)
+        // The TV keeps it as an authority of its own, so it says it is one.
+        let authority = DER.sequence(DER.tagged(0x06, Data([0x55, 0x1d, 0x13])), DER.tagged(0x04, DER.sequence(Data([1, 1, 0xff]), DER.tagged(0x02, Data([0])))))
+        let names = DER.sequence(DER.tagged(0x06, Data([0x55, 0x1d, 0x11])), DER.tagged(0x04, DER.sequence(DER.tagged(0x82, Data(name.utf8)))))
+        let extensions = DER.tagged(0xa3, DER.sequence(authority, names))
+        let body = DER.sequence(version, serial, algorithm, subject, validity, subject, publicKey, extensions)
         return DER.sequence(body, algorithm, DER.tagged(0x03, Data([0]) + (try sign(body))))
     }
 
+    /// With two digits for the year, as certificates write dates before 2050.
     private static func time(_ date: Date) -> Data {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.timeZone = TimeZone(identifier: "UTC")
-        formatter.dateFormat = "yyyyMMddHHmmss'Z'"
-        return DER.tagged(0x18, Data(formatter.string(from: date).utf8))
+        formatter.dateFormat = "yyMMddHHmmss'Z'"
+        return DER.tagged(0x17, Data(formatter.string(from: date).utf8))
     }
 }
 #endif
