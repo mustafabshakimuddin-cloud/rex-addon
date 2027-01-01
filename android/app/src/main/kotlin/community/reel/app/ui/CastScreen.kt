@@ -125,9 +125,15 @@ private fun CastSheet(cast: CastCenter) {
     DisposableEffect(Unit) {
         if (CastNetwork.needsPermission(context)) permission.launch(CastNetwork.PERMISSION)
         network?.isLooking = true
-        onDispose { network?.isLooking = false; cast.cancelPairing(); cast.cancelWakingSetUp() }
+        onDispose {
+            network?.isLooking = false
+            cast.cancelPairing()
+            cast.cancelWakingSetUp()
+            // Closed before the TV was there: the player here carries on, and so does the next thing played.
+            if (playback.session != null && cast.phase != CastCenter.Phase.CONNECTED) cast.leave()
+        }
     }
-    // A TV was chosen from the player: what's playing here carries on there.
+    // A TV was chosen from the player: what's playing here carries on there, once the TV has answered.
     fun chosen() {
         playback.session?.let { session -> cast.moveToTV(session, playback.playerPosition?.invoke() ?: 0.0) }
         router.choosingTV = false
@@ -162,7 +168,7 @@ private fun CastSheet(cast: CastCenter) {
                         tv.remote != null -> "Off. Reel can turn it on."
                         else -> "Open Reel on the TV first"
                     }
-                    PairedRow(cast, tv, status.tr(), mine, phoneName) { cast.choose(tv); chosen() }
+                    PairedRow(cast, tv, status.tr(), mine, phoneName) { cast.choose(tv); if (playback.session == null || cast.phase == CastCenter.Phase.CONNECTED) chosen() }
                 }
             }
             val others = cast.found.filter { tv -> cast.pairedTVs.none { it.id == tv.id } }
@@ -175,12 +181,7 @@ private fun CastSheet(cast: CastCenter) {
             }
         }
     }
-    // Paired just now: the connection is up, and the player's video goes along.
-    var wasPairing by remember { mutableStateOf(false) }
-    LaunchedEffect(cast.pairingWith, cast.phase) {
-        if (cast.pairingWith != null) wasPairing = true
-        else if (wasPairing && cast.phase == CastCenter.Phase.CONNECTED) { wasPairing = false; if (playback.session != null) chosen() }
-    }
+    LaunchedEffect(cast.phase) { if (cast.phase == CastCenter.Phase.CONNECTED && playback.session != null) chosen() }
 }
 
 @Composable

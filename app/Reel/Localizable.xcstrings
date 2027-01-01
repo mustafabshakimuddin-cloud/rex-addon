@@ -59,6 +59,93 @@
         }
       }
     },
+    "%@ couldn't be turned on from here. Turn it on and open Reel there.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ ließ sich von hier nicht einschalten. Schalte das Gerät ein und öffne dort Reel."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo encender %@ desde aquí. Enciéndelo y abre Reel allí."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossible d’allumer %@ d’ici. Allumez-la et ouvrez-y Reel."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法从这里打开 %@。请手动开机并在电视上打开 Reel。"
+          }
+        }
+      }
+    },
+    "%@ didn't answer. Open Reel on it and check both are on the same Wi-Fi.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ hat nicht geantwortet. Öffne dort Reel und prüfe, ob beide im selben WLAN sind."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ no respondió. Abre Reel allí y comprueba que ambos estén en la misma red Wi-Fi."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ n’a pas répondu. Ouvrez-y Reel et vérifiez que les deux sont sur le même Wi-Fi."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 没有响应。请在电视上打开 Reel,并确认两台设备在同一 Wi-Fi。"
+          }
+        }
+      }
+    },
+    "%@ doesn't let phones turn it on. You can still open Reel there yourself.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ lässt sich nicht vom Handy einschalten. Du kannst Reel dort weiterhin selbst öffnen."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ no permite que los teléfonos lo enciendan. Aun así puedes abrir Reel allí tú mismo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ ne permet pas aux téléphones de l’allumer. Vous pouvez toujours y ouvrir Reel vous-même."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 不允许手机开机。你仍可在电视上自行打开 Reel。"
+          }
+        }
+      }
+    },
     "%@ is fetching this": {
       "extractionState": "manual",
       "localizations": {
@@ -262,6 +349,35 @@
         }
       }
     },
+    "%@ wants to play on this TV": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ möchte auf diesem Fernseher abspielen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ quiere reproducir en esta TV"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ veut lire sur cette télé"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 想在这台电视上播放"
+          }
+        }
+      }
+    },
     "%@ whole pack": {
       "extractionState": "manual",
       "localizations": {
@@ -374,6 +490,35 @@
           "stringUnit": {
             "state": "translated",
             "value": "Debrid 服务上有 %lld 个"
+          }
+        }
+      }
+    },
+    "%lld paired": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld gekoppelt"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld vinculados"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld associés"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已配对 %lld 台"
           }
         }
       }
@@ -2147,6 +2292,35 @@
         }
       }
     },
+    "Another phone is pairing with that TV. Try again in a moment.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ein anderes Handy koppelt sich gerade mit dem Fernseher. Versuche es gleich noch einmal."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otro teléfono se está vinculando con esa TV. Inténtalo en un momento."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un autre téléphone s’associe à cette télé. Réessayez dans un instant."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "另一部手机正在与该电视配对。请稍后再试。"
+          }
+        }
+      }
+    },
     "Any": {
       "extractionState": "manual",
       "localizations": {
@@ -3684,6 +3858,35 @@
         }
       }
     },
+    "Code": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Code"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Código"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Code"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "代码"
+          }
+        }
+      }
+    },
     "Colour": {
       "extractionState": "manual",
       "localizations": {
@@ -3912,6 +4115,64 @@
           "stringUnit": {
             "state": "translated",
             "value": "连接 Trakt，让“我的片单”、播放进度和已看剧集与你的其他应用和设备保持同步。"
+          }
+        }
+      }
+    },
+    "Connected": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verbunden"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conectado"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connecté"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已连接"
+          }
+        }
+      }
+    },
+    "Connecting…": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verbinden…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conectando…"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connexion…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在连接…"
           }
         }
       }
@@ -6671,6 +6932,35 @@
         }
       }
     },
+    "Forget %@?": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ vergessen?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Olvidar %@?"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Oublier %@ ?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "忘记 %@?"
+          }
+        }
+      }
+    },
     "Forget player choices": {
       "extractionState": "manual",
       "localizations": {
@@ -6928,6 +7218,35 @@
           "stringUnit": {
             "state": "translated",
             "value": "获取你的 %@ API 密钥"
+          }
+        }
+      }
+    },
+    "Getting it from your phone…": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wird vom Handy geholt…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Obteniéndolo de tu teléfono…"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Récupération depuis votre téléphone…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在从手机获取…"
           }
         }
       }
@@ -8353,6 +8672,35 @@
         }
       }
     },
+    "Let this phone turn it on": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mit diesem Handy einschalten lassen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Permitir que este teléfono la encienda"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Autoriser ce téléphone à l’allumer"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "允许此手机开机"
+          }
+        }
+      }
+    },
     "Library": {
       "extractionState": "manual",
       "localizations": {
@@ -8639,6 +8987,35 @@
           "stringUnit": {
             "state": "translated",
             "value": "正在查看你的 Debrid 服务…"
+          }
+        }
+      }
+    },
+    "Looking for TVs…": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fernseher werden gesucht…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buscando televisores…"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recherche de télés…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在查找电视…"
           }
         }
       }
@@ -9919,6 +10296,35 @@
         }
       }
     },
+    "New TVs": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neue Fernseher"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Televisores nuevos"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nouvelles télés"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新电视"
+          }
+        }
+      }
+    },
     "New episodes of the series you follow are checked in the background a few times a day.": {
       "extractionState": "manual",
       "localizations": {
@@ -10002,6 +10408,35 @@
           "stringUnit": {
             "state": "translated",
             "value": "最新优先"
+          }
+        }
+      }
+    },
+    "Next Episode": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nächste Folge"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Siguiente episodio"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Épisode suivant"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下一集"
           }
         }
       }
@@ -11369,6 +11804,35 @@
         }
       }
     },
+    "Off. Reel can turn it on.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aus. Reel kann ihn einschalten."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apagada. Reel puede encenderla."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Éteinte. Reel peut l’allumer."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已关机。Reel 可以将其打开。"
+          }
+        }
+      }
+    },
     "Offline": {
       "extractionState": "manual",
       "localizations": {
@@ -11485,6 +11949,35 @@
         }
       }
     },
+    "On the phone, open Reel on the same Wi-Fi and tap the TV button. This TV shows a code once for each new phone. It never gets a debrid key: the phone sends the link of one video at a time, and it's forgotten when the video ends.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Öffne Reel auf dem Handy im selben WLAN und tippe auf die TV-Taste. Dieser Fernseher zeigt für jedes neue Handy einmal einen Code. Er bekommt nie einen Debrid-Schlüssel: Das Handy sendet immer nur den Link eines Videos, und der wird am Ende vergessen."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En el teléfono, abre Reel en la misma red Wi-Fi y toca el botón de TV. Esta TV muestra un código una vez por cada teléfono nuevo. Nunca recibe una clave de debrid: el teléfono envía el enlace de un solo vídeo cada vez, y se olvida cuando termina."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sur le téléphone, ouvrez Reel sur le même Wi-Fi et touchez le bouton TV. Cette télé affiche un code une seule fois pour chaque nouveau téléphone. Elle ne reçoit jamais de clé debrid : le téléphone envoie le lien d’une seule vidéo à la fois, oublié dès qu’elle se termine."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在同一 Wi-Fi 下用手机打开 Reel,然后点按电视按钮。每部新手机首次连接时,电视会显示一次代码。电视绝不会得到 debrid 密钥:手机每次只发送一个视频的链接,视频结束后即被忘记。"
+          }
+        }
+      }
+    },
     "Only if you're 18 or older. Hentai stays hidden either way.": {
       "extractionState": "manual",
       "localizations": {
@@ -11539,6 +12032,93 @@
           "stringUnit": {
             "state": "translated",
             "value": "打开下载"
+          }
+        }
+      }
+    },
+    "Open Reel on an Android TV or Google TV on the same Wi-Fi and it shows here. You type a code from the TV once. Your debrid key stays on this phone: the TV only gets the link of the video it plays.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Öffne Reel auf einem Android TV oder Google TV im selben WLAN, dann erscheint er hier. Den Code vom Fernseher gibst du nur einmal ein. Dein Debrid-Schlüssel bleibt auf diesem Handy: Der Fernseher bekommt nur den Link des Videos, das er abspielt."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abre Reel en un Android TV o Google TV de la misma red Wi-Fi y aparecerá aquí. Solo escribes una vez el código de la TV. Tu clave de debrid se queda en este teléfono: la TV solo recibe el enlace del vídeo que reproduce."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ouvrez Reel sur une Android TV ou Google TV du même Wi-Fi et elle apparaît ici. Vous saisissez une seule fois le code de la télé. Votre clé debrid reste sur ce téléphone : la télé ne reçoit que le lien de la vidéo qu’elle lit."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在同一 Wi-Fi 下的 Android TV 或 Google TV 上打开 Reel,它就会显示在这里。你只需输入一次电视上的代码。你的 debrid 密钥始终留在这部手机上:电视只会得到所播放视频的链接。"
+          }
+        }
+      }
+    },
+    "Open Reel on the TV first": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Öffne zuerst Reel auf dem Fernseher"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abre primero Reel en la TV"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ouvrez d’abord Reel sur la télé"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请先在电视上打开 Reel"
+          }
+        }
+      }
+    },
+    "Open Reel on your phone to carry on": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Öffne Reel auf deinem Handy, um fortzufahren"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abre Reel en tu teléfono para continuar"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ouvrez Reel sur votre téléphone pour continuer"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请在手机上打开 Reel 以继续"
           }
         }
       }
@@ -11713,6 +12293,35 @@
           "stringUnit": {
             "state": "translated",
             "value": "OpenSubtitles"
+          }
+        }
+      }
+    },
+    "Opening on %@…": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wird auf %@ geöffnet…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abriendo en %@…"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ouverture sur %@…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在 %@ 上打开…"
           }
         }
       }
@@ -11916,6 +12525,93 @@
           "stringUnit": {
             "state": "translated",
             "value": "合集"
+          }
+        }
+      }
+    },
+    "Pair": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Koppeln"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vincular"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Associer"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "配对"
+          }
+        }
+      }
+    },
+    "Paired Phones": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gekoppelte Handys"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Teléfonos vinculados"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Téléphones associés"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已配对的手机"
+          }
+        }
+      }
+    },
+    "Pairing was cancelled on the TV.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Koppeln wurde am Fernseher abgebrochen."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se canceló la vinculación en la TV."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L’association a été annulée sur la télé."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "电视上已取消配对。"
           }
         }
       }
@@ -12152,6 +12848,35 @@
         }
       }
     },
+    "Paused on %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pausiert auf %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En pausa en %@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En pause sur %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已在 %@ 上暂停"
+          }
+        }
+      }
+    },
     "People": {
       "extractionState": "manual",
       "localizations": {
@@ -12177,6 +12902,35 @@
           "stringUnit": {
             "state": "translated",
             "value": "人物"
+          }
+        }
+      }
+    },
+    "Phones": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Handys"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Teléfonos"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Téléphones"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "手机"
           }
         }
       }
@@ -12500,6 +13254,35 @@
         }
       }
     },
+    "Play from phones": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Von Handys abspielen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reproducir desde teléfonos"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lire depuis des téléphones"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "从手机播放"
+          }
+        }
+      }
+    },
     "Play in IINA": {
       "extractionState": "manual",
       "localizations": {
@@ -12558,6 +13341,64 @@
         }
       }
     },
+    "Play on": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abspielen auf"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reproducir en"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lire sur"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "播放到"
+          }
+        }
+      }
+    },
+    "Play on a TV": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auf einem Fernseher abspielen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reproducir en una TV"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lire sur une télé"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在电视上播放"
+          }
+        }
+      }
+    },
     "Play or Pause": {
       "extractionState": "manual",
       "localizations": {
@@ -12612,6 +13453,35 @@
           "stringUnit": {
             "state": "translated",
             "value": "“播放”会先选即时片源，然后按你的画质顺序，再按下面的偏好，最后参考以前播放顺利的片源。更改会在下次搜索时生效。最少做种数只适用于非即时的资源。"
+          }
+        }
+      }
+    },
+    "Play something from Reel on your phone and it plays here. Your debrid key stays on the phone.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Starte etwas in Reel auf deinem Handy, und es läuft hier. Dein Debrid-Schlüssel bleibt auf dem Handy."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reproduce algo desde Reel en tu teléfono y se verá aquí. Tu clave de debrid se queda en el teléfono."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lancez une vidéo depuis Reel sur votre téléphone et elle se lit ici. Votre clé debrid reste sur le téléphone."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在手机上的 Reel 中播放内容,它就会在这里播放。你的 debrid 密钥始终留在手机上。"
           }
         }
       }
@@ -12819,6 +13689,35 @@
         }
       }
     },
+    "Playing from phones is turned off in Reel's settings on that TV.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Abspielen von Handys ist in den Reel-Einstellungen dieses Fernsehers ausgeschaltet."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La reproducción desde teléfonos está desactivada en los ajustes de Reel de esa TV."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La lecture depuis des téléphones est désactivée dans les réglages de Reel sur cette télé."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "该电视的 Reel 设置中已关闭从手机播放。"
+          }
+        }
+      }
+    },
     "Playing in Reel's player. Install IINA from iina.io, or turn off Play in IINA in Settings.": {
       "extractionState": "manual",
       "localizations": {
@@ -12844,6 +13743,64 @@
           "stringUnit": {
             "state": "translated",
             "value": "正在使用 Reel 的播放器播放。请从 iina.io 安装 IINA，或在设置中关闭“在 IINA 中播放”。"
+          }
+        }
+      }
+    },
+    "Playing on %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Läuft auf %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reproduciendo en %@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lecture sur %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在 %@ 上播放"
+          }
+        }
+      }
+    },
+    "Playing on a TV": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Läuft auf einem Fernseher"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reproduciendo en una TV"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lecture sur une télé"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在电视上播放"
           }
         }
       }
@@ -13076,6 +14033,35 @@
           "stringUnit": {
             "state": "translated",
             "value": "热门剧集"
+          }
+        }
+      }
+    },
+    "Position": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Position"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Posición"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Position"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "位置"
           }
         }
       }
@@ -13950,6 +14936,64 @@
         }
       }
     },
+    "Reconnecting to %@…": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verbindung zu %@ wird wiederhergestellt…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reconectando con %@…"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reconnexion à %@…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在重新连接 %@…"
+          }
+        }
+      }
+    },
+    "Reel can't look for TVs: iOS has Local Network turned off for it.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reel kann keine Fernseher suchen: In iOS ist „Lokales Netzwerk“ für die App ausgeschaltet."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reel no puede buscar televisores: iOS tiene desactivada la Red local para la app."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reel ne peut pas chercher de télés : le réseau local est désactivé pour l’app dans iOS."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reel 无法查找电视:iOS 已为其关闭“本地网络”。"
+          }
+        }
+      }
+    },
     "Reel finds the release and its link, and IINA plays it, from where you left off. IINA doesn't tell Reel how far you got, so resume points, watched marks, Trakt scrobbling, Up Next and skipping openings work only in Reel's own player. For HDR in IINA, turn on its HDR option in IINA → Settings → Video/Audio.": {
       "extractionState": "manual",
       "localizations": {
@@ -13975,6 +15019,64 @@
           "stringUnit": {
             "state": "translated",
             "value": "Reel 负责找到版本和链接，由 IINA 从上次停下的地方播放。IINA 不会告诉 Reel 你看到了哪里，因此继续播放位置、已看标记、Trakt 记录、接着播放下一集和跳过片头只在 Reel 自己的播放器中有效。要在 IINA 中显示 HDR，请在 IINA → 设置 → 视频/音频中打开 HDR 选项。"
+          }
+        }
+      }
+    },
+    "Reel is open": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reel ist geöffnet"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reel está abierto"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reel est ouvert"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reel 已打开"
+          }
+        }
+      }
+    },
+    "Reel on the TV and on this phone are too far apart. Update both and try again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Reel-Versionen auf Fernseher und Handy liegen zu weit auseinander. Aktualisiere beide und versuche es erneut."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las versiones de Reel de la TV y de este teléfono son demasiado distintas. Actualiza ambas e inténtalo de nuevo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les versions de Reel sur la télé et ce téléphone sont trop éloignées. Mettez les deux à jour et réessayez."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "电视和手机上的 Reel 版本相差太大。请都更新后再试。"
           }
         }
       }
@@ -15371,6 +16473,35 @@
         }
       }
     },
+    "Select a phone to remove it. It can't play here again until it's paired again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wähle ein Handy, um es zu entfernen. Es kann hier erst nach erneutem Koppeln wieder abspielen."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Selecciona un teléfono para quitarlo. No podrá reproducir aquí hasta que se vincule de nuevo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sélectionnez un téléphone pour le retirer. Il ne pourra plus lire ici avant d’être associé à nouveau."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择一部手机即可移除。重新配对之前,它无法再在此播放。"
+          }
+        }
+      }
+    },
     "Send anime to Trakt too": {
       "extractionState": "manual",
       "localizations": {
@@ -15425,6 +16556,35 @@
           "stringUnit": {
             "state": "translated",
             "value": "正在把版本发送到 %@"
+          }
+        }
+      }
+    },
+    "Sending to %@…": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wird an %@ gesendet…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enviando a %@…"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Envoi vers %@…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在发送到 %@…"
           }
         }
       }
@@ -17024,6 +18184,35 @@
         }
       }
     },
+    "Stop": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stopp"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Detener"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arrêter"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "停止"
+          }
+        }
+      }
+    },
     "Storage": {
       "extractionState": "manual",
       "localizations": {
@@ -17865,6 +19054,209 @@
         }
       }
     },
+    "That isn't the code on the TV. Start again for a new one.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das ist nicht der Code auf dem Fernseher. Beginne von vorn, um einen neuen zu erhalten."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ese no es el código de la TV. Empieza de nuevo para obtener otro."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ce n’est pas le code affiché sur la télé. Recommencez pour en obtenir un nouveau."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这不是电视上的代码。请重新开始以获取新代码。"
+          }
+        }
+      }
+    },
+    "The TV and this phone couldn't agree on a safe connection. Update Reel on both and try again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fernseher und Handy konnten keine sichere Verbindung herstellen. Aktualisiere Reel auf beiden und versuche es erneut."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La TV y este teléfono no pudieron acordar una conexión segura. Actualiza Reel en ambos e inténtalo de nuevo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La télé et ce téléphone n’ont pas pu établir une connexion sûre. Mettez Reel à jour sur les deux et réessayez."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "电视与此手机无法建立安全连接。请更新两端的 Reel 后再试。"
+          }
+        }
+      }
+    },
+    "The TV closed the connection.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Fernseher hat die Verbindung geschlossen."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La TV cerró la conexión."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La télé a fermé la connexion."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "电视关闭了连接。"
+          }
+        }
+      }
+    },
+    "The TV couldn't play that release.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Fernseher konnte dieses Release nicht abspielen."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La TV no pudo reproducir esa versión."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La télé n’a pas pu lire cette version."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "电视无法播放该版本。"
+          }
+        }
+      }
+    },
+    "The TV isn't on this network.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Fernseher ist nicht in diesem Netzwerk."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La TV no está en esta red."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La télé n’est pas sur ce réseau."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "电视不在此网络中。"
+          }
+        }
+      }
+    },
+    "The TV isn't taking new phones right now after too many tries. Try again in 10 minutes.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nach zu vielen Versuchen nimmt der Fernseher gerade keine neuen Handys an. Versuche es in 10 Minuten erneut."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La TV no acepta teléfonos nuevos por ahora tras demasiados intentos. Prueba de nuevo en 10 minutos."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Après trop d’essais, la télé n’accepte pas de nouveau téléphone pour l’instant. Réessayez dans 10 minutes."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "尝试次数过多,电视暂时不接受新手机。请 10 分钟后再试。"
+          }
+        }
+      }
+    },
+    "The TV refused to pair for turning it on.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Fernseher hat das Koppeln zum Einschalten abgelehnt."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La TV rechazó la vinculación para encenderla."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La télé a refusé l’association permettant de l’allumer."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "电视拒绝了用于开机的配对。"
+          }
+        }
+      }
+    },
     "The audio language is chosen as the stream opens, so the right track starts straight away. Multichannel and Dolby Atmos tracks play in Spatial Audio on supported headphones. Missing subtitles come from OpenSubtitles. Night mode narrows the gap between whispers and explosions; the dialogue boost raises speech; lifting quiet films evens out releases mixed low. While any of them is on, Atmos plays without its height channels.": {
       "extractionState": "manual",
       "localizations": {
@@ -17890,6 +19282,35 @@
           "stringUnit": {
             "state": "translated",
             "value": "音频语言在串流打开时选定，正确的音轨会直接开始播放。多声道和杜比全景声音轨在支持的耳机上以空间音频播放。缺少的字幕来自 OpenSubtitles。夜间模式缩小低语与爆炸声之间的差距；对白增强让人声更清晰；提升安静影片会让混音偏低的资源音量更均衡。开启任一项时，全景声会不含顶部声道播放。"
+          }
+        }
+      }
+    },
+    "The copy saved on this phone can't play on %@. Pick a release to stream there.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die auf diesem Handy gespeicherte Kopie kann auf %@ nicht laufen. Wähle ein Release zum Streamen."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La copia guardada en este teléfono no se puede reproducir en %@. Elige una versión para verla allí."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La copie enregistrée sur ce téléphone ne peut pas être lue sur %@. Choisissez une version à y diffuser."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存在此手机上的副本无法在 %@ 上播放。请选择一个版本在那里播放。"
           }
         }
       }
@@ -17948,6 +19369,64 @@
           "stringUnit": {
             "state": "translated",
             "value": "发布组是资源名中最后一个短横线后的名字：例如 Movie.2024.2160p.WEB-DL.DV-FLUX 中的“FLUX”。"
+          }
+        }
+      }
+    },
+    "The next episode has no release that's ready to play. Pick one on your phone.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Für die nächste Folge ist kein Release abspielbereit. Wähle eines auf deinem Handy."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El siguiente episodio no tiene ninguna versión lista. Elige una en tu teléfono."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L’épisode suivant n’a aucune version prête à lire. Choisissez-en une sur votre téléphone."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下一集没有可立即播放的版本。请在手机上选择一个。"
+          }
+        }
+      }
+    },
+    "The next episode isn't ready to play. Pick a release on your phone.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die nächste Folge ist noch nicht abspielbereit. Wähle ein Release auf deinem Handy."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El siguiente episodio aún no está listo. Elige una versión en tu teléfono."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L’épisode suivant n’est pas prêt. Choisissez une version sur votre téléphone."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下一集尚未准备好播放。请在手机上选择一个版本。"
           }
         }
       }
@@ -18068,6 +19547,151 @@
         }
       }
     },
+    "This TV doesn't let a phone open apps.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieser Fernseher lässt keine Handys Apps öffnen."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta TV no permite que un teléfono abra apps."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cette télé ne permet pas à un téléphone d’ouvrir des apps."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这台电视不允许手机打开应用。"
+          }
+        }
+      }
+    },
+    "This file is on your phone, so the TV can't open it. Pick a release from the list.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Datei liegt auf deinem Handy, daher kann der Fernseher sie nicht öffnen. Wähle ein Release aus der Liste."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este archivo está en tu teléfono, así que la TV no puede abrirlo. Elige una versión de la lista."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ce fichier est sur votre téléphone, la télé ne peut donc pas l’ouvrir. Choisissez une version dans la liste."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此文件在你的手机上,电视无法打开。请从列表中选择一个版本。"
+          }
+        }
+      }
+    },
+    "This iPad": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieses iPad"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este iPad"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cet iPad"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这台 iPad"
+          }
+        }
+      }
+    },
+    "This iPhone": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieses iPhone"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este iPhone"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cet iPhone"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这部 iPhone"
+          }
+        }
+      }
+    },
+    "This isn't the TV that was set up.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das ist nicht der eingerichtete Fernseher."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta no es la TV que se configuró."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ce n’est pas la télé qui a été configurée."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这不是之前设置的电视。"
+          }
+        }
+      }
+    },
     "This list has no titles right now.": {
       "extractionState": "manual",
       "localizations": {
@@ -18097,6 +19721,93 @@
         }
       }
     },
+    "This phone": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieses Handy"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este teléfono"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ce téléphone"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这部手机"
+          }
+        }
+      }
+    },
+    "This phone couldn't get ready to turn the TV on.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieses Handy konnte das Einschalten des Fernsehers nicht vorbereiten."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este teléfono no pudo prepararse para encender la TV."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ce téléphone n’a pas pu se préparer à allumer la télé."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此手机未能做好开启电视的准备。"
+          }
+        }
+      }
+    },
+    "This phone isn't paired with that TV any more. Pair it again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieses Handy ist nicht mehr mit dem Fernseher gekoppelt. Kopple es erneut."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este teléfono ya no está vinculado con esa TV. Vincúlalo de nuevo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ce téléphone n’est plus associé à cette télé. Associez-le à nouveau."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此手机与该电视的配对已失效。请重新配对。"
+          }
+        }
+      }
+    },
     "This release has nothing that plays.": {
       "extractionState": "manual",
       "localizations": {
@@ -18122,6 +19833,35 @@
           "stringUnit": {
             "state": "translated",
             "value": "此资源中没有可播放的内容。"
+          }
+        }
+      }
+    },
+    "This release only plays through a link with your key in it, so it wasn't sent to the TV. Try another release.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieses Release läuft nur über einen Link mit deinem Schlüssel, deshalb wurde es nicht an den Fernseher gesendet. Versuche ein anderes."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta versión solo se reproduce con un enlace que contiene tu clave, así que no se envió a la TV. Prueba otra versión."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cette version ne se lit qu’avec un lien contenant votre clé, elle n’a donc pas été envoyée à la télé. Essayez-en une autre."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此版本只能通过含有你密钥的链接播放,因此没有发送到电视。请尝试其他版本。"
           }
         }
       }
@@ -18354,6 +20094,35 @@
           "stringUnit": {
             "state": "translated",
             "value": "作品、演员和导演"
+          }
+        }
+      }
+    },
+    "To play there again, you'd pair it again with a new code.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Um dort wieder abzuspielen, müsstest du ihn mit einem neuen Code koppeln."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Para volver a reproducir allí, tendrías que vincularla de nuevo con otro código."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pour y lire à nouveau, il faudra l’associer avec un nouveau code."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "要再次在那里播放,需要用新代码重新配对。"
           }
         }
       }
@@ -18851,6 +20620,64 @@
         }
       }
     },
+    "Turning on %@…": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ wird eingeschaltet…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Encendiendo %@…"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allumage de %@…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在打开 %@…"
+          }
+        }
+      }
+    },
+    "Turning on…": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wird eingeschaltet…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Encendiendo…"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allumage…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在开机…"
+          }
+        }
+      }
+    },
     "Type": {
       "extractionState": "manual",
       "localizations": {
@@ -18876,6 +20703,93 @@
           "stringUnit": {
             "state": "translated",
             "value": "类型"
+          }
+        }
+      }
+    },
+    "Type the code on %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gib den Code von %@ ein"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escribe el código que aparece en %@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saisissez le code affiché sur %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "输入 %@ 上的代码"
+          }
+        }
+      }
+    },
+    "Type the new code on %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gib den neuen Code von %@ ein"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escribe el nuevo código que aparece en %@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saisissez le nouveau code affiché sur %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "输入 %@ 上的新代码"
+          }
+        }
+      }
+    },
+    "Type this code on the phone. Don't recognise it? Press Cancel.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gib diesen Code auf dem Handy ein. Du kennst es nicht? Drücke „Abbrechen“."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escribe este código en el teléfono. ¿No lo reconoces? Pulsa Cancelar."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saisissez ce code sur le téléphone. Vous ne le reconnaissez pas ? Appuyez sur Annuler."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在手机上输入此代码。不认识这部手机?请按“取消”。"
           }
         }
       }
@@ -19949,6 +21863,35 @@
           "stringUnit": {
             "state": "translated",
             "value": "你的电子邮件和密码只会发送给 Kitsu 一次用于登录；%@ 保存 Kitsu 返回的登录，存放在此设备的钥匙串中，仅限此个人资料，绝不保存你的密码。"
+          }
+        }
+      }
+    },
+    "Your phone couldn't get this release again. Pick another on the phone.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dein Handy konnte dieses Release nicht erneut abrufen. Wähle dort ein anderes."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tu teléfono no pudo volver a obtener esta versión. Elige otra en el teléfono."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Votre téléphone n’a pas pu récupérer cette version. Choisissez-en une autre sur le téléphone."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你的手机无法再次获取此版本。请在手机上选择其他版本。"
           }
         }
       }

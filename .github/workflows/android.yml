@@ -109,6 +109,19 @@ jobs:
       # Shrinks each screenshot to a small JPEG that is printed into the log.
       - name: Install Pillow
         run: python3 -m pip install --quiet pillow || pip install --quiet --break-system-packages pillow
+      # Playing on the TV from a phone: the core tests are the phone, the app on the emulator the TV.
+      - uses: actions/setup-java@v4
+        if: matrix.kind == 'tv'
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+        if: matrix.kind == 'tv'
+      - name: Get the phone's side ready
+        if: matrix.kind == 'tv'
+        run: |
+          command -v ffmpeg || { sudo apt-get update -q && sudo apt-get install -y -q ffmpeg; } >/dev/null
+          cd android && ./gradlew :core:testClasses -q
       - name: Launch and screenshot
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -120,7 +133,9 @@ jobs:
           ram-size: 4096M
           disable-animations: true
           emulator-options: -no-window -gpu ${{ matrix.gpu }} -no-snapshot -noaudio -no-boot-anim
-          script: android/tools/screenshots.sh Reel.apk shots ${{ matrix.kind }}
+          script: |
+            android/tools/screenshots.sh Reel.apk shots ${{ matrix.kind }}
+            if [ "${{ matrix.kind }}" = tv ]; then android/tools/cast-check.sh shots; fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
