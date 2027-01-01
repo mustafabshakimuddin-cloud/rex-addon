@@ -375,8 +375,8 @@ struct TVRemoteConversationTests {
     }
 
     @Test func runsTheWholeWayFromPairingToOpeningReel() async throws {
-        // A test run that isn't signed has no Keychain to keep the certificate in.
-        guard let identity = try? TVRemote.Identity.load() else { print("No Keychain in this run: turning a TV on wasn't tried"); return }
+        // Needs the Keychain, so the tests have to run signed; without it this fails rather than passing untried.
+        let identity = try TVRemote.Identity.load()
         #expect(try TVRemote.Identity.load().certificate == identity.certificate)
         let heard = Heard(), client = Client()
         // The stand-in signs with the same certificate: both sides are only ever told apart by order.

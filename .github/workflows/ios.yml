@@ -558,8 +558,11 @@ jobs:
           c=[(r,x['udid']) for r,l in d.items() for x in l if x['name'].startswith('iPhone 17')]
           print(sorted(c, reverse=True)[0][1] if c else '')")
           if [ -z "$UDID" ]; then echo "::warning::No iPhone 17 simulator; tests skipped"; exit 0; fi
-          xcodebuild test -project Reel.xcodeproj -scheme Reel -destination "id=$UDID" -derivedDataPath build \
-            -skipPackagePluginValidation CODE_SIGNING_ALLOWED=NO | tee test.log | grep -E "error:|in expansion of macro|✘|✔ Test run|recorded an issue|\*\* TEST" || true
+          # Signed to run locally: an unsigned app gets no Keychain, and the test that makes this
+          # phone's certificate for a TV needs one. Its own folder, so the screenshots keep their build.
+          xcodebuild test -project Reel.xcodeproj -scheme Reel -destination "id=$UDID" -derivedDataPath build-test \
+            -clonedSourcePackagesDirPath build/SourcePackages -skipPackagePluginValidation \
+            CODE_SIGNING_ALLOWED=YES CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=- | tee test.log | grep -E "error:|in expansion of macro|✘|✔ Test run|recorded an issue|\*\* TEST" || true
           if ! grep -q "\*\* TEST SUCCEEDED \*\*" test.log; then
             # Compiler errors inside a macro (like #expect) only name the macro, so show each
             # error with the source lines around it.
