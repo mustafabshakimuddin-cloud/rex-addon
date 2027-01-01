@@ -61,6 +61,7 @@ class TVEndToEndTests {
     private lateinit var phone: CastCenter
     private lateinit var library: Library
     private val server = HttpServer.create()
+    private val remote = TVRemote(remotePort = System.getenv("REEL_TV_REMOTE_PORT")?.toIntOrNull() ?: 6466)
     private val asked = CopyOnWriteArrayList<String>()
     private val links = AtomicInteger()
     /** Links up to this one have expired. */
@@ -111,7 +112,7 @@ class TVEndToEndTests {
             }
             library = Library()
             playback = PlaybackCenter(SourceMemory(), DownloadStore())
-            phone = CastCenter(playback, library, settings)
+            phone = CastCenter(playback, library, settings, remote = remote)
         }
     }
 
@@ -247,7 +248,7 @@ class TVEndToEndTests {
         // On, with Reel closed: it only has to be opened.
         adb("shell", "am", "force-stop", "community.reel.app")
         val pinned = onMain { phone.pairedTVs.single().remote!! }
-        val awake = runCatching { runBlocking { TVRemote().open("127.0.0.1", pinned) } }
+        val awake = runCatching { runBlocking { remote.open("127.0.0.1", pinned) } }
         println("TV check: opening Reel on a TV that's on: ${awake.exceptionOrNull()?.stackTraceToString()?.take(1500) ?: "done"}")
         Thread.sleep(4000)
         println("TV check: in front: " + adb("shell", "dumpsys activity activities | grep -m1 topResumedActivity").trim())
