@@ -98,6 +98,12 @@ Addons' playback links (Torrentio's and those that follow it) redirect to short 
 refused, not cached yet, file too big). The app reads the redirect itself and shows the reason as a
 message instead of playing that clip.
 
+## Playing on an Android TV
+
+The TV button on Home, a title and the player sends what you play to Reel on an Android TV or Google TV
+on the same Wi-Fi, and the iPhone or iPad becomes its remote. The TV never gets a debrid key. How it
+works is in [Reel for Android](../android/README.md#playing-on-a-tv-from-a-phone).
+
 ## iPhone Duo and iOS 27
 
 - Built with Xcode 27.1 (the `xcode-27` GitHub-hosted runner), which is what lets the unfolded

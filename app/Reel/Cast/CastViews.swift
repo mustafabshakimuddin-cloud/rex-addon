@@ -238,6 +238,8 @@ private extension CastCenter {
         func text(_ format: String) -> String { String(format: format.localized, name) }
         if isWaking { return text("Turning on %@…") }
         if sending != nil { return text("Sending to %@…") }
+        // Given up for now: why, and what to do.
+        if phase == .lost, let problem { return problem }
         if phase == .lost || phase == .connecting { return text("Reconnecting to %@…") }
         switch state.status {
         case "failed": return state.error ?? "Couldn't play".localized
@@ -276,7 +278,7 @@ private struct CastBar: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Play or Pause")
-            } else {
+            } else if cast.phase != .lost || cast.problem == nil {
                 ProgressView().frame(width: 40, height: 40)
             }
         }
@@ -356,28 +358,30 @@ private struct CastRemoteView: View {
 
     private var options: some View {
         HStack(spacing: 14) {
-            if !cast.state.audio.isEmpty {
-                menu("speaker.wave.2.fill", "Audio") {
-                    ForEach(cast.state.audio) { track in choice(track.label, on: track.id == cast.state.audioOn) { cast.selectAudio(track) } }
+            Group {
+                if !cast.state.audio.isEmpty {
+                    menu("speaker.wave.2.fill", "Audio") {
+                        ForEach(cast.state.audio) { track in choice(track.label, on: track.id == cast.state.audioOn) { cast.selectAudio(track) } }
+                    }
+                }
+                if !cast.state.subtitles.isEmpty {
+                    menu("captions.bubble.fill", "Subtitles") {
+                        choice("Off".localized, on: cast.state.subtitleOn == nil) { cast.selectSubtitles(nil) }
+                        ForEach(cast.state.subtitles) { track in choice(track.label, on: track.id == cast.state.subtitleOn) { cast.selectSubtitles(track) } }
+                    }
+                }
+                menu("gauge.with.needle", "Speed") {
+                    ForEach([Float(0.5), 0.75, 1, 1.25, 1.5, 2], id: \.self) { rate in
+                        choice(rate == 1 ? "Normal".localized : PlayerView.rateLabel(rate), on: abs(cast.state.rate - Double(rate)) < 0.01) { cast.changeRate(rate) }
+                    }
+                }
+                if cast.state.nextReady || cast.upcoming != nil {
+                    Button { cast.playNext() } label: { icon("forward.end.fill") }.buttonStyle(.glass).accessibilityLabel("Next Episode")
                 }
             }
-            if !cast.state.subtitles.isEmpty {
-                menu("captions.bubble.fill", "Subtitles") {
-                    choice("Off".localized, on: cast.state.subtitleOn == nil) { cast.selectSubtitles(nil) }
-                    ForEach(cast.state.subtitles) { track in choice(track.label, on: track.id == cast.state.subtitleOn) { cast.selectSubtitles(track) } }
-                }
-            }
-            menu("gauge.with.needle", "Speed") {
-                ForEach([Float(0.5), 0.75, 1, 1.25, 1.5, 2], id: \.self) { rate in
-                    choice(rate == 1 ? "Normal".localized : PlayerView.rateLabel(rate), on: abs(cast.state.rate - Double(rate)) < 0.01) { cast.changeRate(rate) }
-                }
-            }
-            if cast.state.nextReady || cast.upcoming != nil {
-                Button { cast.playNext() } label: { icon("forward.end.fill") }.buttonStyle(.glass).accessibilityLabel("Next Episode")
-            }
+            .disabled(!cast.isPlaying)
             Button { cast.stop() } label: { icon("stop.fill") }.buttonStyle(.glass).accessibilityLabel("Stop")
         }
-        .disabled(!cast.isPlaying)
     }
 
     private func icon(_ name: String) -> some View { Image(systemName: name).font(.headline).frame(width: 24, height: 24) }

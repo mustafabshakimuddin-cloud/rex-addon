@@ -102,6 +102,7 @@ final class CastCenter {
     @ObservationIgnored private var lastAction: Trakt.ScrobbleAction?
     @ObservationIgnored private var lastCommit = Date()
     @ObservationIgnored private var leftAt: Date?
+    @ObservationIgnored private var isLooking = false
 
     private static let maxTries = 20
     private static let silence: Double = 20
@@ -147,8 +148,8 @@ final class CastCenter {
     // MARK: Choosing a TV
 
     /// The list is on screen: look for TVs.
-    func look() { finder.start() }
-    func stopLooking() { if tv == nil || channel != nil { finder.stop() } }
+    func look() { isLooking = true; finder.start() }
+    func stopLooking() { isLooking = false; if tv == nil || channel != nil { finder.stop() } }
 
     func choose(_ peer: CastPeer) {
         if tv?.id == peer.id, phase == .connected || phase == .connecting { return }
@@ -296,6 +297,7 @@ final class CastCenter {
         self.channel = channel
         phase = .connected
         problem = nil
+        if !isLooking { finder.stop() }
         if let unanswered { channel.send(CastMessage(t: "play", play: unanswered)) }
     }
 
@@ -844,6 +846,7 @@ final class CastFinder {
 
     func start() {
         guard browser == nil, !MockServer.isActive else { return }
+        onChange?([])
         let browser = NWBrowser(for: .bonjourWithTXTRecord(type: "_reel._tcp", domain: nil), using: NWParameters())
         browser.browseResultsChangedHandler = { [weak self] results, _ in
             let found = results.compactMap(Self.found).sorted { $0.name < $1.name }

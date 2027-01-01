@@ -114,7 +114,7 @@ struct TVRemote: Sendable {
                 size |= UInt64(byte & 0x7f) << (7 * UInt64(index))
                 if byte & 0x80 == 0 {
                     guard size <= 256 * 1024 else { throw CastError.protocolError }
-                    return try Proto.Fields(socket.read(Int(size), within: seconds))
+                    return try await Proto.Fields(socket.read(Int(size), within: seconds))
                 }
             }
             throw CastError.protocolError
