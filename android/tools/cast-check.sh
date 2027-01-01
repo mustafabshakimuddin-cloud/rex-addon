@@ -20,7 +20,7 @@ adb logcat -c
 adb shell am start -n community.reel.app/.MainActivity --es ReelShot home >/dev/null
 echo "TV check: remote service on this image: $(adb shell pm list packages | grep -iE 'tv.remote|remote.service' | tr -d '\r' | tr '\n' ' ')"
 sleep 12
-REEL_TV_VIDEO="$WORK/video.mkv" REEL_TV_SHOTS="$OUT" timeout 900 ./gradlew :core:test --tests "*TVEndToEndTests.${2:-*}" -i 2>&1 | tee "$WORK/check.log" | grep -E "TV check|TVEndToEndTests|AssertionError|BUILD|^\s+at community"
+REEL_TV_VIDEO="$WORK/video.mkv" REEL_TV_SHOTS="$OUT" timeout 900 ./gradlew :core:test --tests "*TVEndToEndTests.${2:-*}" -i 2>&1 | tee "$WORK/check.log" | grep -E "TV check|TVEndToEndTests|AssertionError|BUILD|Exception|Caused by|^\s+at community"
 STATUS=${PIPESTATUS[0]}
 for SHOT in "$OUT"/tv-cast-*.png; do
   [ -s "$SHOT" ] || continue

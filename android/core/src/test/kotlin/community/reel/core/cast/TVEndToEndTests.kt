@@ -1,5 +1,6 @@
 package community.reel.core.cast
 
+import community.reel.core.AppLog
 import community.reel.core.AppSettings
 import community.reel.core.DebridLink
 import community.reel.core.DebridService
@@ -145,7 +146,8 @@ class TVEndToEndTests {
         val ok = withTimeoutOrNull(seconds * 1000L) { while (!withContext(main) { check() }) delay(100); true }
         if (ok == true) println("TV check: $what") else {
             shot("failed")
-            throw AssertionError("$what: didn't happen in $seconds s. Phase ${phone.phase}, problem ${phone.problem}, state ${phone.state}, asked $asked")
+            throw AssertionError("$what: didn't happen in $seconds s. Phase ${phone.phase}, problem ${phone.problem}, state ${phone.state}, asked $asked, " +
+                "log ${AppLog.entries.map { it.area + ": " + it.message }}")
         }
     }
 
@@ -242,6 +244,14 @@ class TVEndToEndTests {
         onMain { phone.submitWakeCode(code!!) }
         eventually("set up for turning on") { phone.pairedTVs.single().remote != null }
         onMain { phone.leave() }
+        // On, with Reel closed: it only has to be opened.
+        adb("shell", "am", "force-stop", "community.reel.app")
+        val pinned = onMain { phone.pairedTVs.single().remote!! }
+        val awake = runCatching { runBlocking { TVRemote().open("127.0.0.1", pinned) } }
+        println("TV check: opening Reel on a TV that's on: ${awake.exceptionOrNull()?.stackTraceToString()?.take(1500) ?: "done"}")
+        Thread.sleep(4000)
+        println("TV check: in front: " + adb("shell", "dumpsys activity activities | grep -m1 topResumedActivity").trim())
+        shot("opened")
         adb("shell", "am", "force-stop", "community.reel.app")
         adb("shell", "input", "keyevent", "KEYCODE_SLEEP")
         Thread.sleep(4000)
