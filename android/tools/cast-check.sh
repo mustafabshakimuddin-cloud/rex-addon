@@ -20,23 +20,14 @@ adb logcat -c
 adb shell am start -n community.reel.app/.MainActivity --es ReelShot home >/dev/null
 echo "TV check: remote service on this image: $(adb shell pm list packages | grep -iE 'tv.remote|remote.service' | tr -d '\r' | tr '\n' ' ')"
 sleep 12
-# adb reaches the TV's loopback address only. The remote service may listen on the network's address
-# instead, as it has to on a real TV, so a small relay on the TV passes the connection on.
 echo "TV check: listening: $(adb shell 'ss -ltn 2>/dev/null || netstat -ltn' | grep -E '646[67]|47815' | tr -s ' ' | tr -d '\r' | tr '\n' ';')"
-echo "TV check: addresses: $(adb shell ip -4 -o addr | awk '{print $2, $4}' | tr '\n' ';')"
-if [ -z "$(echo | timeout 8 openssl s_client -connect 127.0.0.1:6466 2>/dev/null | grep 'BEGIN CERTIFICATE')" ]; then
-  for IP in $(adb shell ip -4 -o addr | awk '{print $4}' | cut -d/ -f1 | grep -v '^127'); do
-    adb forward tcp:16466 tcp:16466
-    adb shell "nohup toybox nc -s 127.0.0.1 -p 16466 -L toybox nc $IP 6466 >/dev/null 2>&1 &"
-    sleep 1
-    if echo | timeout 8 openssl s_client -connect 127.0.0.1:16466 2>/dev/null | grep -q 'BEGIN CERTIFICATE'; then
-      echo "TV check: the remote service answers on $IP"
-      export REEL_TV_REMOTE_PORT=16466
-      break
-    fi
-    echo "TV check: no answer on $IP"
-    adb shell pkill -f 16466
-  done
+# adb comes from the TV's own loopback address, which the remote service hangs up on. The emulator's
+# own forwarding comes in over the network, as a phone does.
+answers() { echo | timeout 8 openssl s_client -connect "127.0.0.1:$1" 2>/dev/null | grep -q 'BEGIN CERTIFICATE'; }
+if ! answers 6466; then
+  adb emu redir add tcp:16466:6466; adb emu redir add tcp:16467:6467
+  for PORT in 16467 16466; do answers $PORT && echo "TV check: $PORT answers over the network" || echo "TV check: $PORT doesn't answer over the network"; done
+  export REEL_TV_REMOTE_PORT=16466
 fi
 # What the TV's remote service asks a phone for, if it's there.
 for PORT in 6467 ${REEL_TV_REMOTE_PORT:-6466}; do
@@ -56,6 +47,11 @@ PY
 done
 if [ "$STATUS" != 0 ]; then
   echo "::error::Playing on the TV from a phone failed"
+  # What the remote service itself said, first: everything from its process, and its crashes.
+  SERVICE=$(adb shell pidof com.google.android.tv.remote.service | tr -d '\r' | awk '{print $1}')
+  echo "--- remote service, process ${SERVICE:-none}"
+  [ -n "$SERVICE" ] && adb logcat -d --pid="$SERVICE" | tail -120 | cut -c1-300
+  echo "--- the rest"
   adb logcat -d | grep -iE "AndroidRuntime|FATAL|ExoPlayer|reel" | tail -80
   exit 1
 fi
