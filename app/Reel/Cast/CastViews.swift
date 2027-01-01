@@ -295,6 +295,18 @@ private struct CastRemoteView: View {
     @State private var dragging: Double?
 
     var body: some View {
+        // A phone on its side, or half a screen, has no room for the picture as well.
+        ViewThatFits(in: .vertical) {
+            controls(picture: true)
+            controls(picture: false)
+            ScrollView { controls(picture: false) }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Theme.Backdrop())
+        .gesture(DragGesture(minimumDistance: 30).onEnded { if $0.translation.height > 90 { cast.showingRemote = false } })
+    }
+
+    private func controls(picture: Bool) -> some View {
         VStack(spacing: 0) {
             HStack {
                 Button { cast.showingRemote = false } label: {
@@ -306,10 +318,15 @@ private struct CastRemoteView: View {
                 CastButton()
             }
             Spacer(minLength: 12)
-            RemoteImage(url: target.episode?.thumbnail ?? target.item.background ?? target.item.poster, targetWidth: 520)
-                .aspectRatio(16 / 9, contentMode: .fit)
-                .frame(maxWidth: 520)
-                .clipShape(.rect(cornerRadius: 24))
+            if picture {
+                // The picture fills a 16:9 box; on its own it would take whatever height is left.
+                Color.clear
+                    .aspectRatio(16 / 9, contentMode: .fit)
+                    .overlay { RemoteImage(url: target.episode?.thumbnail ?? target.item.background ?? target.item.poster, targetWidth: 520) }
+                    .clipShape(.rect(cornerRadius: 24))
+                    .frame(maxWidth: 520)
+                    .frame(minHeight: 120)
+            }
             VStack(spacing: 4) {
                 Text(target.item.name).font(.title2.weight(.bold)).lineLimit(2)
                 if let episode = target.episode { Text(verbatim: "\(episode.code) · \(episode.title)").foregroundStyle(Theme.secondaryText).lineLimit(2) }
@@ -329,9 +346,6 @@ private struct CastRemoteView: View {
         }
         .padding(.horizontal, 24)
         .padding(.vertical, 8)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Theme.Backdrop())
-        .gesture(DragGesture(minimumDistance: 30).onEnded { if $0.translation.height > 90 { cast.showingRemote = false } })
     }
 
     private var progress: some View {
