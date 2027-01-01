@@ -173,6 +173,7 @@ fun PlayerScreen(session: PlayerSession) {
     var handledFailure by remember { mutableStateOf(false) }
     var reconnecting by remember { mutableStateOf(false) }
     var reconnects by remember { mutableIntStateOf(0) }
+    val sentAhead = cast != null && receiver?.sentAhead == cast.id
     var skipFlash by remember { mutableStateOf<Boolean?>(null) }
     var learnedIntro by remember { mutableStateOf<ViewingChoice?>(null) }
     var preparedNext by remember { mutableStateOf(false) }
@@ -326,14 +327,15 @@ fun PlayerScreen(session: PlayerSession) {
         val message = model.errorMessage ?: return@LaunchedEffect
         // A stream that played and then failed is opened again from a fresh link at the same place,
         // once, before the error card shows. It is not a mark against the source.
-        if (model.hasFirstFrame || reportedStart) { if (reconnects == 0) reconnect(); return@LaunchedEffect }
+        // So is one the phone sent ahead, whose link waited here until now.
+        if (model.hasFirstFrame || reportedStart || sentAhead) { if (reconnects == 0) reconnect(); return@LaunchedEffect }
         // A source that never showed a picture failed to open: move on to the next.
         // The phone hears of it and sends another.
         if (handledFailure || cast != null) return@LaunchedEffect
         handledFailure = true
         playback.playerFailed(session, message, null, offline = !community.reel.app.system.Network.isOnline(context), settings)
     }
-    if (cast != null && receiver != null) CastReports(cast, receiver, model, ::close)
+    if (cast != null && receiver != null) CastReports(cast, receiver, model, retrying = { reconnecting || reconnects == 0 && (model.hasFirstFrame || sentAhead) })
     LaunchedEffect(receiver?.next?.id) { if (receiver != null) nextEpisode = receiver.next?.target?.episode }
     LaunchedEffect(model.stallCount) { if (model.stallCount > 0 && cast == null) playback.playerStalled(session) }
     LaunchedEffect(settings.nightMode, settings.dialogueBoostDB, settings.liftQuietSources) {

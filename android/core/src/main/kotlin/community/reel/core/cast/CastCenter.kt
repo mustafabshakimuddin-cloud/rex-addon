@@ -546,7 +546,7 @@ class CastCenter(
                 val ready = playback.readyNext(target, casting.session(null), settings, library) { url, source -> CastLink.forTV(url, source, settings) }
                 if (current?.id != casting.id) return@launch
                 if (ready == null) { if (asked) none("notready", "The next episode has no release that's ready to play. Pick one on your phone."); return@launch }
-                val next = Casting(UUID.randomUUID().toString(), target, ready.source, ready.url)
+                val next = Casting(UUID.randomUUID().toString(), target, ready.source, ready.url, alternates = ready.alternates)
                 saved = saved.copy(next = next, owners = saved.owners + (target.videoID to ProfileStore.currentKeySuffix))
                 connection?.send(CastMessage("next", id = casting.id, play = play(next, 0.0)))
             } catch (e: CancellationException) {

@@ -809,9 +809,12 @@ class PlaybackCenter(val memory: SourceMemory, val downloads: DownloadStore) : O
         if (!settings.canFindSources) return null
         val all = sources(target, sourceQuery(target, settings, library))
         val ranked = SourceRanker.rank(all, memory, current.source.bingeGroup, settings.sourcePreferences(library.isAnimeTitle(target.item)), current.source.infoHash)
-        for (candidate in ranked.filter { it.isCached }.take(MAX_ATTEMPTS)) {
+        val cached = ranked.filter { it.isCached }
+        for ((index, candidate) in cached.take(MAX_ATTEMPTS).withIndex()) {
             try {
-                return PlayerSession(target, check(resolve(candidate, settings.accountFingerprint), candidate), candidate, null)
+                // What comes after it, should the player not open it.
+                return PlayerSession(target, check(resolve(candidate, settings.accountFingerprint), candidate), candidate, null,
+                    alternates = cached.drop(index + 1).take(MAX_ATTEMPTS))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

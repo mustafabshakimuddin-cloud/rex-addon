@@ -18,10 +18,11 @@ import kotlinx.coroutines.flow.conflate
  * does what its remote asks.
  */
 @Composable
-fun CastReports(play: CastPlay, receiver: CastReceiver, model: PlayerController, close: () -> Unit) {
+fun CastReports(play: CastPlay, receiver: CastReceiver, model: PlayerController, /** An error that a fresh link may still fix. */ retrying: () -> Boolean) {
     fun state(): CastState = CastState(
         status = when {
-            model.errorMessage != null -> if (receiver.waitsForPhone) "buffering" else "failed"
+            model.errorMessage != null && !retrying() && !receiver.waitsForPhone -> "failed"
+            model.errorMessage != null -> if (model.hasFirstFrame) "buffering" else "loading"
             model.state == Player.STATE_ENDED -> "ended".takeIf { !receiver.waitsForPhone } ?: "buffering"
             !model.hasFirstFrame -> "loading"
             model.state == Player.STATE_BUFFERING -> "buffering"
@@ -43,7 +44,7 @@ fun CastReports(play: CastPlay, receiver: CastReceiver, model: PlayerController,
     LaunchedEffect(play.id) {
         snapshotFlow {
             listOf(model.state, model.isPlaying, model.hasFirstFrame, model.errorMessage, model.activeAudio, model.activeSubtitle, model.rate,
-                model.duration, model.audioTracks.size, model.subtitleTracks.size)
+                model.duration, model.audioTracks.size, model.subtitleTracks.size, retrying())
         }.conflate().collect { receiver.report(state()) }
     }
     DisposableEffect(play.id) {

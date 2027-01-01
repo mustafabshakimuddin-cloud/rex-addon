@@ -59,6 +59,8 @@ class CastReceiver(private val tvName: () -> String, private val dice: CastDice 
     /** The phone said this is the last episode, or a film: nothing follows. */
     var isLast = false; private set
     private var owner: String? = null
+    /** The video that came from [next]: its link waited here, so it may have expired before it was opened. */
+    var sentAhead: String? = null; private set
 
     /** Opens the player with this. */
     var onPlay: ((CastPlay) -> Unit)? = null
@@ -334,6 +336,7 @@ class CastReceiver(private val tvName: () -> String, private val dice: CastDice 
         next = null
         isLast = false
         playing = play
+        sentAhead = play.id
         report(CastState("loading", id = play.id, videoID = play.target.videoID, title = play.target.displayTitle, at = play.at))
         onPlay?.invoke(play)
         changed()
