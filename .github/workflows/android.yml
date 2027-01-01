@@ -143,6 +143,48 @@ jobs:
           path: shots/
           retention-days: 7
 
+  # Turning a TV on from the phone needs the remote service of a real Google TV, which the Android TV
+  # image above doesn't have. A failure here doesn't stop a release: some TVs refuse this too.
+  turn-on:
+    name: Turn on a Google TV
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: Reel-apk
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Get the phone's side ready
+        run: |
+          python3 -m pip install --quiet pillow || pip install --quiet --break-system-packages pillow
+          command -v ffmpeg || { sudo apt-get update -q && sudo apt-get install -y -q ffmpeg; } >/dev/null
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --list 2>/dev/null | grep -E "google-tv" | cut -c1-90 || true
+          cd android && ./gradlew :core:testClasses -q
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google-tv
+          arch: x86
+          profile: tv_1080p
+          ram-size: 4096M
+          disable-animations: true
+          emulator-options: -no-window -gpu swangle_indirect -no-snapshot -noaudio -no-boot-anim
+          script: |
+            adb install -r -g Reel.apk
+            android/tools/cast-check.sh shots theTVTurnsOnAndOpensReel
+
   # Builds from main are published to a rolling "android-latest" release holding Reel.apk, so
   # https://github.com/<owner>/<repo>/releases/download/android-latest/Reel.apk always names the
   # newest build. It is a pre-release, so GitHub's "latest" stays the iOS build.
