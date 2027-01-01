@@ -71,6 +71,10 @@ targets:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         LSRequiresIPhoneOS: true
+        # Finding Reel on a TV, and that TV's own remote service, to play there from the phone.
+        NSLocalNetworkUsageDescription: Reel looks for TVs on your Wi-Fi so you can play on them from here.
+        NSBonjourServices:
+          - _reel._tcp
         UILaunchScreen:
           UIColorName: ""
         UIApplicationSceneManifest:

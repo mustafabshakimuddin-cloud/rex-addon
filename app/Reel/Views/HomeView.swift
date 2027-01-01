@@ -128,6 +128,9 @@ struct HomeView: View {
         #endif
         .overlay(alignment: .topTrailing) {
             HStack(spacing: 10) {
+                #if os(iOS)
+                CastButton()
+                #endif
             ProfileSwitcher()
             Button { router.openSettings() } label: {
                 Image(systemName: "gearshape.fill").font(.headline).frame(width: 22, height: 22)

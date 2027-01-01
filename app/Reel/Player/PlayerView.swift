@@ -40,6 +40,11 @@ struct PlayerView: View {
     /// Trakt has been told this play stopped: Up Next tells it before the player closes, and a
     /// second stop would be refused (409) and then recorded as an extra watch.
     @State private var sentStop = false
+    #if os(iOS)
+    @Environment(CastCenter.self) private var cast
+    @State private var showingTVs = false
+    @State private var movingToTV = false
+    #endif
 
     struct SkipFlash: Equatable { let forward: Bool; let id = UUID() }
     /// The fold, when an iPhone Duo stands half-open like a laptop: the picture goes above it and
@@ -64,6 +69,9 @@ struct PlayerView: View {
         #if os(iOS)
         .statusBarHidden(!controlsVisible && fold == nil)
         .persistentSystemOverlays(controlsVisible || fold != nil ? .automatic : .hidden)
+        .sheet(isPresented: $showingTVs, onDismiss: { if movingToTV { cast.moveToTV(session, at: model.currentTime) } }) {
+            CastSheet(fromPlayer: true) { movingToTV = true }
+        }
         #else
         // The Mac: moving the pointer brings the controls back; it hides with them.
         .onContinuousHover { phase in
@@ -387,18 +395,8 @@ struct PlayerView: View {
         // The way this film or series was left last time wins over the general settings.
         let choice = ViewingPreferences.choice(for: target.item.id)
         learnedIntro = choice
-        // Anime: Japanese with subtitles or the English dub, unless this series was left another way.
-        let anime = library.isAnimeTitle(target.item)
-            ? AnimeTracks.languages(settings.animeAudio, subtitleLanguage: settings.preferredSubtitleLanguage) : nil
-        let audio = choice?.audioLanguage.map { Languages.codes(for: $0) } ?? anime?.audio ?? Languages.codes(for: settings.preferredAudioLanguage)
-        let subtitles: [String]
-        if let chosen = choice?.subtitleLanguage {
-            subtitles = chosen.isEmpty ? [] : Languages.codes(for: chosen)
-        } else if let anime {
-            subtitles = anime.subtitles
-        } else {
-            subtitles = settings.autoplaySubtitles ? Languages.codes(for: settings.preferredSubtitleLanguage) : []
-        }
+        let tracks = PlaybackPlan.tracks(for: target, settings: settings, library: library)
+        playback.playerPosition = { [weak model] in model?.currentTime ?? 0 }
         // Reopened after iOS ended Reel: the tracks it was left on are picked by number below, so
         // the anime subtitle pick doesn't move them.
         if session.reopened != nil { pickedAnimeSubtitle = true }
@@ -411,8 +409,8 @@ struct PlayerView: View {
             title: target.item.name,
             subtitle: target.episode.map { "\($0.code) · \($0.title)" },
             startAt: session.startAt,
-            audioLanguages: audio,
-            subtitleLanguages: subtitles,
+            audioLanguages: tracks.audio,
+            subtitleLanguages: tracks.subtitles,
             artwork: target.episode?.thumbnail ?? target.item.poster,
             localSubtitles: session.localSubtitles,
             audioShaping: settings.audioShaping,
@@ -494,6 +492,7 @@ struct PlayerView: View {
         InterruptedPlayback.clear()
         #endif
         hideTask?.cancel()
+        playback.playerPosition = nil
         rememberChoices()
         scrobble(.stop)
         model.stop()
@@ -649,24 +648,7 @@ struct PlayerView: View {
     // MARK: Next episode
 
     private func loadNextEpisode() async {
-        guard let current = session.target.episode else { return }
-        let item = session.target.item
-        let loaded: MediaDetail?
-        if AnimeCatalog.anilistID(item) != nil {
-            loaded = try? await AnimeCatalog.detail(item, filter: library.contentFilter)
-        } else {
-            loaded = try? await Cinemeta.detail(.series, id: item.id)
-        }
-        guard let detail = loaded else { return }
-        library.learnEpisodes(detail)
-        let ordered = detail.episodes.filter { $0.season > 0 }.sorted { ($0.season, $0.number) < ($1.season, $1.number) }
-        guard let index = ordered.firstIndex(where: { $0.id == current.id }) else { return }
-        // With "skip filler" on, anime Up Next passes over filler and recap episodes.
-        var flags: [String: EpisodeFlag] = [:]
-        if settings.skipFiller, library.isAnimeTitle(item) {
-            flags = await EpisodeFlags.shared.forEpisodes(of: item, Array(ordered.dropFirst(index + 1).prefix(40)))
-        }
-        guard let next = EpisodeFlags.next(ordered, after: index, flags: flags, skip: settings.skipFiller), next.hasAired else { return }
+        guard let next = await PlaybackPlan.nextEpisode(after: session.target, settings: settings, library: library) else { return }
         nextEpisode = next
         // Look its sources up now, so the switch at the credits is quick.
         playback.prefetch(PlaybackTarget(item: session.target.item, episode: next), settings: settings, library: library,
@@ -736,6 +718,11 @@ struct PlayerView: View {
                 .buttonStyle(.glass)
                 .accessibilityLabel("Picture in Picture")
             }
+            #if os(iOS)
+            Button { showingTVs = true } label: { CastIcon(isOn: cast.isOn) }
+                .buttonStyle(.glass)
+                .accessibilityLabel("Play on a TV")
+            #endif
             AirPlayButton()
                 .frame(width: 44, height: 44)
                 .glassEffect(.regular.interactive(), in: .circle)

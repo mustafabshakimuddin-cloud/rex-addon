@@ -362,7 +362,7 @@ enum HDRTest {
     static let title = "HDR test video"
 }
 
-private final class RedirectStopper: NSObject, URLSessionTaskDelegate {
+final class RedirectStopper: NSObject, URLSessionTaskDelegate {
     static let shared = RedirectStopper()
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
                     newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {

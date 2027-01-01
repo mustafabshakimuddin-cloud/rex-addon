@@ -36,8 +36,14 @@ final class PlaybackCenter {
             if let source = session?.source, source.isPack, session?.target.episode != nil, let hash = source.infoHash {
                 PlayedPacks.note(hash)
             }
+            // Connected to a TV: it plays there instead of here.
+            if let session, playElsewhere?(session) == true { self.session = nil }
         }
     }
+    /// Takes a video that is ready to play and plays it on a TV. False when none is connected.
+    @ObservationIgnored var playElsewhere: ((PlayerSession) -> Bool)?
+    /// Where the player on screen is, in seconds, for moving it to a TV.
+    @ObservationIgnored var playerPosition: (() -> Double)?
     /// How long each addon and extension took in the latest search for a title (by video ID).
     private(set) var sourceTimings: [String: [SourceTiming]] = [:]
     private(set) var preparing: PlaybackTarget?
@@ -805,6 +811,57 @@ final class PlaybackCenter {
         forgetResolved(session.source)
         return try await resolve(session.source, account: settings.accountFingerprint, fresh: true)
     }
+
+    /// The next episode ready to play without opening it: the release `playNext` would pick, from
+    /// those that are ready at once. `check` turns its address into the one to use, or throws to
+    /// pass over the release.
+    func readyNext(_ target: PlaybackTarget, after current: PlayerSession, settings: AppSettings, library: Library,
+                   check: @MainActor (URL, StreamSource) async throws -> URL) async throws -> PlayerSession? {
+        guard settings.canFindSources else { return nil }
+        let all = try await sources(for: target, query: Self.sourceQuery(for: target, settings: settings, library: library))
+        let ranked = SourceRanker.rank(all, memory: memory, preferGroup: current.source.bingeGroup,
+                                       preferences: settings.sourcePreferences(anime: library.isAnimeTitle(target.item)), preferPack: current.source.infoHash)
+        for candidate in ranked.filter(\.isCached).prefix(Self.maxAttempts) {
+            try Task.checkCancellation()
+            do {
+                let url = try await check(resolve(candidate, account: settings.accountFingerprint), candidate)
+                return PlayerSession(target: target, url: url, source: candidate, startAt: nil)
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                if HTTP.isOffline(error) { throw error }
+                AppLog.record("Next \(candidate.releaseGroup ?? candidate.addon)", error)
+            }
+        }
+        return nil
+    }
+
+    /// A release that can't be sent to the TV: the next one Play would try, or the list with why.
+    func passOver(_ session: PlayerSession, reason: String, settings: AppSettings) {
+        guard !session.alternates.isEmpty else {
+            listNotice = reason
+            chooseSource(for: session.target)
+            return
+        }
+        releaseFetch()
+        work?.cancel()
+        preparing = session.target
+        work = Task { [weak self] in
+            guard let self else { return }
+            do {
+                try await self.open(session.target, candidates: session.alternates, startAt: session.startAt, account: settings.accountFingerprint,
+                                    attempts: Self.maxAttempts, keepAlternates: true)
+            } catch {
+                self.preparing = nil
+                guard !(error is CancellationError) else { return }
+                self.listNotice = reason
+                self.chooseSource(for: session.target)
+            }
+        }
+    }
+
+    /// Closes the player here, then lets the TV take over.
+    func closeForTV(then next: @escaping () -> Void) { closePlayer(then: next) }
 
     // MARK: Reopening after iOS ended Reel
 

@@ -125,6 +125,9 @@ struct DetailView: View {
                 }
                 .accessibilityLabel(library.isInWatchlist(shown) ? "Remove from My List" : "Add to My List")
             }
+            #if os(iOS)
+            ToolbarItem(placement: .trailingBar) { CastButton(floats: false) }
+            #endif
             ToolbarItem(placement: .trailingBar) { moreMenu }
         }
         #endif

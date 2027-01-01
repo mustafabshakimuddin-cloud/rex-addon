@@ -534,6 +534,12 @@ enum ScreenshotTour {
                 if let url = URL(string: "https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_fmp4/master.m3u8") {
                     playback.session = PlayerSession(target: target, url: url, source: source, startAt: nil)
                 }
+            #if os(iOS) && DEBUG
+            case "casting":
+                guard let cast = AppStores.current?.cast else { break }
+                cast.showSample(target)
+                cast.showingRemote = true
+            #endif
             default: break
             }
         }

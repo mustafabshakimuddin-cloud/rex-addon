@@ -100,6 +100,12 @@ final class AppStores {
     let profiles = ProfileStore()
     lazy var playback = PlaybackCenter(memory: memory, downloads: downloads)
     let downloadActivities = DownloadActivities()
+    #if os(iOS)
+    /// Playing on a TV from this phone.
+    lazy var cast = CastCenter(playback: playback, library: library, settings: settings) { [trakt] action, target, position, duration in
+        trakt.scrobble(action, target: target, position: position, duration: duration)
+    }
+    #endif
     /// AniList's labels for anime that reaches a list through Cinemeta, so the content rules can judge it.
     private(set) var animeLabels: AnimeLabelLookup?
 
@@ -184,6 +190,10 @@ final class AppStores {
 
     /// Becomes someone else: their library, lists, player choices and Trakt account.
     func switchProfile(to profile: Profile) {
+        #if os(iOS)
+        // Not at launch, when nothing is set up yet.
+        if Self.current != nil { cast.leave() }
+        #endif
         playback.session = nil
         playback.cancel()
         profiles.select(profile)
@@ -232,6 +242,9 @@ final class AppStores {
     }
 
     func becameActive() {
+        #if os(iOS)
+        cast.resume()
+        #endif
         resumeDebridQueue()
         checkReleaseFeeds()
         if let completion = AppDelegate.pendingBackgroundCompletion {
@@ -250,6 +263,9 @@ final class AppStores {
     }
 
     func wentToBackground() {
+        #if os(iOS)
+        cast.goingAway()
+        #endif
         let library = library, upcoming = upcoming
         let done = BackgroundTime.begin("Widgets")
         Task {
@@ -392,7 +408,7 @@ struct ReelApp: App {
 
     var body: some Scene {
         WindowGroup {
-            withStores(RootView())
+            withStores(root)
                 .onOpenURL { stores.open($0) }
                 .onContinueUserActivity(TitleActivity.type) { activity in
                     if let id = activity.userInfo?["id"] as? String,
@@ -442,6 +458,14 @@ struct ReelApp: App {
         .windowResizability(.contentMinSize)
         // A player left open at quit isn't reopened, empty, at the next launch.
         .restorationBehavior(.disabled)
+        #endif
+    }
+
+    private var root: some View {
+        #if os(iOS)
+        RootView().castOverlays().environment(stores.cast)
+        #else
+        RootView()
         #endif
     }
 
