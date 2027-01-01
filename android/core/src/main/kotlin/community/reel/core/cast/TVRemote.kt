@@ -14,7 +14,7 @@ import java.net.InetSocketAddress
 import java.net.Socket
 import java.security.KeyFactory
 import java.security.KeyPairGenerator
-import java.security.KeyStore
+import java.security.Principal
 import java.security.PrivateKey
 import java.security.Signature
 import java.security.cert.CertificateFactory
@@ -24,9 +24,10 @@ import java.security.spec.PKCS8EncodedKeySpec
 import java.time.Instant
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
-import javax.net.ssl.KeyManagerFactory
 import javax.net.ssl.SSLContext
+import javax.net.ssl.SSLEngine
 import javax.net.ssl.SSLSocket
+import javax.net.ssl.X509ExtendedKeyManager
 import javax.net.ssl.X509TrustManager
 
 /**
@@ -58,7 +59,7 @@ class TVRemote(private val pairingPort: Int = 6467, private val remotePort: Int 
 
             fun make(): Identity {
                 val pair = KeyPairGenerator.getInstance("RSA").apply { initialize(2048) }.generateKeyPair()
-                val name = "Reel " + CastCrypto.random(6).joinToString("") { "%02x".format(it) }
+                val name = "reel-" + CastCrypto.random(6).joinToString("") { "%02x".format(it) }
                 return Identity(pair.private, parse(SelfSigned.certificate(name, pair.public.encoded, Instant.now()) { body ->
                     Signature.getInstance("SHA256withRSA").run { initSign(pair.private); update(body); sign() }
                 }))
@@ -186,12 +187,7 @@ class TVRemote(private val pairingPort: Int = 6467, private val remotePort: Int 
     }
 
     private fun connect(host: String, port: Int, identity: Identity, pinned: String?, timeout: Int): Line {
-        val keys = KeyStore.getInstance(KeyStore.getDefaultType()).apply {
-            load(null)
-            setKeyEntry("reel", identity.key, CharArray(0), arrayOf(identity.certificate))
-        }
-        val managers = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm()).apply { init(keys, CharArray(0)) }.keyManagers
-        val context = SSLContext.getInstance("TLS").apply { init(managers, arrayOf(SelfSignedServer(pinned)), null) }
+        val context = SSLContext.getInstance("TLS").apply { init(arrayOf(Always(identity)), arrayOf(SelfSignedServer(pinned)), null) }
         val plain = Socket()
         try {
             plain.connect(InetSocketAddress(host, port), CONNECT_MS)
@@ -203,6 +199,21 @@ class TVRemote(private val pairingPort: Int = 6467, private val remotePort: Int 
             runCatching { plain.close() }
             throw e
         }
+    }
+
+    /**
+     * Shows this phone's certificate whatever the TV asks for. Java would hold it back when the TV
+     * names authorities it isn't signed by, and the TV then hangs up.
+     */
+    private class Always(private val identity: Identity) : X509ExtendedKeyManager() {
+        override fun chooseClientAlias(types: Array<out String>?, issuers: Array<out Principal>?, socket: Socket?) = ALIAS
+        override fun chooseEngineClientAlias(types: Array<out String>?, issuers: Array<out Principal>?, engine: SSLEngine?) = ALIAS
+        override fun getClientAliases(type: String?, issuers: Array<out Principal>?) = arrayOf(ALIAS)
+        override fun getCertificateChain(alias: String?) = arrayOf(identity.certificate)
+        override fun getPrivateKey(alias: String?) = identity.key
+        override fun chooseServerAlias(type: String?, issuers: Array<out Principal>?, socket: Socket?): String? = null
+        override fun getServerAliases(type: String?, issuers: Array<out Principal>?): Array<String>? = null
+        private companion object { const val ALIAS = "reel" }
     }
 
     /**
@@ -331,11 +342,16 @@ object SelfSigned {
         // A day early, for a TV whose clock is behind.
         val validity = sequence(time(from.minusSeconds(86_400)) + time(from.plusSeconds(20L * 365 * 86_400)))
         val serial = tagged(0x02, byteArrayOf(1) + CastCrypto.random(8))
-        val body = sequence(tagged(0xa0, tagged(0x02, byteArrayOf(2))) + serial + algorithm + subject + validity + subject + publicKey)
+        // The TV keeps it as an authority of its own, so it says it is one.
+        val authority = sequence(oid(0x55, 0x1d, 0x13) + tagged(0x04, sequence(byteArrayOf(1, 1, -1) + tagged(0x02, byteArrayOf(0)))))
+        val names = sequence(oid(0x55, 0x1d, 0x11) + tagged(0x04, sequence(tagged(0x82, name.toByteArray(Charsets.US_ASCII)))))
+        val body = sequence(tagged(0xa0, tagged(0x02, byteArrayOf(2))) + serial + algorithm + subject + validity + subject + publicKey +
+            tagged(0xa3, sequence(authority + names)))
         return sequence(body + algorithm + tagged(0x03, byteArrayOf(0) + sign(body)))
     }
 
-    private fun time(at: Instant): ByteArray = tagged(0x18, DateTimeFormatter.ofPattern("yyyyMMddHHmmss'Z'").withZone(ZoneOffset.UTC).format(at).toByteArray())
+    /** With two digits for the year, as certificates write dates before 2050. */
+    private fun time(at: Instant): ByteArray = tagged(0x17, DateTimeFormatter.ofPattern("yyMMddHHmmss'Z'").withZone(ZoneOffset.UTC).format(at).toByteArray())
     private fun oid(vararg bytes: Int) = tagged(0x06, bytes.map { it.toByte() }.toByteArray())
     private fun sequence(content: ByteArray) = tagged(0x30, content)
 

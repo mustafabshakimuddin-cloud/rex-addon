@@ -20,6 +20,10 @@ adb logcat -c
 adb shell am start -n community.reel.app/.MainActivity --es ReelShot home >/dev/null
 echo "TV check: remote service on this image: $(adb shell pm list packages | grep -iE 'tv.remote|remote.service' | tr -d '\r' | tr '\n' ' ')"
 sleep 12
+# What the TV's remote service asks a phone for, if it's there.
+for PORT in 6467 6466; do
+  echo "TV check: port $PORT: $(echo | timeout 8 openssl s_client -connect 127.0.0.1:$PORT 2>&1 | grep -E 'Protocol|Acceptable|^CN|CN ?=|No client|alert|errno' | head -8 | tr '\n' ';')"
+done
 REEL_TV_VIDEO="$WORK/video.mkv" REEL_TV_SHOTS="$OUT" timeout 900 ./gradlew :core:test --tests "*TVEndToEndTests.${2:-*}" -i 2>&1 | tee "$WORK/check.log" | grep -E "TV check|TVEndToEndTests|AssertionError|BUILD|Exception|Caused by|^\s+at community"
 STATUS=${PIPESTATUS[0]}
 for SHOT in "$OUT"/tv-cast-*.png; do
