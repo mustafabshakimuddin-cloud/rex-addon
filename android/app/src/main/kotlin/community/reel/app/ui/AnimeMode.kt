@@ -131,6 +131,7 @@ fun AnimeHomeScreen() {
         }
         Row(Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(end = 16.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (Env.stores.cast != null) CastButton()
             ProfileSwitcher()
             RoundIconButton(Icons.Rounded.Settings, "Settings") { scope.launch { router.openSettings() } }
         }

@@ -104,7 +104,7 @@ data class Chapter(val name: String, val start: Double, val duration: Double)
  * One playback. With [styledSubtitles], ASS and SSA tracks are drawn by libass (`ass-media`):
  * styles, positions, signs and the file's fonts, as fansub releases are made.
  */
-class PlayerController(private val context: Context, styledSubtitles: Boolean = false) {
+class PlayerController(private val context: Context, styledSubtitles: Boolean = false, /** A phone's video: nothing of it is kept on disk. */ keepsNothing: Boolean = false) {
     val time = PlaybackTime()
     var isPlaying by mutableStateOf(false); private set
     var state by mutableIntStateOf(Player.STATE_IDLE); private set
@@ -168,6 +168,7 @@ class PlayerController(private val context: Context, styledSubtitles: Boolean = 
             }
         }.setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON).setEnableDecoderFallback(true)
         val http = OkHttpDataSource.Factory(HTTP.client).setUserAgent(HTTP.userAgent)
+        if (keepsNothing) http.setDefaultRequestProperties(mapOf("Cache-Control" to "no-store"))
         val dataSource = DefaultDataSource.Factory(context, http)
         val handler = assHandler
         val (sources, renderersFactory) = if (handler != null) {

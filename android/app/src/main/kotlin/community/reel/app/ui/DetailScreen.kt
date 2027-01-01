@@ -243,6 +243,7 @@ fun DetailScreen(item: MediaItem) {
         Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             RoundIconButton(Icons.AutoMirrored.Rounded.ArrowBack, "Back") { router.back() }
             Spacer(Modifier.weight(1f))
+            if (stores.cast != null) { CastButton(); Spacer(Modifier.width(10.dp)) }
             val listed = library.isInWatchlist(shown)
             RoundIconButton(if (listed) Icons.Rounded.Check else Icons.Rounded.Add, if (listed) "Remove from My List" else "Add to My List") { library.toggleWatchlist(shown) }
             Spacer(Modifier.width(10.dp))

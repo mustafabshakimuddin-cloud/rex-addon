@@ -45,6 +45,7 @@ data class CastPlay(
     val audio: List<String> = emptyList(),
     val subtitles: List<String> = emptyList(),
     val rate: Double = 1.0,
+    /** Pick the subtitle track by the rules for anime. */
     val anime: Boolean = false,
     /** For anime: "sub" or "dub". */
     val animeAudio: String? = null,

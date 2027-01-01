@@ -18,7 +18,7 @@ enum class SettingsPage(val raw: String) {
     STATUS("status"), PICK_RULES("pickRules"), ADDONS("addons"), EXTENSIONS("extensions"), DEBRID("debrid"), TRAKT("trakt"), ANILIST("anilist"), MAL("mal"), KITSU("kitsu"), RELEASE_FEEDS("releaseFeeds"), APPEARANCE("appearance"),
     HOME_SCREEN("homeScreen"), OFFLINE("offline"), BACKUP("backup"), PROFILES("profiles"),
     // Pages only Settings itself opens.
-    TMDB("tmdb"), GROUPS("groups"), HIDE_QUALITIES("hideQualities");
+    TMDB("tmdb"), GROUPS("groups"), HIDE_QUALITIES("hideQualities"), PHONES("phones");
     companion object { fun of(raw: String) = entries.firstOrNull { it.raw == raw } }
 }
 
@@ -54,6 +54,9 @@ class AppRouter {
     var showingSettings by mutableStateOf(false)
     val settingsStack = mutableStateListOf<Route>()
     var showingSetup by mutableStateOf(false)
+    /** The list of TVs to play on, and the remote for the one in use. */
+    var choosingTV by mutableStateOf(false)
+    var showingRemote by mutableStateOf(false)
     var exploreKind by mutableStateOf(MediaKind.MOVIE)
     /** Explore shows anime from AniList rather than films or series. */
     var exploreAnime by mutableStateOf(false)

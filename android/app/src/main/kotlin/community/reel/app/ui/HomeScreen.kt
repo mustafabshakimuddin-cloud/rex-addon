@@ -216,6 +216,7 @@ fun HomeScreen() {
         }
         Row(Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(end = 16.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (stores.cast != null) CastButton()
             ProfileSwitcher()
             Box {
                 RoundIconButton(Icons.Rounded.Settings, "Settings") { router.openSettings() }

@@ -41,6 +41,7 @@ object Notifier {
     const val DOWNLOADS = "downloads"
     const val PROGRESS = "download.progress"
     const val EPISODES = "episodes"
+    const val CASTING = "casting"
     private const val EPISODE_TAG = "episode"
     private const val REFRESH = "community.reel.app.refresh"
     const val PROGRESS_ID = 4242
@@ -49,6 +50,7 @@ object Notifier {
         val manager = context.getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(NotificationChannel(DOWNLOADS, "Downloads".tr(), NotificationManager.IMPORTANCE_DEFAULT))
         manager.createNotificationChannel(NotificationChannel(PROGRESS, "Download progress".tr(), NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) })
+        manager.createNotificationChannel(NotificationChannel(CASTING, "Playing on a TV".tr(), NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) })
         manager.createNotificationChannel(NotificationChannel(EPISODES, "New episodes".tr(), NotificationManager.IMPORTANCE_DEFAULT))
     }
 

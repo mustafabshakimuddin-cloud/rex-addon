@@ -46,12 +46,17 @@ class CastConnection(private val socket: Socket, private val channel: CastChanne
         jobs = listOf(writer, reader)
     }
 
-    /** Sends what is waiting, then closes. */
+    /**
+     * Sends what is waiting, then closes. The other side hangs up first: closing with something of
+     * theirs still unread would throw away what was just sent.
+     */
     fun finish(last: CastMessage) {
         outgoing.trySend(last)
         outgoing.close()
         Platform.scope.launch(Dispatchers.IO) {
             kotlinx.coroutines.withTimeoutOrNull(1500) { jobs.firstOrNull()?.join() }
+            runCatching { socket.shutdownOutput() }
+            kotlinx.coroutines.withTimeoutOrNull(1500) { jobs.lastOrNull()?.join() }
             close()
         }
     }

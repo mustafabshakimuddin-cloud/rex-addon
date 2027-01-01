@@ -27,6 +27,7 @@ import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.Backup
+import androidx.compose.material.icons.rounded.Cast
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Error
 import androidx.compose.material.icons.rounded.Verified
@@ -95,6 +96,7 @@ fun SettingsPageScreen(page: SettingsPage) {
     SettingsPage.PROFILES -> ProfilesScreen()
     SettingsPage.TMDB -> TMDBSettingsScreen()
     SettingsPage.GROUPS -> GroupsScreen()
+    SettingsPage.PHONES -> CastPhonesScreen()
     SettingsPage.HIDE_QUALITIES -> MultiSelectScreen("Hide Qualities", community.reel.core.SourceRules.qualityOptions, { HealthModel.qualityLabel(it).tr() },
         { settings.excludedQualities }, { settings.excludedQualities = it })
     }
@@ -275,6 +277,13 @@ fun SettingsScreen() {
                 }
                 FormDivider()
                 ToggleRow("Tell me when a download finishes", settings.notifyDownloads) { settings.notifyDownloads = it; if (it) askToNotify() }
+            }
+
+            stores.receiver?.observe()?.let { receiver ->
+                FormSection("Phones", "Play something from Reel on your phone and it plays here. Your debrid key stays on the phone.") {
+                    FormRow("Play from phones", icon = Icons.Rounded.Cast, value = if (receiver.isOn) "%d paired".tr(receiver.phones.size) else "Off".tr(), chevron = true,
+                        onClick = { router.push(Route.Settings(SettingsPage.PHONES)) })
+                }
             }
 
             FormSection("Customise") {

@@ -26,6 +26,16 @@ class AppStores {
     val profiles = ProfileStore()
     val playback = PlaybackCenter(memory, downloads)
     val health = HealthModel()
+    /** Playing on a TV from this phone; null on a TV. */
+    var cast: community.reel.core.cast.CastCenter? = null; private set
+    /** Playing on this TV from phones; null on a phone. */
+    var receiver: community.reel.core.cast.CastReceiver? = null; private set
+
+    /** Called once at launch: a TV takes videos from phones, a phone sends them. */
+    fun setUpCasting(isTelevision: Boolean, deviceName: () -> String) {
+        if (isTelevision) receiver = community.reel.core.cast.CastReceiver(deviceName)
+        else cast = community.reel.core.cast.CastCenter(playback, library, settings, trakt::scrobble)
+    }
 
     /** Platform hooks. */
     var onDownloadFinished: ((DownloadItem) -> Unit)? = null
@@ -89,6 +99,7 @@ class AppStores {
 
     /** Becomes someone else: their library, lists, player choices and Trakt account. */
     fun switchProfile(profile: Profile) {
+        cast?.leave()
         playback.session = null
         playback.cancel()
         profiles.select(profile)

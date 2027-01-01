@@ -106,6 +106,7 @@ fun RootScreen() {
         } else {
             Column(Modifier.fillMaxSize()) {
                 Box(Modifier.weight(1f)) { TabContent(router.tab) }
+                CastBar(Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
                 NavigationBar(containerColor = Theme.background.copy(alpha = 0.92f)) {
                     for (tab in AppTab.entries) {
                         NavigationBarItem(router.tab == tab, { router.select(tab) }, icon = { TabIcon(tab, attention) }, label = { Text(tab.title.tr()) },
@@ -114,6 +115,7 @@ fun RootScreen() {
                 }
             }
         }
+        if (wide) CastBar(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp).widthIn(max = 560.dp))
         PreparingHUD(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = if (wide) 24.dp else 90.dp))
         AlertToast(Modifier.align(Alignment.TopCenter))
     }
@@ -178,6 +180,7 @@ fun RootOverlays() {
     // A release a debrid service is still fetching: Reel's own waiting screen, until "Play when ready".
     playback.fetching?.takeIf { !it.hidden && playback.session == null }?.let { fetching -> FullScreen(dark = true) { FetchingScreen(fetching) } }
     LaunchedEffect(playback.session) { if (playback.session == null) playback.playerDismissed() }
+    CastOverlays()
 
     playback.errorMessage?.let { message ->
         AlertDialog(onDismissRequest = { playback.errorMessage = null }, title = { Text("Couldn't play".tr()) }, text = { Text(message) },

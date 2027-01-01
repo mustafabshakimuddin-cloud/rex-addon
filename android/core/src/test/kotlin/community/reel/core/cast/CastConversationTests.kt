@@ -144,7 +144,12 @@ class CastConversationTests {
         eventually { played.isNotEmpty() }
     }
 
-    private fun report(status: String, at: Double, duration: Double = 1000.0) = onMain {
+    /** The TV's player reports every two seconds; here as often as the check runs. */
+    private fun whilePlaying(at: Double, check: () -> Boolean) = eventually { say("playing", at, 1000.0); check() }
+
+    private fun report(status: String, at: Double, duration: Double = 1000.0) = onMain { say(status, at, duration) }
+
+    private fun say(status: String, at: Double, duration: Double) {
         val play = tv.playing!!
         tv.report(CastState(status, id = play.id, videoID = play.target.videoID, title = play.target.displayTitle, at = at, duration = duration,
             audio = listOf(CastTrack("0:0", "English", "en"), CastTrack("0:1", "Japanese", "ja")), audioOn = "0:0"))
@@ -180,8 +185,8 @@ class CastConversationTests {
     }
 
     @Test fun theNextEpisodeIsSentAheadAndPlaysWithoutThePhone() {
-        pair(); playFirst(); report("playing", 61.0)
-        eventually { tv.next != null }
+        pair(); playFirst()
+        whilePlaying(61.0) { tv.next != null }
         assertEquals("tt0903747:1:2", tv.next!!.target.videoID)
         assertFalse(tv.next!!.url.contains(key))
         eventually { phone.state.nextReady }
@@ -191,13 +196,11 @@ class CastConversationTests {
         eventually { phone.current?.target?.videoID == "tt0903747:1:2" }
         assertTrue(library.isWatched(episode(1)))
         assertTrue(scrobbles.contains("STOP tt0903747:1:1"))
-        report("playing", 61.0)
-        eventually { tv.next?.target?.videoID == "tt0903747:1:3" }
+        whilePlaying(61.0) { tv.next?.target?.videoID == "tt0903747:1:3" }
         // After the last episode there is nothing to wait for.
         onMain { tv.playNext() }
         eventually { phone.current?.target?.videoID == "tt0903747:1:3" }
-        report("playing", 61.0)
-        eventually { tv.isLast }
+        whilePlaying(61.0) { tv.isLast }
         assertFalse(onMain { tv.waitForNext() })
     }
 
@@ -289,7 +292,7 @@ class CastConversationTests {
 
     @Test fun backToThisPhoneAtTheSamePlace() {
         pair(); playFirst(); report("playing", 300.0)
-        eventually { phone.isPlaying }
+        eventually { phone.state.at == 300.0 }
         onMain { phone.leave(playHere = true) }
         eventually { stops == 1 && playback.session != null }
         assertEquals(300.0, playback.session!!.startAt!!, 1.0)

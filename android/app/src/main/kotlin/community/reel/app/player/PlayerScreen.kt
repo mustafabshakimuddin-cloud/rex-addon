@@ -114,7 +114,6 @@ import community.reel.app.ui.focusCard
 import community.reel.app.ui.glass
 import community.reel.app.ui.observe
 import community.reel.app.ui.tr
-import community.reel.core.Cinemeta
 import community.reel.core.Episode
 import community.reel.core.Languages
 import community.reel.core.PlaybackTarget
@@ -158,7 +157,11 @@ fun PlayerScreen(session: PlayerSession) {
     val library = stores.library
     val playback = stores.playback.observe()
     val trakt = stores.trakt
-    val model = remember(session.id) { PlayerController(context, settings.styledSubtitles) }
+    // Sent by a phone: it keeps the history and finds the links, and this screen reports to it.
+    val cast = session.cast
+    val receiver = if (cast != null) stores.receiver?.observe() else null
+    val model = remember(session.id) { PlayerController(context, settings.styledSubtitles, keepsNothing = cast != null) }
+    val autoNext = cast?.autoNext ?: settings.autoPlayNext
     val scope = rememberCoroutineScope()
     var controlsVisible by remember { mutableStateOf(true) }
     var panel by remember { mutableStateOf<OptionsTab?>(null) }
@@ -199,6 +202,7 @@ fun PlayerScreen(session: PlayerSession) {
     fun close() { playback.session = null }
 
     fun playNext() {
+        if (receiver != null) { receiver.playNext(); return }
         val next = nextEpisode ?: return
         scrobble(Trakt.ScrobbleAction.STOP)
         model.markWatched()
@@ -212,7 +216,7 @@ fun PlayerScreen(session: PlayerSession) {
         val position = model.time.currentTime
         scope.launch {
             try {
-                model.reload(playback.reconnect(session, settings), position)
+                model.reload(if (receiver != null) receiver.freshLink() else playback.reconnect(session, settings), position)
             } catch (e: Exception) {
                 // The error card stays, with Retry.
             } finally {
@@ -224,24 +228,21 @@ fun PlayerScreen(session: PlayerSession) {
     // Start: the way this film or series was left last time wins over the general settings.
     LaunchedEffect(session.id) {
         val target = session.target
-        val choice = ViewingPreferences.choice(target.item.id)
+        val choice = if (cast == null) ViewingPreferences.choice(target.item.id) else null
         learnedIntro = choice
-        // Anime: Japanese with subtitles or the English dub, unless this series was left another way.
-        val anime = if (library.isAnimeTitle(target.item)) community.reel.core.AnimeTracks.languages(settings.animeAudio, settings.preferredSubtitleLanguage) else null
-        val audio = choice?.audioLanguage?.let { Languages.codes(it) } ?: anime?.first ?: Languages.codes(settings.preferredAudioLanguage)
-        val subtitles = choice?.subtitleLanguage?.let { if (it.isEmpty()) emptyList() else Languages.codes(it) }
-            ?: anime?.second ?: if (settings.autoplaySubtitles) Languages.codes(settings.preferredSubtitleLanguage) else emptyList()
+        val tracks = if (cast != null) community.reel.core.PlaybackPlan.Tracks(cast.audio, cast.subtitles)
+            else community.reel.core.PlaybackPlan.tracks(target, settings, library)
         choice?.let {
             model.fillsScreen = it.fillsScreen
             if (it.subtitleDelay != 0.0) model.changeSubtitleDelay(it.subtitleDelay)
         }
-        model.start(session.url, target.item.name, target.episode?.let { "${it.code} · ${it.title}" }, session.startAt, audio, subtitles,
+        model.start(session.url, target.item.name, target.episode?.let { "${it.code} · ${it.title}" }, session.startAt, tracks.audio, tracks.subtitles,
             target.episode?.thumbnail ?: target.item.poster, session.localSubtitles,
             AudioShaper.Settings(settings.nightMode, settings.dialogueBoostDB, settings.liftQuietSources)) { position, duration ->
             if (!session.isCloud) library.record(target, position, duration, live = true)
             // Anime Mode: halfway through, the next episode is fetched ahead if nothing is cached.
             val upcoming = nextEpisode
-            if (!preparedAhead && upcoming != null && duration > 0 && position / duration >= 0.5) {
+            if (cast == null && !preparedAhead && upcoming != null && duration > 0 && position / duration >= 0.5) {
                 preparedAhead = true
                 playback.prepareAhead(PlaybackTarget(target.item, upcoming), settings, library)
             }
@@ -249,18 +250,8 @@ fun PlayerScreen(session: PlayerSession) {
         scheduleHide()
         runCatching { focus.requestFocus() }
         // The next episode, and its sources looked up now so the switch at the credits is quick.
-        val current = target.episode ?: return@LaunchedEffect
-        val detail = runCatching {
-            if (community.reel.core.AnimeCatalog.anilistID(target.item) != null) community.reel.core.AnimeCatalog.detail(target.item, library.contentFilter)
-            else Cinemeta.detail(community.reel.core.MediaKind.SERIES, target.item.id)
-        }.getOrNull() ?: return@LaunchedEffect
-        library.learnEpisodes(detail)
-        val ordered = detail.episodes.filter { it.season > 0 }.sortedWith(compareBy({ it.season }, { it.number }))
-        val index = ordered.indexOfFirst { it.id == current.id }
-        // With "skip filler" on, anime Up Next passes over filler and recap episodes.
-        val flags = if (settings.skipFiller && index >= 0 && library.isAnimeTitle(target.item))
-            community.reel.core.EpisodeFlags.forEpisodes(target.item, ordered.drop(index + 1).take(40)) else emptyMap()
-        val next = community.reel.core.EpisodeFlags.next(ordered, index, flags, settings.skipFiller)?.takeIf { it.hasAired } ?: return@LaunchedEffect
+        if (cast != null) return@LaunchedEffect
+        val next = community.reel.core.PlaybackPlan.nextEpisode(target, settings, library) ?: return@LaunchedEffect
         nextEpisode = next
         playback.prefetch(PlaybackTarget(target.item, next), settings, library, immediately = true, prepare = false)
     }
@@ -268,7 +259,10 @@ fun PlayerScreen(session: PlayerSession) {
     // The screen stays on while a film plays.
     DisposableEffect(Unit) {
         activity?.window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        val position = { model.time.currentTime }
+        playback.playerPosition = position
         onDispose {
+            if (playback.playerPosition === position) playback.playerPosition = null
             activity?.window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             hideJob?.cancel()
             rememberChoices(model, session, settings)
@@ -294,12 +288,31 @@ fun PlayerScreen(session: PlayerSession) {
     }
     LaunchedEffect(model.state) {
         if (model.state == androidx.media3.common.Player.STATE_ENDED) {
-            if (nextEpisode != null && settings.autoPlayNext && !model.stopsAtEnd) playNext() else close()
+            when {
+                receiver == null -> if (nextEpisode != null && settings.autoPlayNext && !model.stopsAtEnd) playNext() else close()
+                !autoNext || model.stopsAtEnd || receiver.isLast -> close()
+                // The phone sends the next episode's link ahead; without it, wait for the phone.
+                else -> try {
+                    if (receiver.waitForNext()) receiver.playNext() else close()
+                } catch (e: community.reel.core.cast.CastException) {
+                    stores.alerts.post("Up Next", e.message, community.reel.core.AppAlert.Level.WARNING)
+                    close()
+                }
+            }
         }
     }
     LaunchedEffect(model.hasFirstFrame) {
         if (!model.hasFirstFrame || reportedStart) return@LaunchedEffect
         reportedStart = true
+        if (cast != null) {
+            if (cast.rate != 1.0) model.changeRate(cast.rate.toFloat())
+            if (cast.subtitles.isNotEmpty() && settings.searchOnlineSubtitles) {
+                delay(1500)
+                model.searchOnlineSubtitles(session.target.item.kind, session.target.videoID, session.source.file ?: session.source.release,
+                    session.source.fileBytes, cast.subtitles)
+            }
+            return@LaunchedEffect
+        }
         playback.playerStarted(session)
         ViewingPreferences.choice(session.target.item.id)?.rate?.takeIf { it != 1f }?.let { model.changeRate(it) }
         // With subtitles wanted and none in the file in that language, fetch one from OpenSubtitles.
@@ -315,11 +328,14 @@ fun PlayerScreen(session: PlayerSession) {
         // once, before the error card shows. It is not a mark against the source.
         if (model.hasFirstFrame || reportedStart) { if (reconnects == 0) reconnect(); return@LaunchedEffect }
         // A source that never showed a picture failed to open: move on to the next.
-        if (handledFailure) return@LaunchedEffect
+        // The phone hears of it and sends another.
+        if (handledFailure || cast != null) return@LaunchedEffect
         handledFailure = true
         playback.playerFailed(session, message, null, offline = !community.reel.app.system.Network.isOnline(context), settings)
     }
-    LaunchedEffect(model.stallCount) { if (model.stallCount > 0) playback.playerStalled(session) }
+    if (cast != null && receiver != null) CastReports(cast, receiver, model, ::close)
+    LaunchedEffect(receiver?.next?.id) { if (receiver != null) nextEpisode = receiver.next?.target?.episode }
+    LaunchedEffect(model.stallCount) { if (model.stallCount > 0 && cast == null) playback.playerStalled(session) }
     LaunchedEffect(settings.nightMode, settings.dialogueBoostDB, settings.liftQuietSources) {
         model.setAudioShaping(AudioShaper.Settings(settings.nightMode, settings.dialogueBoostDB, settings.liftQuietSources))
     }
@@ -328,11 +344,12 @@ fun PlayerScreen(session: PlayerSession) {
     // Anime: once the tracks are known, the full subtitle track (or, with a dub, the signs-only one).
     var pickedAnimeSubtitle by remember(session.id) { mutableStateOf(false) }
     LaunchedEffect(session.id, model.subtitleTracks.size) {
-        if (pickedAnimeSubtitle || model.subtitleTracks.isEmpty() || !library.isAnimeTitle(session.target.item)) return@LaunchedEffect
-        if (ViewingPreferences.choice(session.target.item.id)?.subtitleLanguage != null) return@LaunchedEffect
+        if (pickedAnimeSubtitle || model.subtitleTracks.isEmpty() || !(cast?.anime ?: library.isAnimeTitle(session.target.item))) return@LaunchedEffect
+        if (cast == null && ViewingPreferences.choice(session.target.item.id)?.subtitleLanguage != null) return@LaunchedEffect
         pickedAnimeSubtitle = true
         val tracks = model.subtitleTracks.filter { !it.isExternal }.map { community.reel.core.AnimeTracks.Track(it.id, it.language, it.name, it.isForced) }
-        val key = community.reel.core.AnimeTracks.subtitle(tracks, settings.preferredSubtitleLanguage, settings.animeAudio)
+        val key = community.reel.core.AnimeTracks.subtitle(tracks, cast?.subtitles?.firstOrNull() ?: settings.preferredSubtitleLanguage,
+            cast?.let { community.reel.core.AnimeAudio.of(it.animeAudio) } ?: settings.animeAudio)
         if (key != model.activeSubtitle) model.selectSubtitle(model.subtitleTracks.firstOrNull { it.id == key })
     }
     // Openings, endings and recaps: the file's named chapters, then AniSkip for anime.
@@ -363,7 +380,7 @@ fun PlayerScreen(session: PlayerSession) {
         val next = nextEpisode ?: return@LaunchedEffect
         val at = upNextStart ?: return@LaunchedEffect
         snapshotFlow { model.time.currentTime >= maxOf(0.0, at - 90) }.collect { reached ->
-            if (reached && !preparedNext) {
+            if (reached && !preparedNext && cast == null) {
                 preparedNext = true
                 playback.prefetch(PlaybackTarget(session.target.item, next), settings, library, immediately = true, prepare = settings.autoPlayNext,
                     preferPack = session.source.infoHash)
@@ -503,14 +520,17 @@ fun PlayerScreen(session: PlayerSession) {
                     }
                 }
                 val next = nextEpisode
-                if (next != null && upNextStart != null) UpNextCard(model, next, upNextStart, settings.autoPlayNext, ::playNext)
+                if (next != null && upNextStart != null) UpNextCard(model, next, upNextStart, autoNext, ::playNext)
             }
 
             panel?.let { tab -> OptionsPanel(model, tab, wide = width >= 640.dp, searchOnline = {
                 model.searchOnlineSubtitles(session.target.item.kind, session.target.videoID, session.source.file ?: session.source.release, session.source.fileBytes)
             }) { panel = null; scheduleHide() } }
 
-            playback.fallbackNotice?.let { notice ->
+            // The TV needs its phone for the next episode or a fresh link.
+            val phoneNotice = if (receiver != null && receiver.waitsForPhone)
+                (if (receiver.connectedPhone == null) "Open Reel on your phone to carry on" else "Getting it from your phone…").tr() else null
+            (phoneNotice ?: playback.fallbackNotice)?.let { notice ->
                 Row(Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 60.dp).glass(CircleShape).padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically) {
                     CircularProgressIndicator(Modifier.size(18.dp), color = Color.White, strokeWidth = 2.dp)
@@ -570,7 +590,7 @@ private fun rememberChoices(model: PlayerController, session: PlayerSession, set
 
 /** A drag forward of 20 s to 3 minutes in an episode's first ten minutes is taken as skipping its intro. */
 private fun learnIntro(session: PlayerSession, from: Double, to: Double) {
-    if (session.target.episode == null || from >= 600 || (to - from) !in 20.0..180.0) return
+    if (session.cast != null || session.target.episode == null || from >= 600 || (to - from) !in 20.0..180.0) return
     val choice = ViewingPreferences.choice(session.target.item.id) ?: ViewingChoice()
     ViewingPreferences.store(choice.copy(introStart = from, introEnd = to, updatedAt = now()), session.target.item.id)
 }
@@ -624,6 +644,8 @@ private fun Controls(session: PlayerSession, model: PlayerController, width: and
                     }
                 }
                 RoundIconButton(Icons.Rounded.Info, "Playback info") { openPanel(OptionsTab.INFO) }
+                // From here to a TV, at the same place.
+                if (stores.cast != null) community.reel.app.ui.CastButton()
                 if (Build.VERSION.SDK_INT >= 26 && context.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE)) {
                     RoundIconButton(Icons.Rounded.PictureInPictureAlt, "Picture in Picture") {
                         val (w, h) = model.videoSize ?: (16 to 9)
@@ -641,7 +663,8 @@ private fun Controls(session: PlayerSession, model: PlayerController, width: and
                 TimelineBar(model, scrubbing, onScrub, onCommit, session, onStep)
                 val showTitles = width >= 520.dp
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    BarButton("Sources", Icons.AutoMirrored.Rounded.List, showTitles) { playback.switchSource(session.target) }
+                    // The releases are on the phone that sent this.
+                    if (session.cast == null) BarButton("Sources", Icons.AutoMirrored.Rounded.List, showTitles) { playback.switchSource(session.target) }
                     BarButton("Audio & Subtitles", Icons.Rounded.Subtitles, showTitles) { openPanel(OptionsTab.AUDIO) }
                     BarButton(rateLabel(model.rate), Icons.Rounded.Speed, showTitles) { openPanel(OptionsTab.SPEED) }
                     if (model.sleepTimer != null) Icon(Icons.Rounded.Bedtime, "Sleep timer on".tr(), tint = Theme.accent)
@@ -685,7 +708,7 @@ private fun ErrorCard(session: PlayerSession, message: String, reconnecting: Boo
         Text(message, style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.75f), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             if (!session.isLocal) PillButton((if (reconnecting) "Retrying…" else "Retry").tr(), prominent = true, enabled = !reconnecting, onClick = retry)
-            PillButton("Try Another Source".tr()) { playback.switchSource(session.target) }
+            if (session.cast == null) PillButton("Try Another Source".tr()) { playback.switchSource(session.target) }
             PillButton("Close".tr(), onClick = close)
         }
     }

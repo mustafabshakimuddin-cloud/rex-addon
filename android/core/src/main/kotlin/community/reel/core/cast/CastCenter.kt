@@ -411,6 +411,8 @@ class CastCenter(
                 // The same connection carries on, now that both sides know each other.
                 val ended = CompletableDeferred<Unit>()
                 adopt(opened, greeting.channel, peer.id, ended)
+                // Closed by the connection from here on: ending this job must not cut off its last words.
+                socket = null
                 ended.await()
                 connect(peer)
             } catch (e: CancellationException) {
@@ -459,7 +461,7 @@ class CastCenter(
     }
 
     /** From the player here to the TV, at the same place. */
-    fun moveHere(session: PlayerSession, at: Double) {
+    fun moveToTV(session: PlayerSession, at: Double) {
         playback.session = null
         take(session.copy(startAt = at.takeIf { it > 5 } ?: session.startAt))
     }
@@ -497,7 +499,8 @@ class CastCenter(
 
     private fun play(casting: Casting, at: Double): CastPlay {
         val target = casting.target
-        val anime = library.isAnimeTitle(target.item)
+        // A subtitle track picked for this series before wins over the rules for anime.
+        val anime = library.isAnimeTitle(target.item) && ViewingPreferences.choice(target.item.id)?.subtitleLanguage == null
         val tracks = PlaybackPlan.tracks(target, settings, library)
         return CastPlay(casting.id, target.forTV(CastLink.secrets(settings)), casting.url, quality = casting.source.quality, release = casting.source.release,
             size = casting.source.size, fileBytes = casting.source.sizeBytes.takeIf { it > 0 }, at = at, audio = tracks.audio, subtitles = tracks.subtitles,

@@ -7,6 +7,11 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- Playing on a TV: finding it on the Wi-Fi and talking to it (asked for from Android 17), and
+         the notification that keeps the phone ready with the next episode. -->
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
 
     <!-- One app for phones, tablets and Android TV: touch and the TV launcher are both optional. -->
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
@@ -63,6 +68,7 @@
         </activity>
 
         <service android:name=".system.DownloadService" android:exported="false" android:foregroundServiceType="dataSync" />
+        <service android:name=".system.CastService" android:exported="false" android:foregroundServiceType="connectedDevice" />
         <service android:name=".player.PlaybackService" android:exported="true" android:foregroundServiceType="mediaPlayback">
             <intent-filter>
                 <action android:name="androidx.media3.session.MediaSessionService" />

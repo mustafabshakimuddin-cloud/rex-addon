@@ -32,6 +32,9 @@ class CastReceiver(private val tvName: () -> String, private val dice: CastDice 
     private var pairingChannel: CastChannel? = null
     private var pairingSocket: Socket? = null
 
+    /** Which TV this is, for phones that look for it on the network. */
+    val id: String get() = pairings.myID
+
     /** The phones that may play here, for Settings. */
     val phones: List<CastPeer> get() = pairings.peers
 
@@ -44,6 +47,11 @@ class CastReceiver(private val tvName: () -> String, private val dice: CastDice 
             if (!value) closeAll()
             changed()
         }
+
+    /** Android 17's question about the local network was put once; Settings asks again. */
+    var askedForNetwork: Boolean
+        get() = Platform.defaults.bool(ASKED) ?: false
+        set(value) = Platform.defaults.putBool(ASKED, value)
 
     /** What a phone sent and the TV plays now; its link goes with it when it stops. */
     var playing: CastPlay? = null; private set
@@ -70,6 +78,9 @@ class CastReceiver(private val tvName: () -> String, private val dice: CastDice 
     private var failures = emptyList<Instant>()
     private data class Need(val id: String, val what: String, val answer: CompletableDeferred<CastMessage>)
     private var need: Need? = null
+        set(value) { field = value; changed() }
+    /** The player waits for something only the phone can send. */
+    val waitsForPhone: Boolean get() = need != null
 
     val connectedPhone: String? get() = owner?.takeIf { it in open }?.let { pairings.peer(it)?.name }
 
@@ -248,6 +259,7 @@ class CastReceiver(private val tvName: () -> String, private val dice: CastDice 
                 playing = play
                 report(CastState("loading", id = play.id, videoID = play.target.videoID, title = play.target.displayTitle, at = play.at))
                 onPlay?.invoke(play)
+                changed()
             }
             // The rest is only for the phone whose video is on.
             else -> if (id == owner) handleOwner(message)
@@ -260,6 +272,7 @@ class CastReceiver(private val tvName: () -> String, private val dice: CastDice 
             "next" -> if (message.id == current) message.play?.takeIf { plays(it.url) }?.let {
                 next = it
                 report(state)
+                changed()
                 if (need?.what == "next") answerNeed(message)
             }
             "nonext" -> if (message.id == current) {
@@ -323,6 +336,7 @@ class CastReceiver(private val tvName: () -> String, private val dice: CastDice 
         playing = play
         report(CastState("loading", id = play.id, videoID = play.target.videoID, title = play.target.displayTitle, at = play.at))
         onPlay?.invoke(play)
+        changed()
         return true
     }
 
@@ -352,6 +366,7 @@ class CastReceiver(private val tvName: () -> String, private val dice: CastDice 
         playing = null
         next = null
         state = CastState()
+        changed()
     }
 
     private fun stateFor(phone: String): CastState =
@@ -360,6 +375,7 @@ class CastReceiver(private val tvName: () -> String, private val dice: CastDice 
 
     companion object {
         private const val ON = "cast.on"
+        private const val ASKED = "cast.askedForNetwork"
         const val PORT = 47815
         const val SERVICE = "_reel._tcp"
         private const val MAX_STRANGERS = 8

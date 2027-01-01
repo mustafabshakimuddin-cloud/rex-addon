@@ -58,6 +58,8 @@ class PlaybackCenter(val memory: SourceMemory, val downloads: DownloadStore) : O
         }
     /** Takes a video that is ready to play and plays it on a TV. False when none is connected. */
     var playElsewhere: ((PlayerSession) -> Boolean)? = null
+    /** Where the player on screen is, in seconds, for moving it to a TV. */
+    var playerPosition: (() -> Double)? = null
     var preparing: PlaybackTarget? = null; private set
     var errorMessage: String? = null
         set(value) { field = value; changed() }

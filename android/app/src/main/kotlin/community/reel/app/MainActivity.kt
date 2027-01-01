@@ -103,6 +103,8 @@ class MainActivity : ComponentActivity() {
             Intent.ACTION_SEND -> intent.getStringExtra(Intent.EXTRA_TEXT)
             else -> null
         } ?: return
+        // Sent by a phone that is about to play something here: Reel only has to be open.
+        if (link == community.reel.core.cast.TVRemote.LINK) return
         if (link == "reel://downloads") { router.openLibrary(Route.Downloads); return }
         if (link.startsWith(community.reel.core.AniList.REDIRECT)) { finishAniList(link); return }
         if (link.startsWith(community.reel.core.MyAnimeList.REDIRECT)) { finishMyAnimeList(link); return }

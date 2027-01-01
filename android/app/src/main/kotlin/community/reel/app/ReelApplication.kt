@@ -12,6 +12,7 @@ import coil3.disk.DiskCache
 import coil3.memory.MemoryCache
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.crossfade
+import community.reel.app.system.CastNetwork
 import community.reel.app.system.DeviceCapabilities
 import community.reel.app.system.DownloadService
 import community.reel.app.system.KeystoreSecrets
@@ -34,6 +35,10 @@ class ReelApplication : Application(), SingletonImageLoader.Factory {
     val stores: AppStores by lazy { buildStores() }
     /** Whether a screen of the app is showing. */
     @Volatile var isForeground = false
+        private set
+
+    /** Finding TVs, or being found as one. */
+    var casting: CastNetwork? = null
         private set
 
     override fun onCreate() {
@@ -78,10 +83,12 @@ class ReelApplication : Application(), SingletonImageLoader.Factory {
         stores.downloads.onProgress = { item, speed -> Notifier.downloadProgress(this, item, speed) }
         stores.downloads.networkAllowed = { item -> NetworkGate.allowed(this, item.allowsCellular ?: false) }
         stores.playback.verifier = { url -> community.reel.app.player.SourceVerifier.verify(this, url) }
+        casting = CastNetwork(this, stores)
         ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
-            override fun onStart(owner: LifecycleOwner) { isForeground = true; stores.becameActive() }
+            override fun onStart(owner: LifecycleOwner) { isForeground = true; stores.becameActive(); casting?.appeared() }
             override fun onStop(owner: LifecycleOwner) {
                 isForeground = false
+                casting?.disappeared()
                 stores.wentToBackground()
                 Platform.scope.launch { Widgets.publish(this@ReelApplication, stores) }
                 if (stores.settings.notifyNewEpisodes) Notifier.scheduleRefresh(this@ReelApplication)
